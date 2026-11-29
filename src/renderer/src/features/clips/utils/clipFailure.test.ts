@@ -171,7 +171,7 @@ test("age-restricted and members-only rows", () => {
   assert.equal(classifyClipFailure("private_video", "This video is private"), "private");
   assert.equal(classifyClipFailure("bot_check"), "signin");
   assert.deepEqual(failureCopy("age", 1), {
-    reason: "YouTube only shows this video to signed-in adults.",
+    reason: "This video is gated: YouTube only shows it to signed-in adults.",
     detail: "Sign in once and it tries again by itself. Your range is kept.",
   });
   assert.deepEqual(failureCopy("members", 1), { reason: "Only members of this channel can download it.", detail: "Your range is kept." });

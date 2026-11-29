@@ -160,20 +160,20 @@ export const HELP_ANSWERS: HelpAnswer[] = [
   },
   {
     id: "sign-in",
-    question: "How do I sign in for 1080p?",
+    question: "How do I sign in for gated videos?",
     searchOnly: true,
     groups: [
       {
         steps: [
           { text: "Sign in to YouTube in Chrome, Edge, Firefox or Brave. Clipr looks for it when it opens." },
-          { text: "If it can’t find one, press Sign in for 1080p at the bottom of the window, or open Settings and choose Sign in for 1080p.", show: { target: "#ui-settings", advance: "click" } },
+          { text: "If it can’t find one, open Settings and choose Sign in.", show: { target: "#ui-settings", advance: "click" } },
           { text: "Export your cookies.txt as that page says, then drop it there or choose the file." },
         ],
       },
     ],
-    note: "Signed out, clips come down at 360p.",
-    labels: ["Sign in for 1080p"],
-    synonyms: ["cookies", "cookie", "cookies.txt", "login", "log in", "account", "youtube", "360p", "1080p", "quality", "resolution", "age", "restricted", "members", "bot"],
+    note: "Only for gated videos: age-restricted, members-only or private. The rest needs no sign-in.",
+    labels: ["Sign in"],
+    synonyms: ["cookies", "cookie", "cookies.txt", "login", "log in", "account", "youtube", "360p", "1080p", "quality", "resolution", "age", "restricted", "members", "bot", "gated", "private"],
   },
   {
     id: "undo-clip",

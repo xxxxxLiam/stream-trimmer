@@ -54,11 +54,12 @@ test("C3-5: only a length under the minimum is flagged, from the campaign's rule
   assert.match(panel, /v\.state === "out" && \/under\/\.test\(v\.label\)/);
 });
 
-test("C3-4 and C3-1: Ctrl+B with nothing marked says so; an undecided sign-in check counts as signed out and never says it ended", async () => {
+test("C3-4 and C3-1: Ctrl+B with nothing marked says so; the failure still records whether there was a session, so an undecided check never says it ended", async () => {
   const { readFileSync } = await import("node:fs");
   assert.match(readFileSync("src/renderer/src/routes/App.tsx", "utf8"), /showMomentNote\("Mark a part first\."\)/);
   const dl = readFileSync("src/renderer/src/modules/clipper/hooks/useClipDownloadMutations.ts", "utf8");
-  assert.match(dl, /signedOut: !hadSession/);
+  assert.match(dl, /const hadSession = connectionNow\(\)\.connected;/);
+  assert.match(dl, /hadSession,\n/, "the failure still says whether there was a session");
   const eff = readFileSync("src/renderer/src/features/clips/hooks/useExportEffects.ts", "utf8");
   assert.match(eff, /byCode === "expired" && failure\?\.hadSession === false \? "signin" : byCode/);
 });

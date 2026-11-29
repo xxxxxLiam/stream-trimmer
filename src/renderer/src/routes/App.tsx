@@ -140,7 +140,7 @@ function useEditorSettings(campaignId: string | null) {
   return [settings, setSettings, settingsFor, setSettingsFor] as const;
 }
 
-/** True when a saved clip's detail says it came out at 360p (the toast then offers the sign-in). */
+/** True when a saved clip's detail says it came out at 360p: a session that YouTube ended (the toast then offers the sign-in). */
 export function lowQualityDetail(detail: string | undefined): boolean {
   return /at 360p\b/.test(detail ?? "");
 }
@@ -192,7 +192,7 @@ function SavedToast({ onSignIn }: { onSignIn?: () => void }) {
           </div>
           {onSignIn && lowQualityDetail(savedNotice.detail) && (
             <button type="button" onClick={onSignIn} className="btn ml-1 shrink-0">
-              Sign in for 1080p
+              Sign in again
             </button>
           )}
           {canReveal && (
@@ -304,7 +304,7 @@ function Layout({ active }: { active: boolean }) {
   const { playhead, segments: tabSegments, clear: clearSegments } = useSegmentsState();
   // A link opening while other videos are open keeps the workspace on screen (board 03.1.4); only the very first video opens from the start screen.
   const openingBesideOthers = !info && loadingInfo && wsTabs.tabs.filter((t) => t.url).length > 1;
-  const lowQuality = useSignInSignalEffects();
+  useSignInSignalEffects();
   const [channelOpen, setChannelOpen] = useState(false);
   const channel = useChannelState();
   const [helpOpen, setHelpOpen] = useState(false);
@@ -770,10 +770,6 @@ function Layout({ active }: { active: boolean }) {
           onSelectLanguages={setAudioSel}
           folder={folders.clipsDir || saveDir || ""}
           onPickFolder={isElectron ? pickClipsDir : undefined}
-          at360={lowQuality}
-          showSignInPill={lowQuality}
-          // The Help sidebar's sign-in page (Start, Settings and Help build) opens from here.
-          onSignIn={openSignIn}
         />
         )}
         </TimelineControllerProvider>

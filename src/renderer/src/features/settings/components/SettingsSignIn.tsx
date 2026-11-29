@@ -1,7 +1,7 @@
 /**
  * File: SettingsSignIn.tsx
  * Path: src/renderer/src/features/settings/components/SettingsSignIn.tsx
- * Description: Settings > Sign in for 1080p (late decision, signin-open.png B; moved out of Help, Liam 25 Nov): the honest line first,
+ * Description: Settings > Sign in (late decision, signin-open.png B; moved out of Help, Liam 25 Nov): the honest line first,
  *   three steps, and a drop zone "Drop cookies.txt, or choose a file". A refused file says why in
  *   error red, then the fix, under the drop zone. No dialog, toast or Try again button.
  */
@@ -45,7 +45,7 @@ function StatusCard({ status }: { status: SignInStatus }) {
         <CheckCircleFill size={16} aria-hidden="true" className="mt-[2px] shrink-0 text-ice" />
         <div className="flex flex-col gap-[4px]">
           <span className="text-body text-fg">{status.account ? `Signed in as ${status.account}` : "Signed in"}</span>
-          <span className="text-meta text-fg-dim">{status.justChecked ? "1080p is on. Checked just now." : "1080p is on."}</span>
+          <span className="text-meta text-fg-dim">{status.justChecked ? "Gated videos open. Checked just now." : "Gated videos open."}</span>
         </div>
       </div>
     );
@@ -84,10 +84,10 @@ export default function SettingsSignIn(p: SettingsSignInProps) {
   };
   return (
     <>
-      <DrawerHeader title="Sign in for 1080p" back="Settings" onBack={p.onBack} closeName="Settings" onClose={p.onClose} />
+      <DrawerHeader title="Sign in" back="Settings" onBack={p.onBack} closeName="Settings" onClose={p.onClose} />
       <div className={drawerBodyRoomy}>
         {p.status && <StatusCard status={p.status} />}
-        <p className="m-[0px] text-body text-fg-dim">Clipr only reads your sign-in to download. It never posts, likes or changes anything.</p>
+        <p className="m-[0px] text-body text-fg-dim">Sign in only for gated videos: age-restricted, members-only or private. Everything else downloads without it. Clipr only reads your sign-in to download. It never posts, likes or changes anything.</p>
         {signedIn ? (
           <div className="flex gap-[16px]">
             <button type="button" onClick={p.onChoose} className={linkButton}>Replace file</button>

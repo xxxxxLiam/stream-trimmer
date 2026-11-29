@@ -55,7 +55,7 @@ export function useClipperController() {
   const videoId = useMemo(() => extractVideoId(url), [url]);
   const range = useClipRangeState({ url, info, startText, endText, setStartText, setEndText, setError });
   const { duration, start, end, validationError } = range;
-  useQualityRulesEffects({ connection, format, quality, setQuality });
+  useQualityRulesEffects({ format, quality, setQuality });
   const transcript = useTranscriptQueries({
     url,
     videoId,

@@ -84,7 +84,7 @@ export function failureCopy(
   if (kind === "drivegone") return { reason: `The drive with ${folder} isn’t connected.`, detail: "Plug it back in and it carries on by itself, or pick another folder." };
   if (kind === "nofolder") return { reason: `Clipr can’t make ${folder} there.`, detail: "A file is in the way. Pick another folder." };
   if (kind === "norights") return { reason: `Clipr isn’t allowed to save in ${folder}.`, detail: "Pick another folder, or give Clipr access to this one." };
-  if (kind === "age") return { reason: "YouTube only shows this video to signed-in adults.", detail: "Sign in once and it tries again by itself. Your range is kept." };
+  if (kind === "age") return { reason: "This video is gated: YouTube only shows it to signed-in adults.", detail: "Sign in once and it tries again by itself. Your range is kept." };
   if (kind === "members") return { reason: "Only members of this channel can download it.", detail: "Your range is kept." };
   if (kind === "toolong") return { reason: "Clips can be up to 10 minutes.", detail: "Shorten it and clip again." };
   if (kind === "offline") {
@@ -94,7 +94,7 @@ export function failureCopy(
     return { reason: ov ?? "This video is private, so it can’t be downloaded.", detail: "Your range is kept." };
   }
   if (kind === "expired") return { reason: "YouTube ended your sign-in.", detail: "Sign in again, then Retry. Your range is kept." };
-  if (kind === "signin") return { reason: "YouTube wants you signed in for this video.", detail: "Sign in, then Retry. Your range is kept." };
+  if (kind === "signin") return { reason: "This video is gated: YouTube wants you signed in.", detail: "Sign in, then Retry. Your range is kept." };
   if (kind === "removed") return { reason: "This video was removed or isn’t available.", detail: "Your range is kept." };
   if (kind === "refused") return { reason: ov ?? "YouTube refused the download for this video.", detail: attempts < 2 ? "Try again in a moment." : "" };
   // "Will try once more" is said only when the engine really is about to (retrying:true).

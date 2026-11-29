@@ -63,7 +63,7 @@ export default function SettingsTopList(p: SettingsTopListProps) {
         <span className="w-[16px] text-center text-fg-dim">+</span>New location
       </button>
       <SectionLabel>YouTube</SectionLabel>
-      <ChevronRow label="Sign in for 1080p" value={p.signInValue ?? "Not signed in"} onOpen={p.onOpenSignIn} />
+      <ChevronRow label="Sign in" value={p.signInValue ?? "Not signed in"} onOpen={p.onOpenSignIn} />
       <SectionLabel>This computer</SectionLabel>
       <SwitchRow label="Tell me when the queue finishes" on={p.app.notifyQueueDone} onFlip={() => p.onPatchApp({ notifyQueueDone: !p.app.notifyQueueDone })} divider={p.autoUpdateAvailable !== false} />
       {p.autoUpdateAvailable !== false && <SwitchRow label="Update automatically" on={p.autoUpdate} onFlip={() => p.onAutoUpdate(!p.autoUpdate)} />}

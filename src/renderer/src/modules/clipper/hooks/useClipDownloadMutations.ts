@@ -126,10 +126,9 @@ export function useClipDownloadMutations({
       setDownloadProgress(0);
       return false;
     }
-    // Whatever the check could not decide in time counts as signed out: 360p and the sign-in pill, never a 1080p
-    // request that goes out with no session and is refused.
+    // MP4 asks for 1080p whether or not there is a session: signing in is only for gated videos.
     const hadSession = connectionNow().connected;
-    const quality = requestedQuality({ signedOut: !hadSession, format, quality: qualityArg });
+    const quality = requestedQuality({ format, quality: qualityArg });
     // When the desktop app has somewhere to put the clip, the engine hands
     // back its location and the main process moves the file. Only then does
     // the media avoid the UI entirely; every other case still streams.
