@@ -14,7 +14,13 @@ import test from "node:test";
 import { minimatch } from "minimatch";
 
 const require = createRequire(import.meta.url);
-const { removeDanglingBin }: { removeDanglingBin: (serverDir: string) => void } = require("./bundle-binaries.cjs");
+const {
+  removeDanglingBin,
+  keepVendoredPotProviderFile,
+}: {
+  removeDanglingBin: (serverDir: string) => void;
+  keepVendoredPotProviderFile: (absPath: string) => boolean;
+} = require("./bundle-binaries.cjs");
 
 const root = process.cwd();
 
@@ -67,4 +73,19 @@ test("removeDanglingBin deletes node_modules/.bin so a dangling shim never ships
   } finally {
     rmSync(serverDir, { recursive: true, force: true });
   }
+});
+
+test("keepVendoredPotProviderFile drops youtubei.js/bundle, .map, .d.ts and .md, keeps everything else including canvas", () => {
+  const nm = path.join(root, "node_modules"); // a real, stable prefix; these paths need not exist
+  assert.equal(keepVendoredPotProviderFile(path.join(nm, "youtubei.js", "bundle", "browser.js")), false);
+  assert.equal(keepVendoredPotProviderFile(path.join(nm, "youtubei.js", "bundle")), false, "the bundle directory itself is dropped, so cpSync skips its whole subtree");
+  assert.equal(keepVendoredPotProviderFile(path.join(nm, "undici", "lib", "api.js.map")), false);
+  assert.equal(keepVendoredPotProviderFile(path.join(nm, "undici", "types", "api.d.ts")), false);
+  assert.equal(keepVendoredPotProviderFile(path.join(nm, "tldts-core", "README.md")), false);
+  // Kept: the plain Node build youtubei.js's own code actually imports, canvas (left in until a
+  // Mac check clears it), and any other ordinary runtime file.
+  assert.equal(keepVendoredPotProviderFile(path.join(nm, "youtubei.js", "dist", "index.js")), true);
+  assert.equal(keepVendoredPotProviderFile(path.join(nm, "canvas", "build", "Release", "canvas.node")), true);
+  assert.equal(keepVendoredPotProviderFile(path.join(nm, "canvas", "package.json")), true);
+  assert.equal(keepVendoredPotProviderFile(path.join(nm, "tldts-core", "dist", "index.js")), true);
 });
