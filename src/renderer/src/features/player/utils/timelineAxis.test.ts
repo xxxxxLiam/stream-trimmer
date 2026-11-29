@@ -221,7 +221,7 @@ test("ruler ticks stay inside the video when the view shows room around it", () 
   assert.ok(ticks.length > 0 && ticks.every((t) => t.t >= 0 && t.t <= 1000));
 });
 
-import { CLOSEST_SECONDS, ZOOM_STEP_FACTOR, zoomForFactor, zoomForSpan } from "./timelineAxis";
+import { CLOSEST_SECONDS, ZOOM_STEP_FACTOR, zoomForFactor } from "./timelineAxis";
 
 test("Liam 29 Nov: equal presses change the view by the same factor, at Fit and near the closest zoom alike", () => {
   for (const duration of [600, 8073, 14400]) {
@@ -249,7 +249,7 @@ test("zoomForSpan is spanFor's inverse", () => {
   for (const z of [0, 12.5, 40, 77.7, 100]) assert.ok(Math.abs(zoomForSpan(3600, spanFor(3600, z)) - z) < 0.01, `zoom ${z}`);
 });
 
-import { focusForAnchor } from "./timelineAxis";
+
 
 test("Liam 29 Nov: zooming on a point keeps it under the same spot of the lane (a pinch at the pointer, + on the playhead)", () => {
   const duration = 7200;
