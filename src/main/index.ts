@@ -18,7 +18,6 @@ import { startSignInSignal } from "./features/youtube/services/signInService";
 import { setupAutoUpdater } from "./modules/updater/autoUpdater";
 import { startCookieChecks, stopCookieChecks } from "./modules/maintenance/cookieChecks";
 import { startToolChecks, stopToolChecks } from "./modules/maintenance/toolChecks";
-import { sweepStaleClips } from "./modules/maintenance/staleClips";
 import { clearStaleRendererCache } from "./modules/maintenance/rendererCache";
 
 const { app } = electron;
@@ -55,7 +54,6 @@ app.whenReady().then(async () => {
     const [port] = await Promise.all([startBackend(), clearStaleRendererCache()]);
     await createWindow(port);
     logger.watchWindow("main", getMainWindow());
-    sweepStaleClips();
     startCookieChecks();
     startToolChecks();
     flushPendingReports();
