@@ -88,7 +88,7 @@ export default function Timeline() {
           aria-label="Timeline tracks"
           className="min-h-[0px] flex-1 overflow-y-auto overflow-x-hidden outline-none focus-visible:outline-2"
         >
-          {transcriptLane ? <TranscriptLane c={c} /> : null}
+          {transcriptLane ? <TranscriptLane c={c} stripHeight={sourceLaneHeight(height) - 12} /> : null}
           <SourceLane c={c} height={sourceLaneHeight(height)} />
           <ClipsLane c={c} />
         </div>
