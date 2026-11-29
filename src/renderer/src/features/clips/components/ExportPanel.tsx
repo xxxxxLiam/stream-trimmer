@@ -23,7 +23,9 @@ import WaitingRow from "./WaitingRow";
 import PillSearch from "../../../shared/components/PillSearch";
 import SortFilterPanel from "./SortFilterPanel";
 import { DEFAULT_VIEW, SORT_LABELS, applyView, type BankView } from "../utils/bankView";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { claimLiveHost, releaseLiveHost, useLiveHost } from "../utils/liveRowsHost";
 import { IconRemove } from "../../../shared/components/rowIcons";
 import HoldButton from "../../../shared/components/HoldButton";
 import { exitSelectMoments, selectAllMoments, toggleMoment, useSelectMoments } from "../../../shared/utils/selectMomentsStore";
@@ -54,35 +56,16 @@ export default function ExportPanel() {
     exitSelectMoments();
   };
 
-  return (
-    <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto" id="help-anchor-clips-tabs">
-      {pick.on ? (
-        <div id="ui-select-moments" className="flex h-[45px] flex-none items-center gap-[8px] border-b border-hairline px-[14px] text-body">
-          <button
-            type="button"
-            role="checkbox"
-            aria-checked={tickable.length > 0 && chosen.length === tickable.length}
-            aria-label="Select all"
-            onClick={() => selectAllMoments(tickable.map((x) => x.id))}
-            className="flex items-center gap-[8px] text-fg"
-          >
-            <span className={`flex size-[18px] items-center justify-center rounded-chip border text-meta leading-[normal] ${chosen.length > 0 ? "border-ice bg-ice text-bg" : "border-hairlineStrong"}`}>
-              {chosen.length === 0 ? "" : chosen.length === tickable.length ? "✓" : "–"}
-            </span>
-            Select all
-          </button>
-          <span className="ml-auto text-meta tabular-nums text-fg-dim">{chosen.length} selected</span>
-          <button type="button" onClick={leave} className="h-[32px] rounded-pill border border-hairlineStrong px-[14px] text-meta text-fg hover:bg-hover">
-            Done
-          </button>
-        </div>
-      ) : null}
-      <CrashNoteHost />
-      {active && momentNote && (
-        <p role="status" className="mx-[10px] mt-[10px] text-meta text-fg-dim">
-          {momentNote}
-        </p>
-      )}
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const liveHost = useLiveHost();
+  useLayoutEffect(() => {
+    const el = hostRef.current;
+    if (!active || !el) return;
+    claimLiveHost(el);
+    return () => releaseLiveHost(el);
+  }, [active]);
+  const liveRows = (
+    <>
       {c.making && <MakingRow kind="making" {...c.making} onCancel={c.cancel} />}
       {c.offline && <OfflineRow name={c.offline.name} percent={c.offline.percent} />}
       {c.failed && (
@@ -113,6 +96,42 @@ export default function ExportPanel() {
           onInEditor={() => f.entry && actions.inEditor(f.entry)}
         />
       ))}
+    </>
+  );
+
+  return (
+    <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto" id="help-anchor-clips-tabs">
+      {pick.on ? (
+        <div id="ui-select-moments" className="flex h-[45px] flex-none items-center gap-[8px] border-b border-hairline px-[14px] text-body">
+          <button
+            type="button"
+            role="checkbox"
+            aria-checked={tickable.length > 0 && chosen.length === tickable.length}
+            aria-label="Select all"
+            onClick={() => selectAllMoments(tickable.map((x) => x.id))}
+            className="flex items-center gap-[8px] text-fg"
+          >
+            <span className={`flex size-[18px] items-center justify-center rounded-chip border text-meta leading-[normal] ${chosen.length > 0 ? "border-ice bg-ice text-bg" : "border-hairlineStrong"}`}>
+              {chosen.length === 0 ? "" : chosen.length === tickable.length ? "✓" : "–"}
+            </span>
+            Select all
+          </button>
+          <span className="ml-auto text-meta tabular-nums text-fg-dim">{chosen.length} selected</span>
+          <button type="button" onClick={leave} className="h-[32px] rounded-pill border border-hairlineStrong px-[14px] text-meta text-fg hover:bg-hover">
+            Done
+          </button>
+        </div>
+      ) : null}
+      <CrashNoteHost />
+      {active && momentNote && (
+        <p role="status" className="mx-[10px] mt-[10px] text-meta text-fg-dim">
+          {momentNote}
+        </p>
+      )}
+      {/* In-progress rows (making, offline, failed, just made) stay on top whichever video is open: the open video's panel
+          holds the spot, the other videos' panels draw their rows into it. */}
+      {active ? <div ref={hostRef} data-live-rows className="contents" /> : null}
+      {active ? liveRows : liveHost ? createPortal(liveRows, liveHost) : null}
 
       {c.handoffNotice && (
         <HandoffRow
