@@ -48,14 +48,24 @@ export function validateClipName(raw: string | null | undefined): NameCheck {
   return { ok: true, name };
 }
 
+/** Normalizes a row's own campaign against the campaign a check is scoped to: a row that names
+ * no campaign targets that scope campaign implicitly, so both read as the same key. */
+function campaignKey(rowCampaign: string | null | undefined, scopeCampaign: string | null): string {
+  const effective = rowCampaign?.trim() || scopeCampaign?.trim() || "";
+  return effective.toLowerCase();
+}
+
 /**
  * Checks every clip in a paste before anything is stored: the name rule, names repeated inside
  * the paste, and names already in the bank. A clip that is re-imported under its own id is not a
- * duplicate of itself. One problem per line, in line order.
+ * duplicate of itself. A name clash is only a clash within the same campaign — the same name in a
+ * different campaign is fine, never flagged or blocked. One problem per line, in line order.
  */
 export function checkNames(
-  clips: ReadonlyArray<{ line: number; id: string | null; label: string }>,
-  existing: ReadonlyArray<{ id: string; name: string }> = [],
+  clips: ReadonlyArray<{ line: number; id: string | null; label: string; campaign?: string | null; videoId?: string | null }>,
+  existing: ReadonlyArray<{ id: string; name: string; videoId?: string | null }> = [],
+  /** The campaign `existing` belongs to, and the one a row with no campaign of its own targets. */
+  scopeCampaign: string | null = null,
 ): NameProblem[] {
   const problems = new Map<number, NameProblem>();
   const byName = new Map<string, Array<{ line: number; name: string }>>();
@@ -66,7 +76,7 @@ export function checkNames(
       problems.set(c.line, { line: c.line, name: tidyName(c.label), reason: check.reason });
       continue;
     }
-    const key = check.name.toLowerCase();
+    const key = `${check.name.toLowerCase()}\u0000${campaignKey(c.campaign, scopeCampaign)}`;
     byName.set(key, [...(byName.get(key) ?? []), { line: c.line, name: check.name }]);
   }
 
@@ -87,14 +97,24 @@ export function checkNames(
     if (problems.has(c.line)) continue;
     const check = validateClipName(c.label);
     if (!check.ok) continue;
+    // `existing` belongs to scopeCampaign; a row naming a different campaign of its own is never
+    // checked against it — the same name there is a different campaign's business, not a clash.
+    if (c.campaign?.trim() && scopeCampaign && c.campaign.trim().toLowerCase() !== scopeCampaign.trim().toLowerCase()) {
+      continue;
+    }
     const clash = existing.find(
       (e) => sameName(e.name, check.name) && !(c.id && e.id.toLowerCase() === c.id.toLowerCase()),
     );
     if (clash) {
+      // The bank's own id (B01, B02...) is only unique within one video's bank, so the same id can
+      // name a clip on every video in the campaign — stating it plainly here would look like a typo
+      // or a stale check. Say which video it's really on instead.
+      const sameVideo = c.videoId && clash.videoId && c.videoId === clash.videoId;
+      const where = sameVideo ? `as ${clash.id}` : "on another video in this campaign";
       problems.set(c.line, {
         line: c.line,
         name: check.name,
-        reason: `"${check.name}" is already in the bank as ${clash.id}. Every name must be different`,
+        reason: `"${check.name}" is already in the bank ${where}. Every name must be different`,
       });
     }
   }

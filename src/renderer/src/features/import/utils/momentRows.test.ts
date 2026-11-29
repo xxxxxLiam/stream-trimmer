@@ -120,6 +120,30 @@ test("C-13: import flags names the naming rule forbids, repeats, and names alrea
   assert.ok(rows.every((r) => !r.problem || r.problem.fix === "skip"));
 });
 
+test("the same name on two different videos is fine across campaigns (Liam, 29 Nov): only a same-campaign clash is flagged", () => {
+  const parsed = parseMoments(
+    [header, `${A}\t1:30\t2:00\tHard Truth\t\t\t\tSummer`, `${B}\t8:00\t9:00\tHard Truth\t\t\t\tWinter`].join("\n"),
+    { openVideoId: null },
+  );
+  const rows = checkImportNames(parsed, [], new Set(), new Map());
+  assert.ok(rows.every((r) => !r.problem), "different campaigns: the repeated name is not a clash");
+});
+
+test("negative control: the same name on two different videos in the SAME campaign is still flagged", () => {
+  const parsed = parseMoments(
+    [header, `${A}\t1:30\t2:00\tHard Truth\t\t\t\tSummer`, `${B}\t8:00\t9:00\tHard Truth\t\t\t\tSummer`].join("\n"),
+    { openVideoId: null },
+  );
+  const rows = checkImportNames(parsed, [], new Set(), new Map());
+  assert.ok(rows.every((r) => r.problem?.name), "same campaign: the repeated name is still a clash");
+});
+
+test("a name already in the active campaign's bank doesn't block the same name imported into a different campaign", () => {
+  const parsed = parseMoments([header, `${A}\t1:30\t2:00\tHard Truth\t\t\t\tWinter`].join("\n"), { openVideoId: null });
+  const rows = checkImportNames(parsed, [{ id: "b1", name: "Hard Truth" }], new Set(), new Map(), [], new Set(), "Summer");
+  assert.equal(rows[0].problem, undefined, "the existing bank entry belongs to Summer; this row targets Winter");
+});
+
 test("C2-12: skipping one of two rows with the same name frees the other, and a rename clears its flag", () => {
   const parsed = parseMoments(["name\tstart\tend", "Hard Truth\t0:01:00\t0:01:30", "Hard Truth\t0:05:00\t0:05:30"].join("\n"), ctx).map((r, i) => (i ? { ...r, videoId: "bbbbbbbbbbb" } : r));
   const flagged = checkImportNames(parsed, [], new Set(), new Map());

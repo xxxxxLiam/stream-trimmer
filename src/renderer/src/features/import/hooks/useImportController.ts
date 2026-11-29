@@ -40,9 +40,9 @@ export function useImportController(text: string, onClose: () => void) {
   const rows = useMemo(() => {
     // Names already in the active campaign's bank, for this video and every other.
     const data = bankStore.get();
-    const existing = active ? Object.keys(data[active.id] ?? {}).flatMap((v) => clipsFor(data, active.id, v).map((c) => ({ id: c.id, name: c.label }))) : [];
+    const existing = active ? Object.keys(data[active.id] ?? {}).flatMap((v) => clipsFor(data, active.id, v).map((c) => ({ id: c.id, name: c.label, videoId: v }))) : [];
     const ranges = active ? Object.keys(data[active.id] ?? {}).flatMap((v) => clipsFor(data, active.id, v).flatMap((c) => c.segments.length ? [{ videoId: v, start: c.segments[0].start, end: c.segments[0].end, name: c.label }] : [])) : [];
-    return checkImportNames(parseMoments(text, { openVideoId: videoId ?? null, openDuration: duration || undefined }), existing, skipped, renamed, ranges, kept);
+    return checkImportNames(parseMoments(text, { openVideoId: videoId ?? null, openDuration: duration || undefined }), existing, skipped, renamed, ranges, kept, active?.name ?? null);
   }, [text, videoId, duration, active, skipped, renamed, kept]);
   const r = useMemo(() => resolveRows(rows, swapped, skipped), [rows, swapped, skipped]);
 

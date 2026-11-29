@@ -427,7 +427,9 @@ function Layout({ active }: { active: boolean }) {
       if (!videoId || segments.length === 0) return;
       const cutCampaignId = campaign?.id;
       const startSettings = withDestination(editorRef.current, campaign?.kind === "location");
-      const taken = downloads.map((d) => d.label.replace(/\.[^.]+$/, ""));
+      // A name already taken in another campaign is no reason to suffix this one: Liam's rule is
+      // that the same name only clashes within the same campaign.
+      const taken = downloads.filter((d) => d.campaignId === cutCampaignId).map((d) => d.label.replace(/\.[^.]+$/, ""));
       // A retry keeps the failed attempt's name; a new cut takes the lane's, else a suggested one.
       const name = retryName ?? clipNameFor({ candidates: [getNextClipName()], videoTitle: info?.title, taken });
       // Recorded before anything starts: the marks are already cleared, so Retry and Save for later read this.
@@ -596,7 +598,9 @@ function Layout({ active }: { active: boolean }) {
       showMomentNote(`Already saved as ${twin.label || "a clip"}.`);
       return;
     }
-    const taken = [...downloads.map((d) => d.label.replace(/\.[^.]+$/, "")), ...banked.map((c) => c.label)];
+    // A name already taken in another campaign is no reason to suffix this one: Liam's rule is
+    // that the same name only clashes within the same campaign.
+    const taken = [...downloads.filter((d) => d.campaignId === campaign.id).map((d) => d.label.replace(/\.[^.]+$/, "")), ...banked.map((c) => c.label)];
     const label = clipNameFor({ candidates: [getNextClipName()], videoTitle: info?.title, taken });
     bankStore.importClips(campaign.id, videoId, [{ line: 1, id: null, label, segments: sections }]);
     showMomentNote(`Saved for later as ${label}.`);

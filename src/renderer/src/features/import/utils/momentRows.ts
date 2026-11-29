@@ -227,15 +227,22 @@ export function planBank(good: readonly MomentRow[]): BankBucket[] {
 
 /**
  * Run the clip-name rule on a paste: a row whose name is not two plain words, repeats another row's
- * name, or is already in the bank is flagged "Skip" with the reason, so import never files a name the
- * rule forbids. A row with no name is fine (it is named from its words when it is made).
+ * name IN THE SAME CAMPAIGN, or is already in the bank for that campaign is flagged "Skip" with the
+ * reason, so import never files a name the rule forbids. The same name in a different campaign is
+ * never flagged. A row with no name is fine (it is named from its words when it is made).
  */
-export function flagNames(rows: readonly MomentRow[], existing: ReadonlyArray<{ id: string; name: string }> = []): MomentRow[] {
+export function flagNames(
+  rows: readonly MomentRow[],
+  existing: ReadonlyArray<{ id: string; name: string; videoId?: string | null }> = [],
+  /** The campaign `existing` belongs to, and the one a row naming no campaign of its own targets. */
+  scopeCampaign: string | null = null,
+): MomentRow[] {
   const named = rows.filter((r) => !r.problem && r.name.trim());
   const problems = new Map(
     checkNames(
-      named.map((r) => ({ line: Number(r.key), id: null, label: r.name })),
+      named.map((r) => ({ line: Number(r.key), id: null, label: r.name, campaign: r.campaign, videoId: r.videoId })),
       existing,
+      scopeCampaign,
     ).map((p) => [String(p.line), p.reason]),
   );
   return rows.map((r) => (problems.has(r.key) ? { ...r, problem: { reason: problems.get(r.key)!, fix: "skip" as const, name: true as const } } : r));
@@ -301,14 +308,16 @@ export function flagDuplicates(
 
 export function checkImportNames(
   parsed: readonly MomentRow[],
-  existing: ReadonlyArray<{ id: string; name: string }>,
+  existing: ReadonlyArray<{ id: string; name: string; videoId?: string | null }>,
   skipped: ReadonlySet<string>,
   renamed: ReadonlyMap<string, string>,
   existingRanges: ReadonlyArray<{ videoId: string; start: number; end: number; name?: string }> = [],
   kept: ReadonlySet<string> = new Set(),
+  /** The campaign `existing` belongs to (the active one): a row naming no campaign targets it. */
+  scopeCampaign: string | null = null,
 ): MomentRow[] {
   const applied = mergeSections(parsed.map((r) => (renamed.has(r.key) ? { ...r, name: renamed.get(r.key)! } : r)), skipped);
-  const checked = new Map(flagNames(applied.filter((r) => !skipped.has(r.key)), existing).map((r) => [r.key, r]));
+  const checked = new Map(flagNames(applied.filter((r) => !skipped.has(r.key)), existing, scopeCampaign).map((r) => [r.key, r]));
   const named = applied.map((r) => checked.get(r.key) ?? r);
   // A skipped row is not a twin of anything, so it neither flags nor is flagged.
   const live = flagDuplicates(named.filter((r) => !skipped.has(r.key)), existingRanges, kept);
