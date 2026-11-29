@@ -45,7 +45,7 @@ export function plainTextOf(text: string): string {
     .replace(/\\([{}\\])/g, "$1");
 }
 
-interface XmlNode {
+export interface XmlNode {
   name: string;
   /** Raw text of the opening tag, e.g. `<filter-video ref="r3">`. */
   open: string;
@@ -58,7 +58,7 @@ interface XmlNode {
 }
 
 /** Elements of an XML text with their exact spans. Throws when the tags do not balance. */
-function readElements(src: string): XmlNode[] {
+export function readElements(src: string): XmlNode[] {
   const roots: XmlNode[] = [];
   const stack: XmlNode[] = [];
   let i = 0;
@@ -115,13 +115,23 @@ function readElements(src: string): XmlNode[] {
   return roots;
 }
 
-function find(nodes: XmlNode[], name: string): XmlNode | undefined {
+export function find(nodes: XmlNode[], name: string): XmlNode | undefined {
   for (const n of nodes) {
     if (n.name === name) return n;
     const inner = find(n.children, name);
     if (inner) return inner;
   }
   return undefined;
+}
+
+/** Every element named `name`, anywhere in the tree, in document order. */
+export function findAll(nodes: XmlNode[], name: string): XmlNode[] {
+  const out: XmlNode[] = [];
+  for (const n of nodes) {
+    if (n.name === name) out.push(n);
+    out.push(...findAll(n.children, name));
+  }
+  return out;
 }
 
 /**

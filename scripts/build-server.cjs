@@ -121,6 +121,11 @@ esbuild
     },
     ...esbuildMaps(),
     logLevel: "info",
+    // binaries.ts's dev-only ffmpeg-static require falls back to
+    // createRequire(import.meta.url) only when there is no ambient `require`
+    // (tsx's ESM loader) — this bundle's cjs output always has one, so that
+    // branch is dead code here; the warning is expected and not a bug.
+    logOverride: { "empty-import-meta": "silent" },
     ...esbuildHardeningOptions(hardened),
   })
   .then(() => {

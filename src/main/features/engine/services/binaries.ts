@@ -5,10 +5,29 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { createRequire } from "node:module";
 import { execFile, execSync, spawn, spawnSync, type ChildProcess } from "node:child_process";
 import dargs from "dargs";
-import ffmpegPath from "ffmpeg-static";
 import { isNewer, newestToolFile } from "./toolUpdate";
+
+// ffmpeg-static ships its own ~77MB ffmpeg binary and is never the one that
+// actually runs once there is a packaged `resources/bin/ffmpeg` (see
+// resolvedFfmpeg below), so it is a dev-only devDependency, not shipped in
+// the packaged app. Required lazily, and only when nothing packaged is
+// found, so a packaged build missing the package still starts. The esbuild
+// bundle (format "cjs") has a real `require` already in scope; tsx's ESM
+// loader (the dev:server path, with no Electron and no bundle) does not,
+// so it falls back to one built from `import.meta.url`.
+function devRequire(id: string): unknown {
+  return typeof require === "function" ? require(id) : createRequire(import.meta.url)(id);
+}
+function devFfmpegFallback(): string | null {
+  try {
+    return devRequire("ffmpeg-static") as string;
+  } catch {
+    return null;
+  }
+}
 
 // When running inside a packaged Electron app, binaries live under
 // `<resources>/bin/`. Prefer those over the dev-time bundled/PATH locations.
@@ -287,7 +306,7 @@ export async function settleYtDlp(): Promise<void> {
 // A few seconds after start, never during it.
 setTimeout(() => void settleYtDlp().catch(() => {}), 5000).unref?.();
 const packagedFfmpeg = packagedBinary("ffmpeg");
-export const resolvedFfmpeg = packagedFfmpeg || ffmpegPath;
+export const resolvedFfmpeg = packagedFfmpeg || devFfmpegFallback();
 const ffmpegOk = Boolean(resolvedFfmpeg && fs.existsSync(resolvedFfmpeg));
 
 // Read the actual video height / audio bitrate of a produced file by parsing

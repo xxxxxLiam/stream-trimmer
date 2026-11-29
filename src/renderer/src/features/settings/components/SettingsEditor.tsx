@@ -9,6 +9,7 @@
 import { DrawerHeader, drawerBody } from "../../../shared/components/DrawerRows";
 import FinalCutLayout, { type FinalCutLayoutProps } from "./FinalCutLayout";
 import FinalCutTimeline, { type FinalCutTimelineProps } from "./FinalCutTimeline";
+import FinalCutCaptions, { type FinalCutCaptionsProps } from "./FinalCutCaptions";
 import FinalCutLook, { type FinalCutLookProps } from "./FinalCutLook";
 
 export type FinalCutFields = {
@@ -22,6 +23,8 @@ export type FinalCutFields = {
   look?: FinalCutLookProps;
   /** The "Timeline" switch under Your look. */
   timeline?: FinalCutTimelineProps;
+  /** The "Captions" row under Timeline. */
+  captions?: FinalCutCaptionsProps;
   /** The "Layout" row (how clips are laid out in Final Cut, with a preview). */
   layout?: FinalCutLayoutProps;
 };
@@ -64,6 +67,7 @@ export default function SettingsEditor(p: SettingsEditorProps) {
             {fc.layout && <FinalCutLayout {...fc.layout} />}
             {fc.look && <FinalCutLook {...fc.look} />}
             {fc.timeline && <FinalCutTimeline {...fc.timeline} />}
+            {fc.captions && <FinalCutCaptions {...fc.captions} />}
           </div>
         ) : (
           <p className="m-[0px] py-[12px] text-body text-fg-dim">
