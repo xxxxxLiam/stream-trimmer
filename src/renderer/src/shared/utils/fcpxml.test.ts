@@ -14,6 +14,9 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { parseLook } from "../../../../common/utils/fcpLook";
 import { sampleExport } from "../../../../common/utils/fcpLook.fixture";
+import { parseCaptionStyle } from "../../../../common/utils/captionLook";
+import { captionSampleExport } from "../../../../common/utils/captionLook.fixture";
+import type { CaptionWord } from "./captionSplit";
 import {
   AFTER_CUTTING_VALUES,
   DEFAULT_EDITOR_SETTINGS,
@@ -727,6 +730,117 @@ for (const [what, o] of Object.entries(BUSY_EXPORTS)) {
     });
   }
 }
+
+// ---- the user's own caption style -------------------------------------------
+
+const CAPTION_STYLE = (() => {
+  const parsed = parseCaptionStyle(captionSampleExport());
+  if (!parsed.ok) throw new Error(parsed.message);
+  return parsed.style;
+})();
+
+/** "a b c" at 0.3s per word, back to back, from `startAt`. */
+function words(text: string, startAt = 0): CaptionWord[] {
+  let t = startAt;
+  return text.split(" ").map((w) => {
+    const start = t;
+    t += 0.3;
+    return { start, end: t, text: w };
+  });
+}
+
+test("a project with a caption style gets a connected title per split caption, in the style's effect, lane and role", () => {
+  const xml = buildFcpxml({
+    eventName: "Raw",
+    clips: [{ ...clip(), captionWords: words("hello there friend how are you") }],
+    project: { ...PROJECT, captionStyle: CAPTION_STYLE },
+  });
+  assert.match(xml, /<effect id="cfx1" name="Glow Caption"/);
+  const titles = [...xml.matchAll(/<title\b[^>]*\/?>(?:[\s\S]*?<\/title>)?/g)].map((m) => m[0]);
+  assert.ok(titles.length >= 2, "the example line splits into more than one caption");
+  for (const t of titles) {
+    assert.match(t, /ref="cfx1"/);
+    assert.match(t, /lane="1"/);
+    assert.match(t, /role="subtitles\.en-ZA"/);
+    assert.match(t, /<param name="Position"/, "the style's own params are kept");
+    assert.match(t, /<text-style ref="[^"]+">[^<]+<\/text-style>/, "the caption's own words, not the sample's");
+    assert.doesNotMatch(t, /\sid="ts127"/, "the saved style's own text-style-def id is never reused across titles");
+  }
+  assert.doesNotMatch(xml, /What are things/, "the sample title's own words are never carried");
+});
+
+test("captions are ordered param*, text*, text-style-def* (the DTD's required order) and validate", { skip: !hasXmllint }, () => {
+  const xml = buildFcpxml({
+    eventName: "Raw",
+    clips: [{ ...clip(), captionWords: words("a short caption line here") }],
+    project: { ...PROJECT, captionStyle: CAPTION_STYLE },
+  });
+  const title = /<title\b[\s\S]*?<\/title>/.exec(xml)?.[0] ?? "";
+  const order = [...title.matchAll(/<(param|text-style-def|text-style|text)\b/g)].map((m) => m[1]).filter((t) => t !== "text-style");
+  const lastParam = order.lastIndexOf("param");
+  const firstText = order.indexOf("text");
+  const firstDef = order.indexOf("text-style-def");
+  assert.ok(lastParam < firstText && firstText < firstDef, `wrong order: ${order.join(",")}`);
+  assert.equal(validate(xml), "");
+});
+
+test("every caption's text-style-def gets its own id, even across captions and across clips (no duplicate DTD ids)", { skip: !hasXmllint }, () => {
+  const xml = buildFcpxml({
+    eventName: "Raw",
+    clips: [
+      { ...clip(), captionWords: words("a short caption line here") },
+      { ...clip({ id: "B", path: "/x/b.mp4" }), captionWords: words("another different caption line") },
+    ],
+    project: { ...PROJECT, captionStyle: CAPTION_STYLE },
+  });
+  const ids = [...xml.matchAll(/<text-style-def\b[^>]*\sid="([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(ids.length >= 2, "more than one caption title was emitted");
+  assert.equal(new Set(ids).size, ids.length, `duplicate text-style-def ids: ${ids.join(",")}`);
+  assert.equal(validate(xml), "");
+});
+
+test("a clip with no captionWords gets no titles, even with a caption style set", () => {
+  const xml = buildFcpxml({ eventName: "Raw", clips: [clip()], project: { ...PROJECT, captionStyle: CAPTION_STYLE } });
+  assert.doesNotMatch(xml, /<title\b/);
+  assert.doesNotMatch(xml, /effect id="cfx1"/);
+});
+
+test("no caption style on the project leaves captionWords unused", () => {
+  const xml = buildFcpxml({ eventName: "Raw", clips: [{ ...clip(), captionWords: words("hi there") }], project: PROJECT });
+  assert.doesNotMatch(xml, /<title\b/);
+});
+
+test("the characters and words limits are passed through to the real splitter", () => {
+  const long = words("one two three four five six seven eight");
+  const tight = buildFcpxml({
+    eventName: "Raw",
+    clips: [{ ...clip(), captionWords: long }],
+    project: { ...PROJECT, captionStyle: CAPTION_STYLE, captionMaxWords: 1 },
+  });
+  const loose = buildFcpxml({
+    eventName: "Raw",
+    clips: [{ ...clip({ id: "B", path: "/x/b.mp4" }), captionWords: long }],
+    project: { ...PROJECT, captionStyle: CAPTION_STYLE, captionMaxWords: 6 },
+  });
+  const count = (xml: string) => (xml.match(/<title\b/g) ?? []).length;
+  assert.ok(count(tight) > count(loose), `expected more, shorter captions at maxWords 1 (${count(tight)} vs ${count(loose)})`);
+});
+
+test("each caption title's offset and duration follow the clip's own words, not the source segments", () => {
+  const xml = buildFcpxml({
+    eventName: "Raw",
+    clips: [{ ...clip(), captionWords: words("hello there", 2) }],
+    project: { ...PROJECT, captionStyle: CAPTION_STYLE, captionMaxWords: 6 },
+  });
+  const title = /<title\b[^>]*offset="([^"]+)"[^>]*duration="([^"]+)"/.exec(xml);
+  assert.ok(title, xml);
+  // PROJECT's timeline is an explicit 30fps, not the clip's own NTSC media rate: captions follow
+  // the TIMELINE's frame rate, same as the asset-clip they are connected to.
+  const tlFps = { num: 30, den: 1 };
+  assert.equal(title?.[1], formatTime(secondsToFrames(2, tlFps), tlFps));
+  // The caption's own end (2.6s) plus the splitter's 0.2s trailing gap for the last caption in the list.
+  assert.equal(title?.[2], formatTime(secondsToFrames(0.8, tlFps), tlFps));
+});
 
 // ---- layouts: where clips and projects land in the editor ------------------------------------
 

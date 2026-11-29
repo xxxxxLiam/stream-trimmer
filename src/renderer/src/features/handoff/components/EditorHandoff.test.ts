@@ -10,6 +10,7 @@ import test from "node:test";
 type Write = { dirPath: string; filename: string; contents: string };
 const writes: Write[] = [];
 let libraryPresent = true;
+const localStore = new Map<string, string>();
 (globalThis as any).window = {
   electronAPI: {
     editor: {
@@ -21,6 +22,11 @@ let libraryPresent = true;
       copyFiles: async () => ({ ok: true }),
       installed: async () => ({ ok: true }),
     },
+  },
+  localStorage: {
+    getItem: (k: string) => (localStore.has(k) ? localStore.get(k)! : null),
+    setItem: (k: string, v: string) => void localStore.set(k, v),
+    removeItem: (k: string) => void localStore.delete(k),
   },
 };
 
@@ -165,4 +171,57 @@ test("Resolve: Clip writes one timeline file with the clip and its languages, op
   assert.equal(opened[0].app, "resolve");
   assert.match(opened[0].file, /\.fcpxml$/, "Resolve is given the timeline file, not the mp4");
   assert.match(out!.message, /File > Import > Timeline/);
+});
+
+// ---- projectOptions: the campaign's own caption style and limits ----
+
+async function captionStyleFixture() {
+  const { parseCaptionStyle } = await import("../../../../../common/utils/captionLook");
+  const { captionSampleExport } = await import("../../../../../common/utils/captionLook.fixture");
+  const parsed = parseCaptionStyle(captionSampleExport());
+  if (!parsed.ok) throw new Error(parsed.message);
+  return parsed.style;
+}
+
+test("projectOptions: a campaign with Captions on and a style chosen gets the style and limits", async () => {
+  const { projectOptions } = await import("./EditorHandoff");
+  const { DEFAULT_EDITOR_SETTINGS } = await import("../../../shared/utils/fcpxml");
+  const style = await captionStyleFixture();
+  localStore.set("clipper.campaigns", JSON.stringify([{ id: "acme", name: "Acme", captionsOn: true, captionStyleId: "c-1", captionChars: 20, captionWords: 2 }]));
+  localStore.set("clipper.captionStyles", JSON.stringify([{ id: "c-1", name: "Glow", style, addedAt: 1 }]));
+  const project = projectOptions(DEFAULT_EDITOR_SETTINGS, { campaignId: "acme", campaignName: "Acme" });
+  assert.deepEqual(project?.captionStyle, style);
+  assert.equal(project?.captionMaxChars, 20);
+  assert.equal(project?.captionMaxWords, 2);
+  localStore.delete("clipper.campaigns");
+  localStore.delete("clipper.captionStyles");
+});
+
+test("projectOptions: Captions off leaves the caption fields unset even with a style chosen", async () => {
+  const { projectOptions } = await import("./EditorHandoff");
+  const { DEFAULT_EDITOR_SETTINGS } = await import("../../../shared/utils/fcpxml");
+  const style = await captionStyleFixture();
+  localStore.set("clipper.campaigns", JSON.stringify([{ id: "acme", name: "Acme", captionsOn: false, captionStyleId: "c-1" }]));
+  localStore.set("clipper.captionStyles", JSON.stringify([{ id: "c-1", name: "Glow", style, addedAt: 1 }]));
+  const project = projectOptions(DEFAULT_EDITOR_SETTINGS, { campaignId: "acme", campaignName: "Acme" });
+  assert.equal(project?.captionStyle, undefined);
+  assert.equal(project?.captionMaxChars, undefined);
+  assert.equal(project?.captionMaxWords, undefined);
+  localStore.delete("clipper.campaigns");
+  localStore.delete("clipper.captionStyles");
+});
+
+test("projectOptions: Captions on but no style chosen yet (or a removed style) leaves the caption fields unset", async () => {
+  const { projectOptions } = await import("./EditorHandoff");
+  const { DEFAULT_EDITOR_SETTINGS } = await import("../../../shared/utils/fcpxml");
+  localStore.set("clipper.campaigns", JSON.stringify([{ id: "acme", name: "Acme", captionsOn: true }]));
+  localStore.set("clipper.captionStyles", JSON.stringify([]));
+  let project = projectOptions(DEFAULT_EDITOR_SETTINGS, { campaignId: "acme", campaignName: "Acme" });
+  assert.equal(project?.captionStyle, undefined);
+
+  localStore.set("clipper.campaigns", JSON.stringify([{ id: "acme", name: "Acme", captionsOn: true, captionStyleId: "gone" }]));
+  project = projectOptions(DEFAULT_EDITOR_SETTINGS, { campaignId: "acme", campaignName: "Acme" });
+  assert.equal(project?.captionStyle, undefined, "a style id that no longer exists is treated the same as none chosen");
+  localStore.delete("clipper.campaigns");
+  localStore.delete("clipper.captionStyles");
 });
