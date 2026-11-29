@@ -205,6 +205,13 @@ export function setClips(data: BankData, campaignId: string, videoId: string, cl
 
 /** The note a kept duplicate carries; the bank card shows it as a line (board 04.2.2). */
 export const DUPLICATE_NOTE = "Duplicate. Adjust it in the timeline.";
+/** Prefix of the note a same-range, different-name overlap carries (Liam, 29 Nov): warned, not blocked. */
+export const OVERLAP_NOTE_PREFIX = "Overlaps ";
+
+/** A system-written warning line (an overlap or a kept duplicate), shown with the warning icon — not the person's own free-text note. */
+export function isWarningNote(note: string | undefined): boolean {
+  return note === DUPLICATE_NOTE || (note?.startsWith(OVERLAP_NOTE_PREFIX) ?? false);
+}
 
 export function setNote(data: BankData, campaignId: string, videoId: string, clipId: string, note: string): BankData {
   const list = clipsFor(data, campaignId, videoId);

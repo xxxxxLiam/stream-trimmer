@@ -10,7 +10,7 @@ import { ExclamationTriangle } from "react-bootstrap-icons";
 import ActionRow from "../../../shared/components/ActionRow";
 import { IconCopy, IconMake, IconRemove, IconRename } from "../../../shared/components/rowIcons";
 import { finishRename, renameKey } from "../../player/utils/laneRename";
-import { DUPLICATE_NOTE, clipLength, type BankedClip } from "../../../shared/utils/bank";
+import { clipLength, isWarningNote, type BankedClip } from "../../../shared/utils/bank";
 import { formatLength } from "../../../shared/utils/segments";
 import { boardTime, ratingText } from "../utils/exportRows";
 
@@ -135,10 +135,10 @@ export default function WaitingRow({ clip, name, suggested, selected, made, leng
               <span className={`text-meta leading-[normal] ${made ? "text-disabled" : "text-fg-dim"}`}>{formatLength(clipLength(clip))}</span>
             </span>
             {said && <span role="status" className="mt-[2px] block whitespace-nowrap text-meta leading-[normal] text-fg-dim">{said}</span>}
-            {clip.note === DUPLICATE_NOTE && !made && (
+            {isWarningNote(clip.note) && !made && (
               <span className="mt-[3px] flex items-center gap-[4px] whitespace-nowrap text-meta leading-[normal] text-fg">
                 <ExclamationTriangle aria-hidden="true" size={12} />
-                {DUPLICATE_NOTE}
+                {clip.note}
               </span>
             )}
             {lengthNote && !made && <span className="mt-[2px] block whitespace-nowrap text-meta leading-[normal] text-fg-dim">{lengthNote}</span>}

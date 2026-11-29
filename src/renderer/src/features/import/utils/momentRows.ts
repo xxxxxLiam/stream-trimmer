@@ -8,8 +8,8 @@
  */
 import { extractVideoId } from "../../../shared/utils/clip";
 import { normalizeTier, parseBankImport } from "../../../shared/utils/bankImport";
-import { parseTimecode } from "../../../shared/utils/segments";
-import { checkNames } from "../../clips/utils/clipName";
+import { formatTimecode, parseTimecode } from "../../../shared/utils/segments";
+import { checkNames, sameName } from "../../clips/utils/clipName";
 
 export type RowProblem = {
   reason: string;
@@ -36,8 +36,10 @@ export type MomentRow = {
   campaign?: string;
   /** The out point was past the end of the video and was moved to it (seconds). */
   ranPastEnd?: number;
-  /** A duplicate the person chose to keep: the bank card says to adjust it in the timeline. */
+  /** A duplicate the person chose to keep, or a same-range different-name overlap: imported, not blocked. */
   keptDuplicate?: true;
+  /** Which row/time it overlaps, for a same-range different-name overlap (see keptDuplicate). */
+  overlapNote?: string;
   problem?: RowProblem;
 };
 
@@ -284,7 +286,13 @@ export function mergeSections(rows: readonly MomentRow[], skipped: ReadonlySet<s
 /** Two moments are the same one when their in and their out are each within this many seconds. */
 export const DUPLICATE_SECONDS = 2;
 
-/** Rows on the same video that repeat an earlier row or an existing bank card are flagged "duplicate"; a kept one is marked instead. */
+/**
+ * Rows on the same video with the same range as an earlier row or an existing bank card are
+ * flagged "duplicate"; a kept one is marked instead. Only a TRUE duplicate — the same range AND
+ * the same name — blocks by default (Liam, 29 Nov): two differently-named clips can legitimately
+ * share a source section (one with an extra bit added on), so a same-range-different-name overlap
+ * is a warning that still imports, naming which row and times it overlaps, not a block.
+ */
 export function flagDuplicates(
   rows: readonly MomentRow[],
   existing: ReadonlyArray<{ videoId: string; start: number; end: number; name?: string }>,
@@ -298,10 +306,15 @@ export function flagDuplicates(
     const hit = seen.find((o) => o.videoId === r.videoId && near(o, r));
     seen.push({ videoId: r.videoId, start: r.start, end: r.end, name: r.name, paste: true });
     if (!hit) return r;
+    const where = hit.paste ? "in this paste" : "in Export";
+    const range = `${formatTimecode(hit.start)}-${formatTimecode(hit.end)}`;
+    if (!hit.name || !sameName(hit.name, r.name)) {
+      // A different clip reusing the same (or near-same) section: not blocked, just noted.
+      return { ...r, keptDuplicate: true as const, overlapNote: `Overlaps ${hit.name?.trim() || "another moment"} (${range}) ${where}` };
+    }
     if (kept.has(r.key)) return { ...r, keptDuplicate: true as const };
     const gap = Math.round(Math.max(Math.abs(hit.start - r.start), Math.abs(hit.end - r.end)));
-    const where = hit.paste ? "in this paste" : "in Export";
-    const reason = gap === 0 ? `Same range as one ${where}` : `${gap} s from ${hit.name?.trim() || "another moment"} ${where}`;
+    const reason = gap === 0 ? `Same range (${range}) as "${hit.name.trim()}" ${where}` : `${gap} s from "${hit.name.trim()}" (${range}) ${where}`;
     return { ...r, problem: { reason, fix: "skip" as const, duplicate: true as const } };
   });
 }

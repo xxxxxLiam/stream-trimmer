@@ -24,7 +24,7 @@ export function toParsed(r: MomentRow): ParsedClip {
     ...(r.tier ? { tier: r.tier } : {}),
     ...(typeof r.rating === "number" ? { rating: r.rating } : {}),
     ...(typeof r.ranPastEnd === "number" ? { ranPastEnd: r.ranPastEnd } : {}),
-    ...(r.keptDuplicate ? { note: DUPLICATE_NOTE } : {}),
+    ...(r.overlapNote ? { note: r.overlapNote } : r.keptDuplicate ? { note: DUPLICATE_NOTE } : {}),
   };
 }
 
