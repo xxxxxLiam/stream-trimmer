@@ -38,6 +38,7 @@ import {
   type SessionClip,
 } from "../shared/utils/fcpxml";
 import { annotateDownload, getDownloads } from "../shared/utils/downloads";
+import { captionWordsInRanges } from "../shared/utils/transcriptWords";
 import { referencedVideos } from "../shared/utils/videoRecords";
 import { activityStore } from "../shared/utils/videoActivity";
 import { markerMemory } from "../features/markers/utils/markerMemory";
@@ -390,6 +391,14 @@ function Layout({ active }: { active: boolean }) {
       }
       const saved = getDownloads().find((d) => d.kind === "clip" && d.path);
       if (!saved) return null; // browser download: no file path to hand on
+      // Only when the open video's own transcript carries per-word times: a caption title built
+      // from whole-line text would misplace every word's own timing, so there is no fallback.
+      // `useTranscriptQueries` drops the fetch's `wordTimings` flag, so a line's own `words` is
+      // the only signal left that this transcript carries word-level times.
+      const captionWords =
+        transcript && transcript.some((l) => l.words && l.words.length > 0)
+          ? captionWordsInRanges(transcript, segments)
+          : undefined;
       const clip: SessionClip = {
         id: clipId,
         label,
@@ -400,11 +409,12 @@ function Layout({ active }: { active: boolean }) {
         sourceTitle: info?.title || undefined,
         cutAt: Date.now(),
         ...(parentId ? { parentId } : {}),
+        ...(captionWords && captionWords.length > 0 ? { captionWords } : {}),
       };
       setSessionByCampaign((prev) => addSessionClip(prev, campaign?.id ?? null, clip));
       return clip;
     },
-    [videoId, sourceUrl, campaign?.id, campaign?.name, info?.title],
+    [videoId, sourceUrl, campaign?.id, campaign?.name, info?.title, transcript],
   );
 
   // One hand-off per clip: the original and every language copy go to the editor together, as one export.

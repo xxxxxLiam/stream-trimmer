@@ -38,6 +38,7 @@ import { writeClipboard } from "../../../shared/utils/handoff";
 import { parseLook } from "../../../../../common/utils/fcpLook";
 import { normalizeCampaigns } from "../../../shared/utils/campaigns";
 import { KEY_LOOK_MIGRATED, loadSavedLooks, lookForCampaign } from "../../../shared/utils/fcpLooks";
+import { loadCaptionStyles } from "../../../shared/utils/captionStyles";
 import { readSetting } from "../../../shared/utils/persist";
 
 type Result = { ok: boolean; error?: string; missing?: string; path?: string };
@@ -108,6 +109,7 @@ export function projectOptions(
     // The campaign's saved look (see fcpLooks.ts). The caller's try/catch turns a plain-words
     // error into a failed outcome.
     ...(lookForCampaignId(ctx.campaignId, settings) ? { look: lookForCampaignId(ctx.campaignId, settings) } : {}),
+    ...captionOptionsForCampaignId(ctx.campaignId),
   };
 }
 
@@ -120,6 +122,24 @@ function lookForCampaignId(campaignId: string | null | undefined, settings: Edit
     return settings.applyLook && settings.lookXml ? parseLook(settings.lookXml) : undefined;
   }
   return lookForCampaign(campaign, loadSavedLooks());
+}
+
+/**
+ * The campaign's own caption style and limits (see captionStyles.ts / FinalCutCaptions.tsx), or
+ * nothing when the campaign has the Captions switch off or has not chosen a style yet.
+ */
+function captionOptionsForCampaignId(
+  campaignId: string | null | undefined,
+): Pick<FcpxmlProject, "captionStyle" | "captionMaxChars" | "captionMaxWords"> {
+  const campaign = normalizeCampaigns(readSetting<unknown>("clipper.campaigns", [])).find((c) => c.id === campaignId);
+  if (!campaign?.captionsOn || !campaign.captionStyleId) return {};
+  const saved = loadCaptionStyles().find((s) => s.id === campaign.captionStyleId);
+  if (!saved) return {};
+  return {
+    captionStyle: saved.style,
+    ...(campaign.captionChars !== undefined ? { captionMaxChars: campaign.captionChars } : {}),
+    ...(campaign.captionWords !== undefined ? { captionMaxWords: campaign.captionWords } : {}),
+  };
 }
 
 export interface HandoffContext {

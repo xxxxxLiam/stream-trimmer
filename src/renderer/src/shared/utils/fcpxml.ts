@@ -17,6 +17,8 @@
  */
 
 import type { Look } from "../../../../common/utils/fcpLook";
+import type { CaptionStyle } from "../../../../common/utils/captionLook";
+import { splitCaptions, type Caption, type CaptionWord } from "./captionSplit";
 
 /**
  * The FCPXML version this generator writes. When a project carries the user's
@@ -487,6 +489,56 @@ function noEmDash(text: string): string {
   return text.replace(/\s*—\s*/g, " - ");
 }
 
+// ---------------------------------------------------------------------------
+// Captions: the user's own caption style, filled in with the clip's own words
+// ---------------------------------------------------------------------------
+
+/** The Motion template's display name, e.g. "Glow Caption"; a plain fallback when the effect names none. */
+function captionEffectName(effect: string): string {
+  return /\sname="([^"]*)"/.exec(effect)?.[1]?.trim() || "Caption";
+}
+
+/**
+ * CaptionStyle.title keeps the title's params and its text-style-def(s), in their original
+ * document order, with the <text> element (dropped by captionLook.ts) missing from between them.
+ * The DTD requires (param*, text*, text-style-def*), so the <text> this function builds for one
+ * caption's words has to be reinserted right before the first text-style-def, not merely appended.
+ * Every title in the document shares one style, so each occurrence renames its own copy of the
+ * text-style-def's id (uniqueId) rather than repeating the one the saved style carries — the DTD
+ * requires every id to be unique in the document, and two titles would otherwise both write it.
+ */
+function withCaptionText(title: string, text: string, uniqueId: string): string {
+  const tsId = /<text-style-def\b[^>]*\sid="([^"]+)"/.exec(title)?.[1];
+  const renamed = tsId ? title.replace(new RegExp(`\\sid="${tsId}"`), ` id="${uniqueId}"`) : title;
+  const at = renamed.indexOf("<text-style-def");
+  const textEl = tsId ? `  <text>\n    <text-style ref="${uniqueId}">${xmlEscape(text)}</text-style>\n  </text>\n` : "";
+  return at < 0 ? `${renamed}\n${textEl}` : `${renamed.slice(0, at)}${textEl}${renamed.slice(at)}`;
+}
+
+/** One connected <title> for one caption, in the style's own effect, lane and role. */
+function captionTitleXml(style: CaptionStyle, caption: Caption, fps: Rational, uniqueId: string): string {
+  const startFrames = secondsToFrames(caption.start, fps);
+  const durFrames = Math.max(1, secondsToFrames(caption.end - caption.start, fps));
+  const name = attrText(`${caption.text} - ${captionEffectName(style.effect)}`);
+  const roleAttr = style.role ? ` role="${attrText(style.role)}"` : "";
+  return (
+    `              <title ref="cfx1" lane="${attrText(style.lane || "1")}" offset="${formatTime(startFrames, fps)}" ` +
+    `name="${name}" start="3600s" duration="${formatTime(durFrames, fps)}"${roleAttr}>\n` +
+    `${withCaptionText(style.title, caption.text, uniqueId)}` +
+    `              </title>`
+  );
+}
+
+/** Every caption title for one clip, split from its words with the project's own limits. */
+function captionTitlesFor(clip: Pick<FcpClip, "captionWords">, project: FcpxmlProject, fps: Rational, idSeed: string): string[] {
+  if (!project.captionStyle || !clip.captionWords || clip.captionWords.length === 0) return [];
+  const captions = splitCaptions(clip.captionWords, {
+    maxChars: project.captionMaxChars,
+    maxWords: project.captionMaxWords,
+  });
+  return captions.map((c, i) => captionTitleXml(project.captionStyle as CaptionStyle, c, fps, `cts-${idSeed}-${i + 1}`));
+}
+
 /** Newlines inside an attribute would be normalised away by XML; use a space. */
 function attrText(text: string): string {
   return xmlEscape(noEmDash(text).replace(/\s+/g, " ").trim());
@@ -564,6 +616,13 @@ export interface FcpClip {
   parentId?: string;
   /** From ffprobe on this exact file. */
   media: MediaInfo;
+  /**
+   * Speech said inside this finished file, timed from its own start (0s), the same timeline as
+   * `media.durationSec` — not the source video's times `segments` uses. Absent: no captions on
+   * this clip even when the project carries a caption style. A dub's own words (never shown: its
+   * project is its parent's, with this clip disabled on a lane) are ignored.
+   */
+  captionWords?: CaptionWord[];
 }
 
 /** Clip name: the id plus its label, joined with a plain hyphen. */
@@ -597,6 +656,11 @@ export function clipNotes(clip: Pick<FcpClip, "sourceUrl" | "segments">): string
 export interface FcpxmlProject {
   /** The user's own Final Cut look, copied onto every project clip. */
   look?: Look;
+  /** The user's own caption style (a Motion title template, e.g. "Glow Caption"). */
+  captionStyle?: CaptionStyle;
+  /** Caption limits; defaults match captionStyles.ts's (16 chars, 3 words). */
+  captionMaxChars?: number;
+  captionMaxWords?: number;
   /** Event that will hold the projects. */
   eventName: string;
   namePattern: string;
@@ -888,6 +952,7 @@ export function buildFcpxml(input: FcpxmlInput): string {
   const assets: string[] = [];
   const mediaItems: string[] = [];
   const projectItems: string[] = [];
+  let captionStyleUsed = false;
 
   input.clips.forEach((clip, index) => {
     const m = clip.media;
@@ -937,6 +1002,8 @@ export function buildFcpxml(input: FcpxmlInput): string {
       if (tlFrames < 1) throw new Error(`${clip.id}: the file is shorter than one timeline frame`);
       const tlDuration = formatTime(tlFrames, tl.fps);
       const lookClip = input.project.look?.clip;
+      const captionLines = captionTitlesFor(clip, input.project, tl.fps, assetId);
+      if (captionLines.length > 0) captionStyleUsed = true;
       // Every other language of this clip, parked on lanes under the picture and switched off: enable the
       // one wanted and mute the other, all inside this one project.
       const dubLines = input.clips.flatMap((d, di) => {
@@ -961,8 +1028,8 @@ export function buildFcpxml(input: FcpxmlInput): string {
           `          <spine>`,
           `            <asset-clip ref="${assetId}" offset="0s" name="${name}" start="0s" ` +
             `duration="${tlDuration}" tcFormat="NDF"` +
-            (lookClip || dubLines.length > 0
-              ? `>${notes ? `\n              <note>${xmlEscape(noEmDash(notes))}</note>` : ""}${lookClip ? `\n${lookClip}` : ""}\n${dubLines.join("\n")}${dubLines.length ? "\n" : ""}            </asset-clip>`
+            (lookClip || dubLines.length > 0 || captionLines.length > 0
+              ? `>${notes ? `\n              <note>${xmlEscape(noEmDash(notes))}</note>` : ""}${lookClip ? `\n${lookClip}` : ""}\n${[...dubLines, ...captionLines].join("\n")}${dubLines.length || captionLines.length ? "\n" : ""}            </asset-clip>`
               : note("            ")),
           `          </spine>`,
           `        </sequence>`,
@@ -1009,6 +1076,7 @@ export function buildFcpxml(input: FcpxmlInput): string {
     ...formats.map((f) => f.xml),
     ...assets,
     ...(input.project?.look?.effects ?? []),
+    ...(captionStyleUsed && input.project?.captionStyle ? [input.project.captionStyle.effect] : []),
     `  </resources>`,
     ...events.map((l) => l.slice(2)),
     `</fcpxml>`,
@@ -1053,6 +1121,8 @@ export interface SessionClip {
   keyword?: string;
   /** Set on a dub: the id of the clip (the original) whose project holds it. */
   parentId?: string;
+  /** See `FcpClip.captionWords`: this clip's own words, timed from its own finished-file start. */
+  captionWords?: CaptionWord[];
 }
 
 export interface SessionResult {
