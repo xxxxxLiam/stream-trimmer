@@ -38,6 +38,9 @@ import {
   type SessionClip,
 } from "../shared/utils/fcpxml";
 import { annotateDownload, getDownloads } from "../shared/utils/downloads";
+import { referencedVideos } from "../shared/utils/videoRecords";
+import { activityStore } from "../shared/utils/videoActivity";
+import { markerMemory } from "../features/markers/utils/markerMemory";
 import { addSessionClip, sessionClipsFor, type SessionClipsByCampaign } from "../shared/utils/handoff";
 import { readSetting, writeSetting } from "../shared/utils/persist";
 import { bankStore, clipsFor, type BankedClip } from "../shared/utils/bank";
@@ -790,6 +793,17 @@ function Layout({ active }: { active: boolean }) {
 
 function Shell() {
   const { tabs, activeId, setTabCampaign } = useWorkspace();
+  const { campaigns: allCampaigns } = useCampaign();
+  // Once a launch: drop per-video records (Markers memory, last-clipped times) for videos nothing refers to.
+  const prunedOnce = useRef(false);
+  useEffect(() => {
+    if (prunedOnce.current) return;
+    prunedOnce.current = true;
+    const keep = referencedVideos({ campaigns: allCampaigns, bank: bankStore.get(), downloads: getDownloads(), tabs });
+    markerMemory.prune(keep);
+    activityStore.prune(keep);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // No background polling. On launch we read the imported cookies.txt once and verify it silently; if that gives
   // no session we quietly try the browsers' own YouTube sign-in, and report the result so the footer pill is right.
