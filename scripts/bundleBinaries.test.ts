@@ -49,6 +49,12 @@ test("resources/bin's extraResources filter excludes .cache, so a vendored bguti
   assert.equal(isShipped(filter, "yt-dlp"), true, "a real bundled binary must still be packaged");
 });
 
+test("ffmpeg-static is a devDependency, so electron-builder's default production-dependency packaging never ships its 77MB bundled binary", () => {
+  const pkg = JSON.parse(require("node:fs").readFileSync(path.join(root, "package.json"), "utf8"));
+  assert.ok(!("ffmpeg-static" in (pkg.dependencies ?? {})), "ffmpeg-static must not be a production dependency");
+  assert.ok("ffmpeg-static" in (pkg.devDependencies ?? {}), "ffmpeg-static must stay installed for dev/test (binaries.ts's dev fallback)");
+});
+
 test("removeDanglingBin deletes node_modules/.bin so a dangling shim never ships", () => {
   const serverDir = mkdtempSync(path.join(tmpdir(), "pot-provider-fixture-"));
   const binDir = path.join(serverDir, "node_modules", ".bin");
