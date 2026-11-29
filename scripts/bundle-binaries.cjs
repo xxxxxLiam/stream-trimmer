@@ -410,7 +410,10 @@ async function bundlePotProvider() {
     // .map files point back at this build host's absolute paths and are never read at runtime.
     filter: (src) => !src.endsWith(".map"),
   });
-  fs.cpSync(path.join(serverDir, "node_modules"), path.join(vendorDir, "node_modules"), { recursive: true });
+  fs.cpSync(path.join(serverDir, "node_modules"), path.join(vendorDir, "node_modules"), {
+    recursive: true,
+    filter: keepVendoredPotProviderFile,
+  });
   fs.writeFileSync(path.join(vendorDir, "pot-provider.version"), `${POT_PROVIDER_REF}\n`);
   console.log(`[bundle-binaries] PO token provider ${POT_PROVIDER_REF} -> ${vendorDir}`);
   await smokeTestPotProvider(path.join(vendorDir, "build", "main.js"));
@@ -426,6 +429,18 @@ async function bundlePotProvider() {
 // test can exercise it on a small fixture without running the real clone/npm ci/tsc pipeline.
 function removeDanglingBin(serverDir) {
   fs.rmSync(path.join(serverDir, "node_modules", ".bin"), { recursive: true, force: true });
+}
+
+// fs.cpSync filter for the vendored pot-provider's node_modules (storage-efficiency-plan.md item
+// 3, ~22MB): `main.js` and its sibling build/ files only ever run under Deno, which never loads a
+// .map, .d.ts or .md file, and bgutil's own code never imports youtubei.js's browser/worker bundle
+// (it uses the plain Node build beside it). `canvas` (a native, optional peer of jsdom) is left in
+// untouched — pruning it needs a Mac check that a token still mints without it (mac-test-list.md).
+// Exported separately so a unit test can exercise it on a small fixture.
+function keepVendoredPotProviderFile(absPath) {
+  if (/\.(map|md)$/i.test(absPath) || /\.d\.ts$/i.test(absPath)) return false;
+  if (/node_modules[\\/]youtubei\.js[\\/]bundle(?:[\\/]|$)/.test(absPath)) return false;
+  return true;
 }
 
 /** Actually starts the vendored server and confirms it answers, rather than trusting the build to have worked. */
@@ -507,4 +522,4 @@ async function main() {
 
 if (require.main === module) main();
 
-module.exports = { removeDanglingBin };
+module.exports = { removeDanglingBin, keepVendoredPotProviderFile };
