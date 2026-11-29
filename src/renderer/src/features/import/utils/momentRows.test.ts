@@ -120,6 +120,30 @@ test("C-13: import flags names the naming rule forbids, repeats, and names alrea
   assert.ok(rows.every((r) => !r.problem || r.problem.fix === "skip"));
 });
 
+test("the same name on two different videos is fine across campaigns (Liam, 29 Nov): only a same-campaign clash is flagged", () => {
+  const parsed = parseMoments(
+    [header, `${A}\t1:30\t2:00\tHard Truth\t\t\t\tSummer`, `${B}\t8:00\t9:00\tHard Truth\t\t\t\tWinter`].join("\n"),
+    { openVideoId: null },
+  );
+  const rows = checkImportNames(parsed, [], new Set(), new Map());
+  assert.ok(rows.every((r) => !r.problem), "different campaigns: the repeated name is not a clash");
+});
+
+test("negative control: the same name on two different videos in the SAME campaign is still flagged", () => {
+  const parsed = parseMoments(
+    [header, `${A}\t1:30\t2:00\tHard Truth\t\t\t\tSummer`, `${B}\t8:00\t9:00\tHard Truth\t\t\t\tSummer`].join("\n"),
+    { openVideoId: null },
+  );
+  const rows = checkImportNames(parsed, [], new Set(), new Map());
+  assert.ok(rows.every((r) => r.problem?.name), "same campaign: the repeated name is still a clash");
+});
+
+test("a name already in the active campaign's bank doesn't block the same name imported into a different campaign", () => {
+  const parsed = parseMoments([header, `${A}\t1:30\t2:00\tHard Truth\t\t\t\tWinter`].join("\n"), { openVideoId: null });
+  const rows = checkImportNames(parsed, [{ id: "b1", name: "Hard Truth" }], new Set(), new Map(), [], new Set(), "Summer");
+  assert.equal(rows[0].problem, undefined, "the existing bank entry belongs to Summer; this row targets Winter");
+});
+
 test("C2-12: skipping one of two rows with the same name frees the other, and a rename clears its flag", () => {
   const parsed = parseMoments(["name\tstart\tend", "Hard Truth\t0:01:00\t0:01:30", "Hard Truth\t0:05:00\t0:05:30"].join("\n"), ctx).map((r, i) => (i ? { ...r, videoId: "bbbbbbbbbbb" } : r));
   const flagged = checkImportNames(parsed, [], new Set(), new Map());
@@ -173,17 +197,33 @@ test("multi-section: plain lines with a joined range keep every section", () => 
   assert.deepEqual(rows[0].more, [{ start: 480, end: 540 }]);
 });
 
-test("duplicates: a row within 2s in and out of an earlier row or a bank card is flagged; Keep marks it instead", () => {
-  const parsed = parseMoments([header, `${A}\t12:00\t12:50\tFirst Take\t\t\t\t`, `${A}\t12:01\t12:51\tSecond Take\t\t\t\t`, `${A}\t30:00\t30:40\tThird Take\t\t\t\t`, `${B}\t12:00\t12:50\tFourth Take\t\t\t\t`].join("\n"), ctx);
-  const rows = checkImportNames(parsed, [], new Set(), new Map(), [{ videoId: "ccccccccccc", start: 5, end: 50 }]);
-  assert.equal(rows[1].problem?.duplicate, true);
-  assert.equal(rows[1].problem?.reason, "1 s from First Take in this paste");
+test("a row matching an EXISTING BANK CARD OF THE SAME NAME within 2s in and out is flagged; Keep marks it instead", () => {
+  // Two rows of the same name on the same video merge into one multi-section clip (mergeSections),
+  // so a true duplicate can only be a paste row matching something already in the bank.
+  const parsed = parseMoments([header, `${A}\t12:00\t12:50\tFirst Take\t\t\t\t`, `${A}\t30:00\t30:40\tThird Take\t\t\t\t`, `${B}\t12:00\t12:50\tFourth Take\t\t\t\t`].join("\n"), ctx);
+  const existing = [{ videoId: "aaaaaaaaaaa", start: 12 * 60 + 1, end: 12 * 60 + 51, name: "First Take" }, { videoId: "ccccccccccc", start: 5, end: 50, name: "Nothing Here" }];
+  const rows = checkImportNames(parsed, [], new Set(), new Map(), existing);
+  assert.equal(rows[0].problem?.duplicate, true);
+  assert.match(rows[0].problem?.reason ?? "", /1 s from "First Take"/);
+  assert.equal(rows[1].problem, undefined);
+  assert.equal(rows[2].problem, undefined, "another video is not a duplicate");
+  const kept = checkImportNames(parsed, [], new Set(), new Map(), existing, new Set([rows[0].key]));
+  assert.equal(kept[0].problem, undefined);
+  assert.equal(kept[0].keptDuplicate, true);
+});
+
+test("a same-range row with a DIFFERENT name is not blocked (Liam, 29 Nov): two clips can share a source section", () => {
+  const parsed = parseMoments([header, `${A}\t12:00\t12:50\tVillage Chase\t\t\t\t`, `${A}\t12:01\t12:51\tStreet Chase\t\t\t\t`].join("\n"), ctx);
+  const rows = checkImportNames(parsed, [], new Set(), new Map());
+  assert.equal(rows[1].problem, undefined, "a different name is never blocked, even at the same range");
+  assert.equal(rows[1].keptDuplicate, true, "it still imports");
+  assert.match(rows[1].overlapNote ?? "", /Overlaps Village Chase/);
+  assert.match(rows[1].overlapNote ?? "", /00:12:00-00:12:50/);
+});
+
+test("negative control: a same-range row against an existing bank card of a DIFFERENT name is also a warning, not a block", () => {
+  const parsed = parseMoments([header, `${A}\t12:00\t12:50\tStreet Chase\t\t\t\t`].join("\n"), ctx);
+  const rows = checkImportNames(parsed, [], new Set(), new Map(), [{ videoId: "aaaaaaaaaaa", start: 12 * 60, end: 12 * 60 + 50, name: "Village Chase" }]);
   assert.equal(rows[0].problem, undefined);
-  assert.equal(rows[2].problem, undefined);
-  assert.equal(rows[3].problem, undefined, "another video is not a duplicate");
-  const kept = checkImportNames(parsed, [], new Set(), new Map(), [], new Set([rows[1].key]));
-  assert.equal(kept[1].problem, undefined);
-  assert.equal(kept[1].keptDuplicate, true);
-  const bank = checkImportNames(parsed.slice(0, 1), [], new Set(), new Map(), [{ videoId: "aaaaaaaaaaa", start: 11 * 60 + 59, end: 12 * 60 + 52 }]);
-  assert.equal(bank[0].problem?.duplicate, true, "an existing bank card counts");
+  assert.equal(rows[0].keptDuplicate, true);
 });

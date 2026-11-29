@@ -8,8 +8,8 @@
  */
 import { extractVideoId } from "../../../shared/utils/clip";
 import { normalizeTier, parseBankImport } from "../../../shared/utils/bankImport";
-import { parseTimecode } from "../../../shared/utils/segments";
-import { checkNames } from "../../clips/utils/clipName";
+import { formatTimecode, parseTimecode } from "../../../shared/utils/segments";
+import { checkNames, sameName } from "../../clips/utils/clipName";
 
 export type RowProblem = {
   reason: string;
@@ -36,8 +36,10 @@ export type MomentRow = {
   campaign?: string;
   /** The out point was past the end of the video and was moved to it (seconds). */
   ranPastEnd?: number;
-  /** A duplicate the person chose to keep: the bank card says to adjust it in the timeline. */
+  /** A duplicate the person chose to keep, or a same-range different-name overlap: imported, not blocked. */
   keptDuplicate?: true;
+  /** Which row/time it overlaps, for a same-range different-name overlap (see keptDuplicate). */
+  overlapNote?: string;
   problem?: RowProblem;
 };
 
@@ -227,15 +229,22 @@ export function planBank(good: readonly MomentRow[]): BankBucket[] {
 
 /**
  * Run the clip-name rule on a paste: a row whose name is not two plain words, repeats another row's
- * name, or is already in the bank is flagged "Skip" with the reason, so import never files a name the
- * rule forbids. A row with no name is fine (it is named from its words when it is made).
+ * name IN THE SAME CAMPAIGN, or is already in the bank for that campaign is flagged "Skip" with the
+ * reason, so import never files a name the rule forbids. The same name in a different campaign is
+ * never flagged. A row with no name is fine (it is named from its words when it is made).
  */
-export function flagNames(rows: readonly MomentRow[], existing: ReadonlyArray<{ id: string; name: string }> = []): MomentRow[] {
+export function flagNames(
+  rows: readonly MomentRow[],
+  existing: ReadonlyArray<{ id: string; name: string; videoId?: string | null }> = [],
+  /** The campaign `existing` belongs to, and the one a row naming no campaign of its own targets. */
+  scopeCampaign: string | null = null,
+): MomentRow[] {
   const named = rows.filter((r) => !r.problem && r.name.trim());
   const problems = new Map(
     checkNames(
-      named.map((r) => ({ line: Number(r.key), id: null, label: r.name })),
+      named.map((r) => ({ line: Number(r.key), id: null, label: r.name, campaign: r.campaign, videoId: r.videoId })),
       existing,
+      scopeCampaign,
     ).map((p) => [String(p.line), p.reason]),
   );
   return rows.map((r) => (problems.has(r.key) ? { ...r, problem: { reason: problems.get(r.key)!, fix: "skip" as const, name: true as const } } : r));
@@ -277,7 +286,13 @@ export function mergeSections(rows: readonly MomentRow[], skipped: ReadonlySet<s
 /** Two moments are the same one when their in and their out are each within this many seconds. */
 export const DUPLICATE_SECONDS = 2;
 
-/** Rows on the same video that repeat an earlier row or an existing bank card are flagged "duplicate"; a kept one is marked instead. */
+/**
+ * Rows on the same video with the same range as an earlier row or an existing bank card are
+ * flagged "duplicate"; a kept one is marked instead. Only a TRUE duplicate — the same range AND
+ * the same name — blocks by default (Liam, 29 Nov): two differently-named clips can legitimately
+ * share a source section (one with an extra bit added on), so a same-range-different-name overlap
+ * is a warning that still imports, naming which row and times it overlaps, not a block.
+ */
 export function flagDuplicates(
   rows: readonly MomentRow[],
   existing: ReadonlyArray<{ videoId: string; start: number; end: number; name?: string }>,
@@ -291,24 +306,31 @@ export function flagDuplicates(
     const hit = seen.find((o) => o.videoId === r.videoId && near(o, r));
     seen.push({ videoId: r.videoId, start: r.start, end: r.end, name: r.name, paste: true });
     if (!hit) return r;
+    const where = hit.paste ? "in this paste" : "in Export";
+    const range = `${formatTimecode(hit.start)}-${formatTimecode(hit.end)}`;
+    if (!hit.name || !sameName(hit.name, r.name)) {
+      // A different clip reusing the same (or near-same) section: not blocked, just noted.
+      return { ...r, keptDuplicate: true as const, overlapNote: `Overlaps ${hit.name?.trim() || "another moment"} (${range}) ${where}` };
+    }
     if (kept.has(r.key)) return { ...r, keptDuplicate: true as const };
     const gap = Math.round(Math.max(Math.abs(hit.start - r.start), Math.abs(hit.end - r.end)));
-    const where = hit.paste ? "in this paste" : "in Export";
-    const reason = gap === 0 ? `Same range as one ${where}` : `${gap} s from ${hit.name?.trim() || "another moment"} ${where}`;
+    const reason = gap === 0 ? `Same range (${range}) as "${hit.name.trim()}" ${where}` : `${gap} s from "${hit.name.trim()}" (${range}) ${where}`;
     return { ...r, problem: { reason, fix: "skip" as const, duplicate: true as const } };
   });
 }
 
 export function checkImportNames(
   parsed: readonly MomentRow[],
-  existing: ReadonlyArray<{ id: string; name: string }>,
+  existing: ReadonlyArray<{ id: string; name: string; videoId?: string | null }>,
   skipped: ReadonlySet<string>,
   renamed: ReadonlyMap<string, string>,
   existingRanges: ReadonlyArray<{ videoId: string; start: number; end: number; name?: string }> = [],
   kept: ReadonlySet<string> = new Set(),
+  /** The campaign `existing` belongs to (the active one): a row naming no campaign targets it. */
+  scopeCampaign: string | null = null,
 ): MomentRow[] {
   const applied = mergeSections(parsed.map((r) => (renamed.has(r.key) ? { ...r, name: renamed.get(r.key)! } : r)), skipped);
-  const checked = new Map(flagNames(applied.filter((r) => !skipped.has(r.key)), existing).map((r) => [r.key, r]));
+  const checked = new Map(flagNames(applied.filter((r) => !skipped.has(r.key)), existing, scopeCampaign).map((r) => [r.key, r]));
   const named = applied.map((r) => checked.get(r.key) ?? r);
   // A skipped row is not a twin of anything, so it neither flags nor is flagged.
   const live = flagDuplicates(named.filter((r) => !skipped.has(r.key)), existingRanges, kept);
