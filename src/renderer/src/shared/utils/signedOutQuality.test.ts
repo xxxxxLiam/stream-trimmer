@@ -10,10 +10,10 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { isSignedOut, requestedQuality } from "./youtubeConnection";
 
-test("A-1: signed out the request goes out at 360p, signed in it asks for 1080p, audio is untouched", () => {
-  assert.equal(requestedQuality({ signedOut: true, format: "mp4", quality: "best" }), "360");
-  assert.equal(requestedQuality({ signedOut: false, format: "mp4", quality: "360" }), "1080", "the held 360 does not stick after sign-in");
-  assert.equal(requestedQuality({ signedOut: false, format: "mp4", quality: "best" }), "1080");
+test("Liam 29 Nov: signing in is not for quality: signed out or in, an MP4 asks for 1080p; audio is untouched", () => {
+  assert.equal(requestedQuality({ signedOut: true, format: "mp4", quality: "best" }), "1080", "signed out is no longer capped at 360p");
+  assert.equal(requestedQuality({ signedOut: false, format: "mp4", quality: "360" }), "1080", "a held 360 does not stick");
+  assert.equal(requestedQuality({ format: "mp4", quality: "best" }), "1080");
   assert.equal(requestedQuality({ signedOut: true, format: "mp3", quality: "320" }), "320");
 });
 
@@ -26,7 +26,7 @@ test("what counts as signed out, and as the gate being up", () => {
 test("useClipperController applies the signed-out quality rule", () => {
   const src = readFileSync(new URL("../../modules/clipper/hooks/useQualityRulesEffects.ts", import.meta.url), "utf8");
   assert.match(src, /requestedQuality\(/);
-  assert.match(src, /isSignedOut\(connection\)/);
+  assert.doesNotMatch(src, /isSignedOut\(/, "the quality no longer depends on the sign-in state");
   // A-1: nothing the clipper asks for is written back to the campaign.
   const app = readFileSync(new URL("../../routes/App.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(app, /update\(campaign\.id, \{ format, quality \}\)/);
@@ -60,7 +60,7 @@ test("A-1: the browser sweep runs at launch and its result is reported, so the p
   assert.match(shell, /runLaunchSignIn\(\{[\s\S]*sweep: sweepBrowsers/);
 });
 
-test("A-1: the 'Downloaded at 360p' toast offers the same Sign in for 1080p action as the footer pill", () => {
+test("the 'Downloaded at 360p' toast (a session YouTube ended) offers Sign in again", () => {
   const app = readFileSync(new URL("../../routes/App.tsx", import.meta.url), "utf8");
   assert.match(app, /\{onSignIn && lowQualityDetail\(savedNotice\.detail\) && \(/);
   assert.match(app, /<SavedToast onSignIn=\{openSignIn\} \/>/);

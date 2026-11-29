@@ -22,10 +22,10 @@ test("A2-2: nothing still looking for a session is never called signed out", () 
   assert.equal(isSignedOut({ connected: true, restoring: false, launching: false }), false);
 });
 
-test("A2-2: a clip waits for the check, then asks for the quality the result allows; the launch check always ends", () => {
+test("A2-2: a clip waits for the check, then asks for 1080p signed in or out (29 Nov); the launch check always ends", () => {
   const m = read("modules/clipper/hooks/useClipDownloadMutations.ts");
-  // What the wait could not decide counts as signed out (C3-1), so it never asks for 1080p with no session.
-  assert.match(m, /whenSignInSettled\(\),[\s\S]*const hadSession = connectionNow\(\)\.connected;\s*const quality = requestedQuality\(\{ signedOut: !hadSession/);
+  assert.match(m, /whenSignInSettled\(\),[\s\S]*const hadSession = connectionNow\(\)\.connected;\s*const quality = requestedQuality\(\{ format, quality: qualityArg \}\)/);
+  assert.doesNotMatch(m, /signedOut: !hadSession/, "no session no longer drops the request to 360p");
   assert.match(read("routes/App.tsx"), /\}\)\.finally\(endLaunchCheck\)/);
 });
 

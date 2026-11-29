@@ -134,7 +134,7 @@ export function buildSetupItems(s: SetupInput): SetupItem[] {
     id: "sign-in",
     title: "Sign in to YouTube",
     what: "Import a cookies.txt from your browser so the app is signed in.",
-    why: "Without it YouTube serves 360p instead of 1080p.",
+    why: "Only for gated videos: age-restricted, members-only or private.",
     done: signedIn,
     blocked: false,
     blockedBy: [],

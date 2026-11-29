@@ -88,13 +88,13 @@ export function formatExpiryDay(expiresAt: number): string {
 
 /**
  * Which quality a request asks for. No format or quality choice exists anywhere (decisions: MP4 at 1080p, or the
- * highest the video has below that), so nothing is stored per campaign. The engine refuses an MP4 above 360p
- * without a sign-in, so signed out the request goes out at 360p; signed in it asks for 1080p. Audio is unchanged.
- * Pure so the rule is testable; the clipper's quality state is only ever set from it.
+ * highest the video has below that), so nothing is stored per campaign. Signing in is no longer needed for quality
+ * (Liam, 29 Nov): signed in or out, an MP4 asks for 1080p. Sign-in is only for gated videos (age-restricted,
+ * members-only, private). Audio is unchanged. Pure so the rule is testable.
  */
-export function requestedQuality(input: { signedOut: boolean; format: string; quality: string }): string {
+export function requestedQuality(input: { signedOut?: boolean; format: string; quality: string }): string {
   if (input.format !== "mp4") return input.quality;
-  return input.signedOut ? "360" : "1080";
+  return "1080";
 }
 
 /**
@@ -297,8 +297,8 @@ async function checkSource(source: AuthSource): Promise<ProbeResult> {
 
 const EXPIRED_MESSAGE = (expiresAt: number | null) =>
   expiresAt
-    ? `Your YouTube sign-in expired on ${formatExpiryDay(expiresAt)}. Import a fresh cookies.txt to get 1080p again.`
-    : "Your saved YouTube sign-in has expired. Import a fresh cookies.txt to get 1080p again.";
+    ? `Your YouTube sign-in expired on ${formatExpiryDay(expiresAt)}. Import a fresh cookies.txt to open gated videos again.`
+    : "Your saved YouTube sign-in has expired. Import a fresh cookies.txt to open gated videos again.";
 
 function failureMessage(result: ProbeResult, source: AuthSource): string {
   if (result.message) return result.message;
