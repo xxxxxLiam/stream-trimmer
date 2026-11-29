@@ -7,9 +7,9 @@
  */
 import { useEffect, useRef } from "react";
 import { useIsTabActive } from "../../workspace/hooks/WorkspaceContext";
-import { setTool, setZoom, toolForKey, type TimelineTool } from "../../../modules/layout/hooks/useToolState";
+import { requestFit, requestZoomBy, setTool, setZoom, toolForKey, type TimelineTool, type ZoomAsk } from "../../../modules/layout/hooks/useToolState";
 import type { Range } from "../../../shared/utils/segments";
-import { fitWindow, zoomForSpan, type Win } from "../utils/timelineAxis";
+import { ZOOM_STEP_FACTOR, fitWindow, zoomForSpan, type Win } from "../utils/timelineAxis";
 import { dialogOpen } from "../../../shared/utils/dialogOpen";
 import { arrivedFromElsewhere } from "../utils/rangeOrigin";
 import { publishTimelineView } from "./useTimelineView";
@@ -25,6 +25,11 @@ type Args = {
   /** The room kept after the video's end, as a share of the lane. */
   padFrac: number;
   fitRequests: number;
+  /** The latest zoom a button, key or slider press asked for, and what to do with it. */
+  zoomAsk: ZoomAsk | null;
+  onZoomAsk: (ask: ZoomAsk) => void;
+  /** Ease the view to a zoom and centre (Fit). */
+  easeTo: (zoom: number, focus: number) => void;
   focus: number | null;
   setFocus: (t: number | null) => void;
   win: Win;
@@ -63,8 +68,20 @@ export function useTimelineEffects(a: Args) {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
       if (el && (["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName) || el.isContentEditable)) return;
+      if (dialogOpen()) return;
+      // Cmd/Ctrl + and − zoom the timeline, on the playhead (the app's own zoom no longer holds these keys); Shift+Z fits it.
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && ["=", "+", "-", "_"].includes(e.key)) {
+        e.preventDefault();
+        requestZoomBy(e.key === "=" || e.key === "+" ? ZOOM_STEP_FACTOR : 1 / ZOOM_STEP_FACTOR);
+        return;
+      }
+      if (e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        requestFit();
+        return;
+      }
       const t = toolForKey(e);
-      if (!t || dialogOpen()) return;
+      if (!t) return;
       e.preventDefault();
       setTool(t);
     };
@@ -87,10 +104,20 @@ export function useTimelineEffects(a: Args) {
     fitSeen.current = a.fitRequests;
     if (!tabActive) return; // every open tab has a timeline; only the one on screen answers
     const w = fitWindow(a.range, a.duration);
-    setZoom(zoomForSpan(a.duration, w.end - w.start, a.padFrac));
-    a.setFocus((w.start + w.end) / 2);
+    a.easeTo(zoomForSpan(a.duration, w.end - w.start, a.padFrac), (w.start + w.end) / 2);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [a.fitRequests]);
+
+  // A zoom asked for by a button, a key or a slider press: the controller knows the lane, so it answers.
+  const askSeen = useRef(a.zoomAsk?.n ?? 0);
+  useEffect(() => {
+    const ask = a.zoomAsk;
+    if (!ask || ask.n === askSeen.current) return;
+    askSeen.current = ask.n;
+    if (!tabActive) return; // every open tab has a timeline; only the one on screen answers
+    a.onZoomAsk(ask);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [a.zoomAsk?.n]);
 
   // A range that arrives from elsewhere (a banked moment, an import, a restored session) frames the
   // timeline on itself, with the playhead inside it. A range marked by hand never moves the ruler.

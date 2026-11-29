@@ -25,8 +25,13 @@ export function grabbedEdge(x: number, startX: number, endX: number): "start" | 
   return ds <= de ? "start" : "end";
 }
 
-export const ZOOM_STEP = 20;
-export const zoomStep = (alt: boolean) => (alt ? -ZOOM_STEP : ZOOM_STEP);
+/** One click of the Zoom tool: twice as close, or (Alt) twice as wide. */
+export const TOOL_ZOOM_FACTOR = 2;
+export const zoomStep = (alt: boolean) => (alt ? 1 / TOOL_ZOOM_FACTOR : TOOL_ZOOM_FACTOR);
+/** One mouse-wheel notch with Ctrl/Cmd held. */
+export const NOTCH_FACTOR = 1.25;
+/** A trackpad pinch: every 100 of deltaY doubles or halves the view. Tuned on the real Mac (plans/mac-test-list.md). */
+export const PINCH_DIVISOR = 100;
 
 /**
  * How the first-clip hint says to pick a part, for the tool in hand: scissors click twice, Select range drags, the pointer
@@ -54,12 +59,25 @@ export function pickHintLead(tool: string): string {
  * Shift + wheel) pans along the video, Ctrl/Cmd + wheel zooms around the pointer, a plain vertical
  * wheel does nothing here and is left to the page.
  */
-export type WheelAction = { kind: "pan"; pixels: number } | { kind: "zoom"; amount: number } | null;
+export type WheelAction =
+  | { kind: "pan"; pixels: number }
+  /** `factor` above 1 is closer. `notch` is one mouse-wheel click (eased); otherwise a trackpad pinch (follows the fingers). */
+  | { kind: "zoom"; factor: number; notch: boolean }
+  | null;
 
-export function wheelAction(e: { deltaX: number; deltaY: number; shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }): WheelAction {
-  // A trackpad pinch arrives as a wheel with Ctrl held and small deltas; a mouse wheel has big ones.
-  // The step follows the size of the gesture, so a pinch is smooth and a wheel notch is one step.
-  if (e.ctrlKey || e.metaKey) return e.deltaY === 0 ? null : { kind: "zoom", amount: Math.max(-ZOOM_STEP, Math.min(ZOOM_STEP, -e.deltaY * 1.5)) };
+type WheelLike = { deltaX: number; deltaY: number; deltaMode?: number; shiftKey: boolean; ctrlKey: boolean; metaKey: boolean };
+
+/** A mouse-wheel click, as against a trackpad pinch: line-based, or a whole, big step. A pinch sends many small fractions. */
+export const isWheelNotch = (e: Pick<WheelLike, "deltaY" | "deltaMode">) => e.deltaMode === 1 || (Number.isInteger(e.deltaY) && Math.abs(e.deltaY) >= 50);
+
+export function wheelAction(e: WheelLike): WheelAction {
+  if (e.ctrlKey || e.metaKey) {
+    if (e.deltaY === 0) return null;
+    // A pinch is proportional: 2 to the power of −deltaY / 100 per event, and the caller multiplies the events of one
+    // frame together, so the same pinch is the same zoom however many events it arrives in. A notch is one step.
+    if (isWheelNotch(e)) return { kind: "zoom", factor: e.deltaY < 0 ? NOTCH_FACTOR : 1 / NOTCH_FACTOR, notch: true };
+    return { kind: "zoom", factor: 2 ** (-e.deltaY / PINCH_DIVISOR), notch: false };
+  }
   const sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY);
   const pixels = sideways ? e.deltaX : e.shiftKey ? e.deltaY : 0;
   return pixels === 0 ? null : { kind: "pan", pixels };

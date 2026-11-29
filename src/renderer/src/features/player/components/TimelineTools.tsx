@@ -13,6 +13,7 @@ import {
   IconScissors,
   IconZoomTool,
 } from "../../../modules/layout/components/BarIcons";
+import { ZOOM_STEP_FACTOR } from "../utils/timelineAxis";
 import { TOOL_KEYS, ZOOM_MIN, useToolState, type TimelineTool } from "../../../modules/layout/hooks/useToolState";
 import { ArrowClockwise, ArrowCounterclockwise, Magnet } from "react-bootstrap-icons";
 import { useEditHistory } from "../hooks/EditHistoryContext";
@@ -35,7 +36,7 @@ const MAC = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform);
 
 export default function TimelineTools() {
   const { canUndo, canRedo, undo, redo } = useEditHistory();
-  const { tool, setTool, zoom, setZoom, zoomBy, fit, snap, toggleSnap } = useToolState();
+  const { tool, setTool, zoom, zoomBy, zoomTo, fit, snap, toggleSnap } = useToolState();
   const { playhead } = useSegmentsState();
   return (
     <div id="ui-timeline-tools" className="relative flex h-[45px] shrink-0 items-center border-b border-hairline py-[4px] pl-[8px] pr-[10px] text-meta text-fg-dim">
@@ -94,7 +95,7 @@ export default function TimelineTools() {
         {clockTime(playhead)}
       </span>
       <div className="ml-auto flex items-center gap-[2px]">
-        <button type="button" aria-label="Zoom out" className={STEP_BUTTON} onClick={() => zoomBy(-10)}>
+        <button type="button" aria-label="Zoom out" className={STEP_BUTTON} onClick={() => zoomBy(1 / ZOOM_STEP_FACTOR)}>
           −
         </button>
         <span
@@ -106,30 +107,31 @@ export default function TimelineTools() {
           tabIndex={0}
           className="relative mx-[6px] flex h-[36px] w-[96px] cursor-pointer touch-none items-center"
           onKeyDown={(e) => {
-            const step = e.shiftKey ? 25 : 10;
-            if (e.key === "ArrowRight" || e.key === "ArrowUp") setZoom(zoom + step);
-            else if (e.key === "ArrowLeft" || e.key === "ArrowDown") setZoom(zoom - step);
-            else if (e.key === "Home") setZoom(ZOOM_MIN);
-            else if (e.key === "End") setZoom(100);
+            // The same even step as + and -; Shift takes a bigger one.
+            const step = e.shiftKey ? ZOOM_STEP_FACTOR ** 2 : ZOOM_STEP_FACTOR;
+            if (e.key === "ArrowRight" || e.key === "ArrowUp") zoomBy(step);
+            else if (e.key === "ArrowLeft" || e.key === "ArrowDown") zoomBy(1 / step);
+            else if (e.key === "Home") zoomTo(ZOOM_MIN);
+            else if (e.key === "End") zoomTo(100);
             else return;
             e.preventDefault();
           }}
           onPointerDown={(e) => {
             e.currentTarget.setPointerCapture?.(e.pointerId);
             const r = e.currentTarget.getBoundingClientRect();
-            setZoom(zoomFromX(e.clientX, r.left, r.width));
+            zoomTo(zoomFromX(e.clientX, r.left, r.width));
           }}
           onPointerMove={(e) => {
-            if (e.buttons !== 1) return; // only while pressed: a drag of the thumb zooms
+            if (e.buttons !== 1) return; // only while pressed: a drag of the thumb zooms, following the hand with no easing
             const r = e.currentTarget.getBoundingClientRect();
-            setZoom(zoomFromX(e.clientX, r.left, r.width));
+            zoomTo(zoomFromX(e.clientX, r.left, r.width), true);
           }}
         >
           {/* The 44 px slider is the hit area; the track stays the board's 3 px line. */}
           <span aria-hidden className="h-[3px] w-full rounded-[2px] bg-hover" />
           <span aria-hidden className="absolute top-1/2 size-[13px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-fg" style={{ left: `${zoomThumbPercent(zoom)}%` }} />
         </span>
-        <button type="button" aria-label="Zoom in" className={STEP_BUTTON} onClick={() => zoomBy(10)}>
+        <button type="button" aria-label="Zoom in" className={STEP_BUTTON} onClick={() => zoomBy(ZOOM_STEP_FACTOR)}>
           +
         </button>
         <button type="button" className="inline-flex h-[36px] items-center rounded-control px-[10px] text-meta text-fg-dim hover:bg-hover hover:text-fg" onClick={fit}>

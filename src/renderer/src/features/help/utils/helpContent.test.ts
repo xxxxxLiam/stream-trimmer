@@ -113,6 +113,8 @@ test("F-6: every shortcut listed is handled, and every handled shortcut is liste
     "M": /e\.key !== "m"/,
     "A  B  D": /toolForKey\(e\)/,
     "F  H  Z": /toolForKey\(e\)/,
+    "⌘ +  ⌘ −": /\["=", "\+", "-", "_"\]\.includes\(e\.key\)/,
+    "Shift Z": /e\.shiftKey && !e\.metaKey && !e\.ctrlKey && !e\.altKey && e\.key\.toLowerCase\(\) === "z"/,
     "Shift N": /e\.shiftKey && !e\.metaKey && !e\.ctrlKey && e\.key === "N"/,
     "⌘ B": /k === "b" && !e\.shiftKey && !e\.altKey/,
     "⌘ Enter": /\(e\.metaKey \|\| e\.ctrlKey\) && e\.key === "Enter"/,
