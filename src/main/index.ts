@@ -19,6 +19,7 @@ import { setupAutoUpdater } from "./modules/updater/autoUpdater";
 import { startCookieChecks, stopCookieChecks } from "./modules/maintenance/cookieChecks";
 import { startToolChecks, stopToolChecks } from "./modules/maintenance/toolChecks";
 import { sweepStaleClips } from "./modules/maintenance/staleClips";
+import { clearStaleRendererCache } from "./modules/maintenance/rendererCache";
 
 const { app } = electron;
 
@@ -49,7 +50,9 @@ app.whenReady().then(async () => {
     loadSettings();
     registerHandlers();
     createSplash();
-    const port = await startBackend();
+    // Clearing runs alongside the backend starting, not after it, so it adds no launch latency —
+    // it only has to finish before createWindow's loadURL, which Promise.all guarantees here.
+    const [port] = await Promise.all([startBackend(), clearStaleRendererCache()]);
     await createWindow(port);
     logger.watchWindow("main", getMainWindow());
     sweepStaleClips();
