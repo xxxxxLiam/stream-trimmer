@@ -11,12 +11,13 @@ test("zoom is clamped, Fit resets it and counts, the tool changes", () => {
   setZoom(250);
   assert.equal(getToolStateForTest().zoom, 100);
   setZoom(-5);
-  assert.equal(getToolStateForTest().zoom, -5, "zooming out past Fit is allowed");
+  assert.equal(getToolStateForTest().zoom, 0, "zoom stops at Fit");
   setZoom(-500);
   assert.equal(getToolStateForTest().zoom, ZOOM_MIN);
   setZoom(40);
   requestFit();
-  assert.deepEqual([getToolStateForTest().zoom, getToolStateForTest().fitRequests], [0, 1]);
+  assert.equal(getToolStateForTest().fitRequests, 1, "Fit asks; the timeline eases to it");
+  assert.equal(getToolStateForTest().zoom, 40, "the zoom is not jumped");
   setTool("flag");
   assert.equal(getToolStateForTest().tool, "flag");
   assert.equal(clampZoom(12.644), 12.64, "hundredths, so Fit can frame a range as the board does");

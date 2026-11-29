@@ -11,7 +11,7 @@ import { axisDuringDrag, axisTicks, fitWindow, foldedAxis, linearAxis, rulerTick
 test("zoom 0 shows the whole video, more zoom shows less around the focus", () => {
   assert.deepEqual(windowFor(1000, 0, 500), { start: 0, end: 1000 });
   const z = windowFor(1000, 100, 500);
-  assert.ok(z.end - z.start >= 30 && z.end - z.start < 100);
+  assert.ok(z.end - z.start >= 3 && z.end - z.start < 4, "the closest zoom is about 3 s across");
   assert.ok(z.start <= 500 && z.end >= 500);
   const edge = windowFor(1000, 80, 2);
   assert.equal(edge.start, 0);
@@ -164,15 +164,15 @@ test("V18-T-9: every zoom step changes the view, and 100 is the closest stretch"
       assert.ok(now < prev, `${duration}s zoom ${z}: ${now} should be under ${prev}`);
       prev = now;
     }
-    assert.equal(spanOf(duration, 100), 30);
+    assert.ok(Math.abs(spanOf(duration, 100) - 3) < 1e-9);
   }
 });
 
 import { spanFor } from "./timelineAxis";
 
 test("V18-T-9: zoom 90 and zoom 100 show visibly different spans on a 10-minute video", () => {
-  assert.ok(spanFor(600, 90) - spanFor(600, 100) >= 5);
-  assert.equal(spanFor(600, 100), 30);
+  assert.ok(spanFor(600, 90) - spanFor(600, 100) >= 1);
+  assert.ok(Math.abs(spanFor(600, 100) - 3) < 1e-9);
   assert.equal(spanFor(600, 0), 600);
 });
 
@@ -202,22 +202,12 @@ test("zoomed in and scrolled to the far right, the same room stays after the vid
   assert.equal(windowFor(1000, 60, -50, f).start, 0);
 });
 
-test("zoomed out past Fit down to one third: the whole video fills a third of the lane, left-aligned", () => {
-  const out = windowFor(1000, ZOOM_MIN, 0, f);
-  const span = out.end - out.start;
-  assert.ok(Math.abs((1000 / span) * W - W / 3) < 0.001, "the video is a third of the lane wide");
-  assert.equal(out.start, 0, "the video starts at the lane's left edge, never centred");
-  assert.ok(out.end > 1000, "the room is all on the right");
-  assert.equal(toX(linearAxis(out, W), 0), 0, "time 0 is at x = 0");
-  for (const z of [-1, -10, ZOOM_MIN / 2]) assert.equal(windowFor(1000, z, 500, f).start, 0, `zoom ${z} stays left-aligned`);
-  // Between Fit and the limit the span grows steadily and never shrinks.
-  let last = spanForPad(1000, 0, f);
-  for (let z = -1; z >= ZOOM_MIN; z--) {
-    const s = spanForPad(1000, z, f);
-    assert.ok(s > last, `zoom ${z} shows more than ${z + 1}`);
-    last = s;
-  }
-  assert.equal(spanForPad(1000, -999, f), spanForPad(1000, ZOOM_MIN, f), "clamped at the limit");
+test("Liam 29 Nov: zoom stops at Fit; there is no zoom out past it", () => {
+  assert.equal(ZOOM_MIN, 0);
+  assert.equal(spanForPad(1000, -50, f), spanForPad(1000, 0, f), "below Fit shows the same as Fit");
+  const out = windowFor(1000, -50, 500, f);
+  assert.equal(out.start, 0);
+  assert.equal(out.end, spanForPad(1000, 0, f));
 });
 
 test("zoomForSpan is the inverse of spanFor with the pad", () => {
@@ -229,4 +219,47 @@ test("ruler ticks stay inside the video when the view shows room around it", () 
   const win = windowFor(1000, ZOOM_MIN, 0, f);
   const ticks = rulerTicks(win, W, 110, { start: 0, end: 1000 });
   assert.ok(ticks.length > 0 && ticks.every((t) => t.t >= 0 && t.t <= 1000));
+});
+
+import { CLOSEST_SECONDS, ZOOM_STEP_FACTOR, zoomForFactor, zoomForSpan } from "./timelineAxis";
+
+test("Liam 29 Nov: equal presses change the view by the same factor, at Fit and near the closest zoom alike", () => {
+  for (const duration of [600, 8073, 14400]) {
+    let z = 0;
+    const spans = [spanFor(duration, z)];
+    for (let i = 0; i < 6; i++) {
+      z = zoomForFactor(duration, z, ZOOM_STEP_FACTOR);
+      spans.push(spanFor(duration, z));
+    }
+    for (let i = 1; i < spans.length; i++) assert.ok(Math.abs(spans[i - 1] / spans[i] - ZOOM_STEP_FACTOR) < 0.01, `${duration}s press ${i}: ratio ${spans[i - 1] / spans[i]}`);
+    // And back out by the same factor.
+    assert.ok(Math.abs(spanFor(duration, zoomForFactor(duration, z, 1 / ZOOM_STEP_FACTOR)) / spans[spans.length - 1] - ZOOM_STEP_FACTOR) < 0.02);
+  }
+});
+
+test("Liam 29 Nov: the closest zoom shows at most 4 s, and presses stop at both ends", () => {
+  assert.ok(spanFor(8073, 100) <= 4 && spanFor(8073, 100) >= CLOSEST_SECONDS - 1e-9);
+  assert.equal(zoomForFactor(8073, 100, 5), 100, "no closer than the closest");
+  assert.equal(zoomForFactor(8073, 0, 1 / 5), 0, "no wider than Fit");
+  assert.equal(zoomForSpan(8073, 1), 100);
+  assert.equal(zoomForSpan(8073, 99999), 0);
+});
+
+test("zoomForSpan is spanFor's inverse", () => {
+  for (const z of [0, 12.5, 40, 77.7, 100]) assert.ok(Math.abs(zoomForSpan(3600, spanFor(3600, z)) - z) < 0.01, `zoom ${z}`);
+});
+
+import { focusForAnchor } from "./timelineAxis";
+
+test("Liam 29 Nov: zooming on a point keeps it under the same spot of the lane (a pinch at the pointer, + on the playhead)", () => {
+  const duration = 7200;
+  const t = 3100; // the time under the pointer, or the playhead
+  for (const [zoom, factor, frac] of [[40, 1.5, 0.3], [0, 1.5, 0.43], [70, 1 / 1.5, 0.8], [20, 2, 0.5]] as const) {
+    const before = windowFor(duration, zoom, t + (0.5 - frac) * spanFor(duration, zoom), 0);
+    const x0 = (t - before.start) / (before.end - before.start);
+    const to = zoomForFactor(duration, zoom, factor);
+    const after = windowFor(duration, to, focusForAnchor(duration, to, t, x0), 0);
+    const x1 = (t - after.start) / (after.end - after.start);
+    assert.ok(Math.abs(x1 - x0) < 1e-6 || to === 0, `zoom ${zoom} x${factor}: the spot moved from ${x0} to ${x1}`);
+  }
 });

@@ -25,8 +25,8 @@ test("an edge is grabbed within a few pixels, the nearer one wins", () => {
 });
 
 test("alt zooms out", () => {
-  assert.equal(zoomStep(false), 20);
-  assert.equal(zoomStep(true), -20);
+  assert.equal(zoomStep(false), 2, "the zoom tool: twice as close");
+  assert.equal(zoomStep(true), 0.5, "Alt: twice as wide");
 });
 
 test("the first-clip hint matches the tool in hand", () => {
@@ -48,9 +48,11 @@ test("wheel: sideways pans, Shift+wheel pans, Ctrl/Cmd+wheel zooms, plain vertic
   assert.deepEqual(wheelAction({ ...e, deltaX: 40, deltaY: 3 }), { kind: "pan", pixels: 40 });
   assert.deepEqual(wheelAction({ ...e, deltaY: 30, shiftKey: true }), { kind: "pan", pixels: 30 });
   assert.equal(wheelAction({ ...e, deltaY: 30 }), null);
-  assert.deepEqual(wheelAction({ ...e, deltaY: -100, ctrlKey: true }), { kind: "zoom", amount: 20 }, "a wheel notch is one step");
-  assert.deepEqual(wheelAction({ ...e, deltaY: 100, metaKey: true }), { kind: "zoom", amount: -20 });
-  assert.deepEqual(wheelAction({ ...e, deltaY: -2, ctrlKey: true }), { kind: "zoom", amount: 3 }, "a pinch is smooth, not a step per event");
+  assert.deepEqual(wheelAction({ ...e, deltaY: -100, ctrlKey: true }), { kind: "zoom", factor: 1.25, notch: true }, "a wheel notch is one step");
+  assert.deepEqual(wheelAction({ ...e, deltaY: 100, metaKey: true }), { kind: "zoom", factor: 1 / 1.25, notch: true });
+  assert.deepEqual(wheelAction({ ...e, deltaY: -3, deltaMode: 1, ctrlKey: true }), { kind: "zoom", factor: 1.25, notch: true }, "a line-based wheel is a notch");
+  const pinch = wheelAction({ ...e, deltaY: -2.5, ctrlKey: true });
+  assert.equal(pinch?.kind === "zoom" && pinch.notch, false, "a pinch follows the fingers");
 });
 
 test("a scrub that leaves the lane stays on its ends", () => {
@@ -116,8 +118,8 @@ test("V18-T-8: a slider position maps to a zoom and stays inside the slider's ra
   assert.equal(zoomFromX(50, 100, 100), ZOOM_MIN);
   assert.equal(zoomFromX(500, 100, 100), 100);
   assert.equal(zoomFromX(200, 100, 100), 100);
-  assert.equal(zoomFromX(150, 100, 100), (ZOOM_MIN + 100) / 2);
-  assert.equal(zoomThumbPercent(0), (-ZOOM_MIN / (100 - ZOOM_MIN)) * 100, "Fit sits a fifth of the way along");
+  assert.equal(zoomFromX(150, 100, 100), 50);
+  assert.equal(zoomThumbPercent(0), 0, "Fit sits at the slider's left end");
   assert.equal(zoomThumbPercent(zoomFromX(130, 100, 100)), 30);
   assert.equal(zoomFromX(150, 100, 0), 0);
 });
@@ -158,4 +160,20 @@ test("dragging near an end of the timeline scrolls it: harder the closer, full s
   assert.equal(edgeScroll(1000, 800), 1);
   assert.ok(edgeScroll(8, 800) < edgeScroll(24, 800)); // closer is stronger (more negative)
   assert.equal(edgeScroll(5, 40), 0); // a lane too narrow for two zones never scrolls
+});
+
+test("Liam 29 Nov: a trackpad pinch is proportional, so a small pinch cannot cross the whole range", () => {
+  const e = { deltaX: 0, deltaY: 3, shiftKey: false, ctrlKey: true, metaKey: false };
+  // Thirty small events, the way a gentle pinch arrives. Today each added up to 20 zoom units: the whole range.
+  let factor = 1;
+  for (let i = 0; i < 30; i++) {
+    const a = wheelAction(e);
+    assert.ok(a && a.kind === "zoom");
+    factor *= a.factor;
+  }
+  assert.ok(1 / factor < 2.5 && 1 / factor > 1.4, `30 events of 3 ended at x${(1 / factor).toFixed(2)}`);
+  // The same pinch in 60 events of half the size is the same zoom.
+  let half = 1;
+  for (let i = 0; i < 60; i++) half *= (wheelAction({ ...e, deltaY: 1.5 }) as { factor: number }).factor;
+  assert.ok(Math.abs(half - factor) < 0.01, "however many events it arrives in");
 });

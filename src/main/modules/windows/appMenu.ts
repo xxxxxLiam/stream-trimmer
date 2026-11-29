@@ -33,6 +33,13 @@ export function zoomInFromMenu(target: ZoomTarget | null | undefined): boolean {
   return true;
 }
 
+/** Zoom Out for the menu: one step down. */
+export function zoomOutFromMenu(target: ZoomTarget | null | undefined): boolean {
+  if (!target) return false;
+  target.setZoomLevel(target.getZoomLevel() - 0.5);
+  return true;
+}
+
 export function appMenuTemplate(platform: string, focusedZoom: () => ZoomTarget | null | undefined): MenuTemplateItem[] {
   const view: MenuTemplateItem = {
     label: "View",
@@ -42,8 +49,9 @@ export function appMenuTemplate(platform: string, focusedZoom: () => ZoomTarget 
       { role: "toggleDevTools" },
       { type: "separator" },
       { role: "resetZoom" },
-      { label: "Zoom In", accelerator: "CommandOrControl+Plus", click: () => void zoomInFromMenu(focusedZoom()) },
-      { role: "zoomOut" },
+      // Cmd/Ctrl + and - zoom the timeline (the renderer takes those keys), so neither item holds an accelerator here.
+      { label: "Zoom In", click: () => void zoomInFromMenu(focusedZoom()) },
+      { label: "Zoom Out", click: () => void zoomOutFromMenu(focusedZoom()) },
       { type: "separator" },
       { role: "togglefullscreen" },
     ],
