@@ -4,7 +4,9 @@
  * Description: The content of the small always-on-top Symbols and phrases window (about 396px,
  *   opened from the Transcript Copy menu). Tabs Symbols, Honorifics and Phrases; click an entry
  *   to copy it, and it reads "Copied" for 2 s. The window has no title bar, so the header is
- *   its drag area. Esc and the close button at the right of the header close it.
+ *   its drag area. Esc and the close button at the right of the header close it. A phrase or honorific
+ *   row is two buttons: the transliteration (left) and the Arabic (right, right-to-left), each copies its own
+ *   text. The name is the same words capitalised, so it is only the tooltip and the search, never a second line.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SYMBOL_GROUPS, matchesQuery, type SymbolEntry, type SymbolGroupId } from "../../handoff/utils/symbols";
@@ -22,8 +24,8 @@ const TABS: { id: string; label: string; groups: SymbolGroupId[] }[] = [
 // Combining signs are invisible alone; seat them on a dotted circle.
 const display = (e: SymbolEntry) => (/^\p{Mn}$/u.test(e.text) ? `◌${e.text}` : e.text);
 
-export default function SymbolsWindow() {
-  const [tab, setTab] = useState(TABS[0].id);
+export default function SymbolsWindow({ initialTab = TABS[0].id }: { initialTab?: string }) {
+  const [tab, setTab] = useState(initialTab);
   const [query, setQuery] = useState("");
   const [copied, setCopied] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -51,15 +53,16 @@ export default function SymbolsWindow() {
       .filter((e) => matchesQuery(e, query.trim()));
   }, [tab, query]);
 
-  const copy = async (e: SymbolEntry) => {
-    const res = await writeClipboard(e.text);
+  /** `key` says which button was pressed, so only that one reads "Copied". */
+  const copy = async (key: string, text: string) => {
+    const res = await writeClipboard(text);
     if (!res.ok) {
       setError(res.error);
       setCopied(null);
       return;
     }
     setError(null);
-    setCopied(e.id);
+    setCopied(key);
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => setCopied(null), COPIED_MS);
   };
@@ -126,22 +129,42 @@ export default function SymbolsWindow() {
           (phrases ? "flex flex-col gap-[6px]" : "grid grid-cols-6 content-start gap-[6px]")
         }
       >
-        {entries.map((e) => (
-          <button
-            key={e.id}
-            type="button"
-            title={e.name}
-            onClick={() => void copy(e)}
-            className={
-              "min-h-target rounded-control bg-raised text-body text-fg hover:bg-hover " +
-              (phrases ? "px-[10px] py-[8px] text-left" : "px-[4px]") +
-              (e.arabic ? " font-arabic" : "")
-            }
-          >
-            {copied === e.id ? <span className="text-meta text-ice">Copied</span> : display(e)}
-            {phrases && copied !== e.id && <span className="block text-meta text-fg-dim">{e.name}</span>}
-          </button>
-        ))}
+        {entries.map((e) =>
+          phrases ? (
+            <div key={e.id} className="flex gap-[6px]">
+              <button
+                type="button"
+                title={e.name}
+                onClick={() => void copy(e.id, e.text)}
+                className="min-h-target min-w-[0px] flex-1 rounded-control bg-raised px-[10px] py-[8px] text-left text-body text-fg hover:bg-hover"
+              >
+                {copied === e.id ? <span className="text-meta text-ice">Copied</span> : e.text}
+              </button>
+              {e.arabicText && (
+                <button
+                  type="button"
+                  dir="rtl"
+                  lang="ar"
+                  aria-label={`Copy in Arabic: ${e.name}`}
+                  onClick={() => void copy(`${e.id}:ar`, e.arabicText!)}
+                  className="min-h-target max-w-[50%] flex-none rounded-control bg-raised px-[10px] py-[8px] text-right font-arabic text-body text-fg hover:bg-hover"
+                >
+                  {copied === `${e.id}:ar` ? <span className="text-meta text-ice">Copied</span> : e.arabicText}
+                </button>
+              )}
+            </div>
+          ) : (
+            <button
+              key={e.id}
+              type="button"
+              title={e.name}
+              onClick={() => void copy(e.id, e.text)}
+              className={"min-h-target rounded-control bg-raised px-[4px] text-body text-fg hover:bg-hover" + (e.arabic ? " font-arabic" : "")}
+            >
+              {copied === e.id ? <span className="text-meta text-ice">Copied</span> : display(e)}
+            </button>
+          ),
+        )}
         {entries.length === 0 && <p className="m-[0px] px-[4px] py-[8px] text-meta text-fg-dim">Nothing matches.</p>}
       </div>
     </div>
