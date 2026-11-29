@@ -1,0 +1,92 @@
+/**
+ * File: captionSplit.test.ts
+ * Path: src/renderer/src/shared/utils/captionSplit.test.ts
+ * Description: Caption splitting (plans/transcript-captions-plan.md) against Liam's own chunks and
+ *   the stated rules. Real per-word timestamps from his export aren't available here, so pause-break
+ *   tests use constructed timings chosen to reproduce the documented behavior, not his literal data.
+ */
+import assert from "node:assert/strict";
+import test from "node:test";
+import { splitCaptions, splitCaptionText, type CaptionWord } from "./captionSplit";
+
+const w = (start: number, end: number, text: string): CaptionWord => ({ start, end, text });
+
+test("Liam's chunk: a 4-word caption joins its extra word only because it still fits 16 chars", () => {
+  assert.deepEqual(splitCaptionText("he would wake up"), ["he would wake up"]);
+});
+
+test("negative control: the same 4 words over the default 3-word cap would split without the chars-fit exception", () => {
+  // "he would wake upward" is 17 chars with the 4th word — over the limit, so it may NOT join.
+  assert.deepEqual(splitCaptionText("he would wake upward"), ["he would wake", "upward"]);
+});
+
+test("a single word longer than the character limit stands alone, even with more text after it", () => {
+  // "internationalization" is 20 chars, over the 16-char default: it never gets the chance to join
+  // the words around it, even though "is fine" alone would easily fit.
+  assert.deepEqual(splitCaptionText("internationalization is fine"), ["internationalization", "is fine"]);
+});
+
+test("negative control: a word just under the character limit still joins the next one when it fits", () => {
+  assert.deepEqual(splitCaptionText("encouragement to"), ["encouragement to"], "13 + 1 + 2 = 16: fits exactly");
+});
+
+test("splitCaptionText breaks early after a sentence end or comma even with room left", () => {
+  assert.deepEqual(splitCaptionText("Hi, there"), ["Hi,", "there"]);
+});
+
+test("splitCaptionText never produces more than maxWords+1 words in one caption", () => {
+  const out = splitCaptionText("a b c d e", { maxChars: 100, maxWords: 3 });
+  assert.ok(out.every((c) => c.split(" ").length <= 4), "no caption may exceed maxWords+1 words however much room is left");
+  assert.deepEqual(out, ["a b c d", "e"]);
+});
+
+test("splitCaptions breaks before a word that follows a pause of 0.35s or more, matching Liam's 'There is an | encouragement' chunk", () => {
+  // Built to reproduce the documented chunking, not his literal export timings.
+  const words = [
+    w(0, 0.2, "There"),
+    w(0.2, 0.4, "is"),
+    w(0.4, 0.6, "an"),
+    w(1.0, 1.8, "encouragement"), // 0.4s pause before it: breaks on its own anyway (chars), see below
+    w(2.2, 2.4, "to"), // 0.4s pause before it forces a break here too
+    w(2.4, 2.7, "have"),
+    w(2.7, 3.2, "somebody"),
+    w(3.2, 3.4, "wake"),
+    w(3.4, 3.6, "you"),
+    w(3.6, 3.8, "up?"),
+  ];
+  const out = splitCaptions(words);
+  assert.deepEqual(
+    out.map((c) => c.text),
+    ["There is an", "encouragement", "to have somebody", "wake you up?"],
+  );
+});
+
+test("negative control: without a pause, a short word after a long one would otherwise have joined", () => {
+  const words = [w(0, 1, "encouragement"), w(1, 1.2, "to")]; // back to back, no pause
+  const out = splitCaptions(words);
+  assert.deepEqual(out.map((c) => c.text), ["encouragement to"], "no pause and it fits in chars: they join");
+});
+
+test("captions sit back to back when the gap to the next is 1s or under: one ends where the next starts", () => {
+  const words = [w(0, 0.5, "hi"), w(1.2, 1.5, "there")]; // 0.7s gap
+  const out = splitCaptions(words, { maxWords: 1 });
+  assert.equal(out[0].end, out[1].start);
+  assert.equal(out[0].end, 1.2);
+});
+
+test("a pause over 1s ends the caption early instead of holding it open to the next one", () => {
+  const words = [w(0, 0.5, "hi"), w(2, 2.5, "there")]; // 1.5s gap
+  const out = splitCaptions(words, { maxWords: 1 });
+  assert.equal(out[0].end, 0.7, "ends 0.2s after its last word rather than stretching to 2.0");
+});
+
+test("negative control: a pause exactly at 1s still holds the caption open to the next one's start", () => {
+  const words = [w(0, 0.5, "hi"), w(1.5, 1.7, "there")]; // exactly a 1s gap
+  const out = splitCaptions(words, { maxWords: 1 });
+  assert.equal(out[0].end, 1.5, "a 1s gap is not yet 'over 1s', so it stays back to back");
+});
+
+test("the last caption ends 0.2s after its own last word", () => {
+  const out = splitCaptions([w(0, 0.5, "hi")]);
+  assert.equal(out[0].end, 0.7);
+});
