@@ -18,6 +18,8 @@ export interface SymbolEntry {
   name: string;
   /** Extra searchable words. */
   aliases: string[];
+  /** The same words in Arabic script, offered as a second thing to copy (honorifics and phrases). */
+  arabicText?: string;
   /** True when the text is Arabic script and needs the Arabic font stack. */
   arabic?: boolean;
 }
@@ -41,11 +43,12 @@ const glyph = (
   arabic,
 });
 
-const txt = (text: string, name: string, aliases: string[] = []): SymbolEntry => ({
+const txt = (text: string, name: string, aliases: string[] = [], arabicText?: string): SymbolEntry => ({
   id: name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || text,
   text,
   name,
   aliases,
+  ...(arabicText ? { arabicText } : {}),
 });
 
 export const SYMBOL_GROUPS: SymbolGroup[] = [
@@ -69,42 +72,42 @@ export const SYMBOL_GROUPS: SymbolGroup[] = [
     id: "honorifics",
     label: "Honorifics",
     entries: [
-      txt("sallallahu alayhi wa sallam", "Sallallahu alayhi wa sallam", ["saw", "pbuh", "peace be upon him", "salla"]),
-      txt("subhanahu wa ta'ala", "Subhanahu wa ta'ala", ["swt", "glorified and exalted"]),
-      txt("azza wa jalla", "Azza wa jalla", ["awj", "mighty and majestic"]),
-      txt("jalla jalaluhu", "Jalla jalaluhu", ["jj", "majestic is his majesty"]),
-      txt("tabarakahu wa ta'ala", "Tabarakahu wa ta'ala", ["blessed and exalted"]),
-      txt("radiyallahu anhu", "Radiyallahu anhu", ["ra", "him", "may allah be pleased with him"]),
-      txt("radiyallahu anha", "Radiyallahu anha", ["ra", "her", "may allah be pleased with her"]),
-      txt("radiyallahu anhuma", "Radiyallahu anhuma", ["ra", "both", "two", "may allah be pleased with them both"]),
-      txt("radiyallahu anhum", "Radiyallahu anhum", ["ra", "them", "plural", "may allah be pleased with them"]),
-      txt("alayhi as-salam", "Alayhi as-salam", ["as", "alayhis salam", "peace be upon him", "prophet"]),
-      txt("alayhim as-salam", "Alayhim as-salam", ["as", "alayhimus salam", "peace be upon them", "prophets"]),
-      txt("rahimahullah", "Rahimahullah", ["rh", "may allah have mercy on him"]),
-      txt("rahimahumullah", "Rahimahumullah", ["rh", "may allah have mercy on them"]),
-      txt("hafizahullah", "Hafizahullah", ["may allah preserve him"]),
+      txt("sallallahu alayhi wa sallam", "Sallallahu alayhi wa sallam", ["saw", "pbuh", "peace be upon him", "salla"], "صلى الله عليه وسلم"),
+      txt("subhanahu wa ta'ala", "Subhanahu wa ta'ala", ["swt", "glorified and exalted"], "سبحانه وتعالى"),
+      txt("azza wa jalla", "Azza wa jalla", ["awj", "mighty and majestic"], "عز وجل"),
+      txt("jalla jalaluhu", "Jalla jalaluhu", ["jj", "majestic is his majesty"], "جل جلاله"),
+      txt("tabarakahu wa ta'ala", "Tabarakahu wa ta'ala", ["blessed and exalted"], "تبارك وتعالى"),
+      txt("radiyallahu anhu", "Radiyallahu anhu", ["ra", "him", "may allah be pleased with him"], "رضي الله عنه"),
+      txt("radiyallahu anha", "Radiyallahu anha", ["ra", "her", "may allah be pleased with her"], "رضي الله عنها"),
+      txt("radiyallahu anhuma", "Radiyallahu anhuma", ["ra", "both", "two", "may allah be pleased with them both"], "رضي الله عنهما"),
+      txt("radiyallahu anhum", "Radiyallahu anhum", ["ra", "them", "plural", "may allah be pleased with them"], "رضي الله عنهم"),
+      txt("alayhi as-salam", "Alayhi as-salam", ["as", "alayhis salam", "peace be upon him", "prophet"], "عليه السلام"),
+      txt("alayhim as-salam", "Alayhim as-salam", ["as", "alayhimus salam", "peace be upon them", "prophets"], "عليهم السلام"),
+      txt("rahimahullah", "Rahimahullah", ["rh", "may allah have mercy on him"], "رحمه الله"),
+      txt("rahimahumullah", "Rahimahumullah", ["rh", "may allah have mercy on them"], "رحمهم الله"),
+      txt("hafizahullah", "Hafizahullah", ["may allah preserve him"], "حفظه الله"),
     ],
   },
   {
     id: "phrases",
     label: "Phrases",
     entries: [
-      txt("Bismillahir Rahmanir Raheem", "Bismillahir Rahmanir Raheem", ["bismillah", "basmala", "in the name of allah"]),
-      txt("Alhamdulillah", "Alhamdulillah", ["praise be to allah", "all praise"]),
-      txt("SubhanAllah", "SubhanAllah", ["subhan allah", "glory be to allah"]),
-      txt("Allahu Akbar", "Allahu Akbar", ["takbir", "allah is greatest"]),
-      txt("Masha'Allah", "Masha'Allah", ["mashallah", "ma sha allah", "as allah willed"]),
-      txt("Insha'Allah", "Insha'Allah", ["inshallah", "in sha allah", "if allah wills"]),
-      txt("Astaghfirullah", "Astaghfirullah", ["i seek forgiveness", "istighfar"]),
-      txt("La ilaha illa Allah", "La ilaha illa Allah", ["shahada", "tawhid", "no god but allah"]),
-      txt("La hawla wa la quwwata illa billah", "La hawla wa la quwwata illa billah", ["hawqala", "no power no strength"]),
-      txt("Inna lillahi wa inna ilayhi raji'un", "Inna lillahi wa inna ilayhi raji'un", ["istirja", "condolence", "to allah we belong"]),
-      txt("Assalamu alaykum wa rahmatullahi wa barakatuh", "Assalamu alaykum wa rahmatullahi wa barakatuh", ["salam", "greeting", "peace be upon you"]),
-      txt("Wa alaykum as-salam", "Wa alaykum as-salam", ["reply", "greeting", "and upon you peace"]),
-      txt("Jazakallahu khayran", "Jazakallahu khayran", ["jazakallah", "thank you", "may allah reward you"]),
-      txt("Barakallahu feek", "Barakallahu feek", ["barakallah", "may allah bless you"]),
-      txt("Fi amanillah", "Fi amanillah", ["goodbye", "farewell", "in allah's protection"]),
-      txt("Ameen", "Ameen", ["amin", "amen"]),
+      txt("Bismillahir Rahmanir Raheem", "Bismillahir Rahmanir Raheem", ["bismillah", "basmala", "in the name of allah"], "بسم الله الرحمن الرحيم"),
+      txt("Alhamdulillah", "Alhamdulillah", ["praise be to allah", "all praise"], "الحمد لله"),
+      txt("SubhanAllah", "SubhanAllah", ["subhan allah", "glory be to allah"], "سبحان الله"),
+      txt("Allahu Akbar", "Allahu Akbar", ["takbir", "allah is greatest"], "الله أكبر"),
+      txt("Masha'Allah", "Masha'Allah", ["mashallah", "ma sha allah", "as allah willed"], "ما شاء الله"),
+      txt("Insha'Allah", "Insha'Allah", ["inshallah", "in sha allah", "if allah wills"], "إن شاء الله"),
+      txt("Astaghfirullah", "Astaghfirullah", ["i seek forgiveness", "istighfar"], "أستغفر الله"),
+      txt("La ilaha illa Allah", "La ilaha illa Allah", ["shahada", "tawhid", "no god but allah"], "لا إله إلا الله"),
+      txt("La hawla wa la quwwata illa billah", "La hawla wa la quwwata illa billah", ["hawqala", "no power no strength"], "لا حول ولا قوة إلا بالله"),
+      txt("Inna lillahi wa inna ilayhi raji'un", "Inna lillahi wa inna ilayhi raji'un", ["istirja", "condolence", "to allah we belong"], "إنا لله وإنا إليه راجعون"),
+      txt("Assalamu alaykum wa rahmatullahi wa barakatuh", "Assalamu alaykum wa rahmatullahi wa barakatuh", ["salam", "greeting", "peace be upon you"], "السلام عليكم ورحمة الله وبركاته"),
+      txt("Wa alaykum as-salam", "Wa alaykum as-salam", ["reply", "greeting", "and upon you peace"], "وعليكم السلام"),
+      txt("Jazakallahu khayran", "Jazakallahu khayran", ["jazakallah", "thank you", "may allah reward you"], "جزاك الله خيراً"),
+      txt("Barakallahu feek", "Barakallahu feek", ["barakallah", "may allah bless you"], "بارك الله فيك"),
+      txt("Fi amanillah", "Fi amanillah", ["goodbye", "farewell", "in allah's protection"], "في أمان الله"),
+      txt("Ameen", "Ameen", ["amin", "amen"], "آمين"),
     ],
   },
   {
@@ -142,6 +145,6 @@ export function allEntries(): Array<SymbolEntry & { group: SymbolGroupId }> {
 export function matchesQuery(entry: SymbolEntry, query: string): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
-  const hay = [entry.text, entry.name, ...entry.aliases].join("\n").toLowerCase();
+  const hay = [entry.text, entry.name, entry.arabicText ?? "", ...entry.aliases].join("\n").toLowerCase();
   return q.split(/\s+/).every((w) => hay.includes(w));
 }
