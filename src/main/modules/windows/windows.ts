@@ -4,7 +4,7 @@
  * Description: The splash window and the main window, and the one place that
  *   remembers which they are. Nothing else holds a reference to either.
  */
-import { isZoomInChord, maxZoomFactor, zoomInBlocked } from "./zoomLimit";
+import { maxZoomFactor } from "./zoomLimit";
 import { appMenuTemplate } from "./appMenu";
 import { titleBarOptions } from "./windowChrome";
 import { IPC } from "../../../common/ipc/channels";
@@ -132,10 +132,6 @@ export async function createWindow(port: number) {
     const max = maxZoomFactor(win.getContentSize()[0]);
     if (wc.getZoomFactor() > max + 1e-6) wc.setZoomFactor(max);
   };
-  mainWindow.webContents.on("before-input-event", (event: Electron.Event, input: Electron.Input) => {
-    if (!mainWindow || mainWindow.isDestroyed() || !isZoomInChord(input)) return;
-    if (zoomInBlocked(mainWindow.webContents.getZoomLevel(), mainWindow.getContentSize()[0])) event.preventDefault();
-  });
   mainWindow.webContents.on("zoom-changed", (_e: Electron.Event) => setTimeout(clampZoom, 0));
   mainWindow.on("resize", clampZoom);
   mainWindow.webContents.on("did-finish-load", clampZoom);

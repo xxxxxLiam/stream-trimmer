@@ -96,7 +96,8 @@ export async function checkDelivery(
     // failure, not a quality choice. The clip is still delivered (it is real
     // work), but it never passes silently: the cause and the one fix travel
     // with it.
-    const lowQuality = ctx.isYouTube && lowQualityWithoutSession({
+    // Only a session that is there but no longer accepted explains a low-quality file; no session is a normal signed-out cut.
+    const lowQuality = ctx.isYouTube && cookieMode !== "none" && lowQualityWithoutSession({
       deliveredHeight: delivered.height,
       requested: requestedHeight,
       sessionValid: ctx.sessionConfirmed,

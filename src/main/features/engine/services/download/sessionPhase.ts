@@ -1,7 +1,7 @@
 /**
  * File: sessionPhase.ts
  * Path: src/main/features/engine/services/download/sessionPhase.ts
- * Description: Confirms the signed-in YouTube session before a high-quality run; answers 401/429 itself when it cannot proceed.
+ * Description: Confirms an existing YouTube session before a high-quality run; answers 401/429 itself when it cannot proceed. No session at all is not refused.
  */
 import { authProbeVerdict } from "../../utils/youtubeAuth";
 import { staleSessionFailure } from "../segments";
@@ -13,24 +13,13 @@ import { DownloadCtx } from "./jobContext";
 /** Resolves true when the response has been sent and the run must stop. */
 export async function verifySession(ctx: DownloadCtx): Promise<boolean> {
   const { res, format, quality, cookieOptions, cookieMode, job, trackChild, diag, sendCancelled } = ctx;
+  // A session that exists is checked before a full-quality cut, so an ended sign-in is said up front. No session at
+  // all is fine: signing in is only for gated videos (Liam, 29 Nov), and the download runs signed out.
   const requiresVerifiedSession =
     ctx.isYouTube &&
+    cookieMode !== "none" &&
     format === "mp4" && (quality === "best" || Number(quality) > 360);
   if (requiresVerifiedSession) {
-    if (cookieMode === "none") {
-      const cause =
-        "No YouTube session is connected, and YouTube serves higher formats only to signed-in requests";
-      const preserved = "Your marked range is kept.";
-      res.status(401).json({
-        code: "YOUTUBE_AUTH_REQUIRED",
-        error: `${cause}. Connect YouTube. ${preserved}`,
-        cause,
-        action: { id: "import_cookies", label: "Connect YouTube" },
-        preserved,
-        ...diag(cause),
-      });
-      return true;
-    }
     // A private copy: this is one of possibly many runs in flight, and yt-dlp
     // writes its jar back on every run.
     const auth = await withRunCookies(cookieMode, cookieOptions, false, (c) =>

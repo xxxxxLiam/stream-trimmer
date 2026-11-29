@@ -10,14 +10,15 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { useClipperContext } from "../../../modules/clipper/hooks/ClipperContext";
 import { useSegmentsState } from "../../../shared/hooks/useSegmentsState";
 import { useFlagsState } from "../../../shared/hooks/useFlagsState";
-import { ZOOM_MIN, getZoom, useToolState } from "../../../modules/layout/hooks/useToolState";
+import { ZOOM_MIN, getZoom, setZoom as setToolZoom, useToolState, type ZoomAsk } from "../../../modules/layout/hooks/useToolState";
 import { useCampaign } from "../../campaigns/hooks/CampaignContext";
 import type { NamedRange } from "../../../shared/utils/segments";
 import { clipSections, sectionsLength } from "../utils/clipDestination";
 import { clampX, edgeScroll, grabbedEdge, scissorsClick, wheelAction, zoomStep } from "../utils/laneTools";
+import { useZoomTween } from "./useZoomTween";
 import { snapToWord } from "../utils/snap";
 import { TOUCH_PX, movedRange, pickSection, touching } from "../utils/sectionMove";
-import { axisDuringDrag, axisTicks, focusForAnchor, foldedAxis, linearAxis, toT, toX, windowFor, END_PAD_PX, type Axis, type Fold } from "../utils/timelineAxis";
+import { axisDuringDrag, axisTicks, focusForAnchor, foldedAxis, linearAxis, toT, toX, windowFor, zoomForFactor, END_PAD_PX, type Axis, type Fold } from "../utils/timelineAxis";
 import { clockTime } from "../utils/transport";
 import { usePickedRange } from "./usePickedRange";
 import { useTimelineState } from "./useTimelineState";
@@ -123,6 +124,9 @@ export function useTimelineController() {
     zoom: tools.zoom,
     padFrac,
     fitRequests: tools.fitRequests,
+    zoomAsk: tools.zoomAsk,
+    onZoomAsk: (ask: ZoomAsk) => answerZoomAsk(ask),
+    easeTo: (zoom: number, focus: number) => easeTo(zoom, focus),
     focus: s.focus,
     setFocus: s.setFocus,
     win,
@@ -164,12 +168,69 @@ export function useTimelineController() {
     e.stopPropagation();
   };
 
+  // What the zoom code reads is read from here, so a frame callback and a key never see an old render.
+  const liveRef = useRef({ duration, win, axis, folded, padFrac, width: s.width, playhead });
+  liveRef.current = { duration, win, axis, folded, padFrac, width: s.width, playhead };
+  const tween = useZoomTween();
+
   /** Zoom to `zoom` keeping time `t`, at lane position `x`, under the same spot (a pinch or click zooms into the point). */
-  const zoomAt = (x: number, t: number, zoom: number) => {
+  const setZoomAround = (zoom: number, t: number, frac: number) => {
+    const L = liveRef.current;
     const next = Math.min(100, Math.max(ZOOM_MIN, zoom));
-    if (!folded && s.width > 0) s.setFocus(focusForAnchor(duration, next, t, x / s.width, padFrac));
+    if (next <= 0) s.setFocus(null);
+    else if (!L.folded && L.width > 0) s.setFocus(focusForAnchor(L.duration, next, t, frac, L.padFrac));
     else s.setFocus(t);
-    tools.setZoom(next);
+    setToolZoom(next);
+  };
+  /** The same, but eased over 150 ms (a button, a key, a wheel click, the zoom tool). The spot stays put the whole way. */
+  const easeZoomAround = (zoom: number, t: number, frac: number) => {
+    const from = getZoom();
+    const to = Math.min(100, Math.max(ZOOM_MIN, zoom));
+    if (to === from) return;
+    tween.run((p) => setZoomAround(from + (to - from) * p, t, frac));
+  };
+  /** Ease to a zoom and a centre (Fit). */
+  const easeTo = (zoom: number, focus: number) => {
+    const L = liveRef.current;
+    const from = getZoom();
+    const f0 = s.focus ?? (L.win.start + L.win.end) / 2;
+    tween.run((p) => {
+      s.setFocus(p >= 1 ? focus : f0 + (focus - f0) * p);
+      setToolZoom(from + (zoom - from) * p);
+    });
+  };
+  /** Zoom at the pointer (a trackpad pinch or wheel): the time under it stays under it. */
+  const zoomAtPointer = (x: number, factor: number, eased: boolean) => {
+    const L = liveRef.current;
+    const at = inVideo(toT(L.axis, x));
+    const to = zoomForFactor(L.duration, getZoom(), factor, L.padFrac);
+    if (at !== null && L.width > 0) (eased ? easeZoomAround : (z: number, t: number, f: number) => (tween.cancel(), setZoomAround(z, t, f)))(to, at, x / L.width);
+    else (eased ? easeZoomAround : setZoomAround)(to, (L.win.start + L.win.end) / 2, 0.5);
+  };
+  /** A − or + press, a key or a slider press: closer or wider on the playhead when it is in view, else the middle of the view. */
+  const answerZoomAsk = (ask: ZoomAsk) => {
+    const L = liveRef.current;
+    const to = ask.to !== undefined ? ask.to : zoomForFactor(L.duration, getZoom(), ask.factor ?? 1, L.padFrac);
+    const span = L.win.end - L.win.start;
+    const onScreen = L.playhead >= L.win.start && L.playhead <= L.win.end && span > 0;
+    const t = onScreen ? L.playhead : (L.win.start + L.win.end) / 2;
+    const frac = onScreen ? (L.playhead - L.win.start) / span : 0.5;
+    if (ask.direct) {
+      tween.cancel();
+      setZoomAround(to, t, frac);
+    } else easeZoomAround(to, t, frac);
+  };
+
+  // A pinch sends dozens of wheel events a second. Their factors are multiplied together and applied once a frame,
+  // at the pointer, so the same pinch is the same zoom however many events it arrives in.
+  const pinch = useRef<{ factor: number; x: number } | null>(null);
+  const pinchFrame = useRef<number | null>(null);
+  const flushPinch = useRef<() => void>(() => {});
+  flushPinch.current = () => {
+    pinchFrame.current = null;
+    const p = pinch.current;
+    pinch.current = null;
+    if (p) zoomAtPointer(p.x, p.factor, false);
   };
 
   /** Pointer down on the Source lane. What it does depends on the tool. */
@@ -188,7 +249,7 @@ export function useTimelineController() {
     if (t === null || !(duration > 0)) return;
     e.currentTarget.setPointerCapture?.(e.pointerId);
     if (tools.tool === "flag") return flagsApi.addFlag(t);
-    if (tools.tool === "zoom") return zoomAt(x, t, getZoom() + zoomStep(e.altKey));
+    if (tools.tool === "zoom") return easeZoomAround(zoomForFactor(duration, getZoom(), zoomStep(e.altKey), padFrac), t, x / s.width);
     if (tools.tool === "hand") return s.setDrag({ kind: "pan", startX: e.clientX, startFocus: s.focus ?? playhead });
     if (tools.tool === "clip") {
       // Scissors only mark: a first click is the start, the second is the end. They never seek.
@@ -417,11 +478,11 @@ export function useTimelineController() {
     if (act.kind === "pan") {
       const per = (win.end - win.start) / Math.max(1, s.width);
       s.setFocus(Math.min(duration, Math.max(0, (s.focus ?? (win.start + win.end) / 2) + act.pixels * per)));
+    } else if (act.notch) {
+      zoomAtPointer(e.clientX - left, act.factor, true);
     } else {
-      const x = e.clientX - left;
-      const at = inVideo(toT(axis, x));
-      if (at !== null) zoomAt(x, at, getZoom() + act.amount);
-      else tools.zoomBy(act.amount);
+      pinch.current = { factor: (pinch.current?.factor ?? 1) * act.factor, x: e.clientX - left };
+      if (pinchFrame.current === null) pinchFrame.current = requestAnimationFrame(() => flushPinch.current());
     }
     return true;
   };

@@ -84,10 +84,11 @@ test("V18-T-1: a zoom with no centre takes the one it shows, and a scrub never m
 });
 
 test("V18-T-2: wheel and pinch zoom, and the zoom tool, anchor on the pointer", () => {
-  assert.match(src, /focusForAnchor\(duration, next, t, x \/ s\.width, padFrac\)/);
-  assert.match(src, /zoomAt\(x, at, getZoom\(\) \+ act\.amount\)/);
-  assert.match(src, /tools\.tool === "zoom"\) return zoomAt\(/);
-  assert.doesNotMatch(src, /s\.setFocus\(at\);\s*tools\.zoomBy/, "centring on the pointer time drifted away from it");
+  assert.match(src, /focusForAnchor\(L\.duration, next, t, frac, L\.padFrac\)/);
+  assert.match(src, /zoomAtPointer\(e\.clientX - left, act\.factor, true\)/, "a wheel click at the pointer");
+  assert.match(src, /zoomAtPointer\(p\.x, p\.factor, false\)/, "a pinch at the pointer, once a frame");
+  assert.match(src, /tools\.tool === "zoom"\) return easeZoomAround\(/);
+  assert.match(src, /x \/ L\.width/, "the time under the pointer stays under it");
 });
 
 const tools = readFileSync(new URL("../components/TimelineTools.tsx", import.meta.url), "utf8");

@@ -91,7 +91,7 @@ test("the Clip arrow menu shows Premiere Pro disabled with 'Coming soon', and pi
 test("the footer's middle sentence and its two pickers are gone; the Clip arrow carries Where clips go and Audio as pages", () => {
   const bar = readFileSync(new URL("../components/ExportBar.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(bar, /makesText\(|ui-footer-clips|Audio languages/);
-  assert.match(bar, /Sign in for 1080p/);
+  assert.doesNotMatch(bar, /Sign in for 1080p|at 360p/, "no 1080p sign-in notice in the footer any more");
   assert.match(bar, /<ClipButton listenForKey openUp options=\{\{/);
   const menu = readFileSync(new URL("../components/ClipButton.tsx", import.meta.url), "utf8");
   assert.match(menu, /setPage\("where"\)/);

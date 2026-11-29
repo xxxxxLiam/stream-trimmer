@@ -38,7 +38,7 @@ test("top list: campaigns listed here, sign-in, two switches; no Campaigns page,
   assert.doesNotMatch(h, /aria-label="Campaigns/);
   // The clips folder is per campaign only.
   assert.doesNotMatch(h, /Clips folder|Change the clips folder/);
-  assert.match(h, /aria-label="Sign in for 1080p: Not signed in"/);
+  assert.match(h, /aria-label="Sign in: Not signed in"/);
   assert.match(h, /role="switch"[^>]*aria-checked="true"[^>]*aria-label="Tell me when the queue finishes"/);
   assert.match(h, /aria-checked="false"[^>]*aria-label="Update automatically"/);
   assert.match(h, /aria-label="Close Settings"/);
@@ -224,7 +224,7 @@ test("board 04.6 A: Checking shows the sliding line; Signed in folds the steps a
   assert.match(checking, /Checking your file…/);
   const named = renderToStaticMarkup(<SettingsSignIn {...base} status={statusFromAnswer({ ok: true, verify: "signed_in", account: "Acme Studio" })} />);
   assert.match(named, /Signed in as Acme Studio/);
-  assert.match(named, /1080p is on\. Checked just now\./);
+  assert.match(named, /Gated videos open\. Checked just now\./);
   assert.match(named, />Replace file</);
   assert.match(named, />Sign out</);
   assert.doesNotMatch(named, /Drop cookies\.txt/);

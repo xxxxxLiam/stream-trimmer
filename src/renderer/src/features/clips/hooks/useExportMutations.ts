@@ -61,8 +61,11 @@ export function useExportMutations(q: ReturnType<typeof useExportQueries>, s: Ex
       if (!campaignId || !vid) return Promise.resolve();
       const run = async () => {
         // One name: the clip's own when it is a good one, else the suggestion, else two words of the
-        // video's title. A name already saved for this video gets " 2".
-        const taken = getDownloads().map((d) => d.label.replace(/\.[^.]+$/, ""));
+        // video's title. A name already saved for this video gets " 2" — but only within the same
+        // campaign; the same name in another campaign is no reason to suffix this one.
+        const taken = getDownloads()
+          .filter((d) => d.campaignId === campaignId)
+          .map((d) => d.label.replace(/\.[^.]+$/, ""));
         const name = clipNameFor({ candidates: [clip.label, suggestProjectName(clip)], videoTitle: info?.title, taken });
         s.setFailed(null);
         s.attempt.current = { name, segments: clip.segments, bankId: clip.id };

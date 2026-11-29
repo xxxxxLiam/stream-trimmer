@@ -3,7 +3,7 @@
  * Path: src/renderer/src/features/player/components/ExportBar.tsx
  * Description: The one export bar, fixed full-bleed at the very bottom of the window (60px, panel fill, a
  *   strong hairline on top, no margin, no radius). Left: In, Out, the clip length and one chip per section.
- *   Centre: only the "at 360p · Sign in for 1080p" notice. Where clips go and Audio live in the Clip arrow's menu.
+ *   Where clips go and Audio live in the Clip arrow's menu. Nothing in the centre: signing in is only for gated videos.
  *   Right: + section and the split Clip button. It is not a panel and nothing in it moves.
  */
 import { X } from "react-bootstrap-icons";
@@ -28,11 +28,6 @@ export type ExportBarProps = {
   folder: string;
   /** Opens the folder picker. Absent in the browser, where the folder cannot be chosen. */
   onPickFolder?: () => void | Promise<unknown>;
-  /** Requests go out signed out, so clips are 360p. */
-  at360?: boolean;
-  /** Offer "Sign in for 1080p" (no browser sign-in works). */
-  showSignInPill?: boolean;
-  onSignIn?: () => void;
 };
 
 function CrossIcon() {
@@ -47,9 +42,6 @@ export default function ExportBar({
   onSelectLanguages,
   folder,
   onPickFolder,
-  at360,
-  showSignInPill,
-  onSignIn,
 }: ExportBarProps) {
   const c = useTimelineView();
   const { active } = useCampaign();
@@ -98,14 +90,6 @@ export default function ExportBar({
       </div>
 
       <div className="flex shrink-0 items-center gap-[8px] whitespace-nowrap" id="ui-export-sentence">
-        {at360 ? <span className="text-error">at 360p</span> : null}
-        {showSignInPill ? (
-          <button type="button" id="ui-sign-in-pill" aria-label="Sign in for 1080p: opens Settings" className={`${VALUE_BUTTON} group`} onClick={onSignIn}>
-            <span className="inline-flex h-[28px] items-center whitespace-nowrap rounded-[14px] border border-ice px-[12px] text-meta font-medium text-ice group-hover:bg-ice-tint-12">
-              Sign in for 1080p
-            </span>
-          </button>
-        ) : null}
       </div>
 
       <span className="flex min-w-0 flex-1 items-center justify-end gap-[8px]">

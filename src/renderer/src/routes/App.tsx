@@ -38,6 +38,9 @@ import {
   type SessionClip,
 } from "../shared/utils/fcpxml";
 import { annotateDownload, getDownloads } from "../shared/utils/downloads";
+import { referencedVideos } from "../shared/utils/videoRecords";
+import { activityStore } from "../shared/utils/videoActivity";
+import { markerMemory } from "../features/markers/utils/markerMemory";
 import { addSessionClip, sessionClipsFor, type SessionClipsByCampaign } from "../shared/utils/handoff";
 import { readSetting, writeSetting } from "../shared/utils/persist";
 import { bankStore, clipsFor, type BankedClip } from "../shared/utils/bank";
@@ -140,7 +143,7 @@ function useEditorSettings(campaignId: string | null) {
   return [settings, setSettings, settingsFor, setSettingsFor] as const;
 }
 
-/** True when a saved clip's detail says it came out at 360p (the toast then offers the sign-in). */
+/** True when a saved clip's detail says it came out at 360p: a session that YouTube ended (the toast then offers the sign-in). */
 export function lowQualityDetail(detail: string | undefined): boolean {
   return /at 360p\b/.test(detail ?? "");
 }
@@ -192,7 +195,7 @@ function SavedToast({ onSignIn }: { onSignIn?: () => void }) {
           </div>
           {onSignIn && lowQualityDetail(savedNotice.detail) && (
             <button type="button" onClick={onSignIn} className="btn ml-1 shrink-0">
-              Sign in for 1080p
+              Sign in again
             </button>
           )}
           {canReveal && (
@@ -304,7 +307,7 @@ function Layout({ active }: { active: boolean }) {
   const { playhead, segments: tabSegments, clear: clearSegments } = useSegmentsState();
   // A link opening while other videos are open keeps the workspace on screen (board 03.1.4); only the very first video opens from the start screen.
   const openingBesideOthers = !info && loadingInfo && wsTabs.tabs.filter((t) => t.url).length > 1;
-  const lowQuality = useSignInSignalEffects();
+  useSignInSignalEffects();
   const [channelOpen, setChannelOpen] = useState(false);
   const channel = useChannelState();
   const [helpOpen, setHelpOpen] = useState(false);
@@ -427,7 +430,9 @@ function Layout({ active }: { active: boolean }) {
       if (!videoId || segments.length === 0) return;
       const cutCampaignId = campaign?.id;
       const startSettings = withDestination(editorRef.current, campaign?.kind === "location");
-      const taken = downloads.map((d) => d.label.replace(/\.[^.]+$/, ""));
+      // A name already taken in another campaign is no reason to suffix this one: Liam's rule is
+      // that the same name only clashes within the same campaign.
+      const taken = downloads.filter((d) => d.campaignId === cutCampaignId).map((d) => d.label.replace(/\.[^.]+$/, ""));
       // A retry keeps the failed attempt's name; a new cut takes the lane's, else a suggested one.
       const name = retryName ?? clipNameFor({ candidates: [getNextClipName()], videoTitle: info?.title, taken });
       // Recorded before anything starts: the marks are already cleared, so Retry and Save for later read this.
@@ -596,7 +601,9 @@ function Layout({ active }: { active: boolean }) {
       showMomentNote(`Already saved as ${twin.label || "a clip"}.`);
       return;
     }
-    const taken = [...downloads.map((d) => d.label.replace(/\.[^.]+$/, "")), ...banked.map((c) => c.label)];
+    // A name already taken in another campaign is no reason to suffix this one: Liam's rule is
+    // that the same name only clashes within the same campaign.
+    const taken = [...downloads.filter((d) => d.campaignId === campaign.id).map((d) => d.label.replace(/\.[^.]+$/, "")), ...banked.map((c) => c.label)];
     const label = clipNameFor({ candidates: [getNextClipName()], videoTitle: info?.title, taken });
     bankStore.importClips(campaign.id, videoId, [{ line: 1, id: null, label, segments: sections }]);
     showMomentNote(`Saved for later as ${label}.`);
@@ -770,10 +777,6 @@ function Layout({ active }: { active: boolean }) {
           onSelectLanguages={setAudioSel}
           folder={folders.clipsDir || saveDir || ""}
           onPickFolder={isElectron ? pickClipsDir : undefined}
-          at360={lowQuality}
-          showSignInPill={lowQuality}
-          // The Help sidebar's sign-in page (Start, Settings and Help build) opens from here.
-          onSignIn={openSignIn}
         />
         )}
         </TimelineControllerProvider>
@@ -794,6 +797,17 @@ function Layout({ active }: { active: boolean }) {
 
 function Shell() {
   const { tabs, activeId, setTabCampaign } = useWorkspace();
+  const { campaigns: allCampaigns } = useCampaign();
+  // Once a launch: drop per-video records (Markers memory, last-clipped times) for videos nothing refers to.
+  const prunedOnce = useRef(false);
+  useEffect(() => {
+    if (prunedOnce.current) return;
+    prunedOnce.current = true;
+    const keep = referencedVideos({ campaigns: allCampaigns, bank: bankStore.get(), downloads: getDownloads(), tabs });
+    markerMemory.prune(keep);
+    activityStore.prune(keep);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // No background polling. On launch we read the imported cookies.txt once and verify it silently; if that gives
   // no session we quietly try the browsers' own YouTube sign-in, and report the result so the footer pill is right.

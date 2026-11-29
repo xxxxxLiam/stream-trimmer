@@ -6,7 +6,6 @@
  *   skipped part folded into a short marked strip (the ruler jumps across it).
  */
 import type { Range } from "../../../shared/utils/segments";
-import { ZOOM_MIN } from "../../../modules/layout/hooks/useToolState";
 import { clockTime } from "./transport";
 
 export type Win = { start: number; end: number };
@@ -15,10 +14,12 @@ export type Win = { start: number; end: number };
 export type AxisPiece = { t0: number; t1: number; x0: number; x1: number; folded: boolean };
 export type Axis = { pieces: AxisPiece[]; width: number };
 
+/** The smallest stretch Fit frames around a range. */
 export const MIN_WINDOW_SECONDS = 30;
-/** The lowest zoom: the whole video fills one third of the lane. Zoom 0 is Fit; 100 is the closest. */
-export const ZOOM_OUT_RANGE = -ZOOM_MIN;
-const MAX_OUT_FACTOR = 3;
+/** The closest zoom shows this many seconds across the lane (about 8 px a frame at 1100 px), so frames can be reached. */
+export const CLOSEST_SECONDS = 3;
+/** One − or + press, one Cmd/Ctrl + or − press: the view gets this many times closer or wider. */
+export const ZOOM_STEP_FACTOR = 1.5;
 /** The room left after the video's end at Fit and at the far right: the 24 px step of the spacing scale. */
 export const END_PAD_PX = 24;
 /** Each section sits in a stretch this long (the board: "52 s each side of the fold"), centred. */
@@ -33,37 +34,30 @@ export function linearAxis(win: Win, width: number): Axis {
 }
 
 /**
- * How many seconds the zoom shows: the whole video at 0 down to the closest useful stretch at exactly
- * 100, eased (squared) so the fine end has room yet 90 and 100 still differ on a 10-minute video. Every step of the slider changes the view (no dead top end).
+ * How many seconds the zoom shows: the whole video at 0, the closest stretch at 100, and every unit in between
+ * the same ratio (a log scale), so a press of − or + always changes the view by the same factor and the slider's
+ * thumb sits where the view really is. Zoom never goes past Fit.
  */
 export function spanFor(duration: number, zoom: number, padFrac = 0): number {
   if (!(duration > 0)) return 0;
   const fit = duration / (1 - clampPad(padFrac));
-  if (zoom < 0) {
-    // Past Fit, out: the whole video shrinks until it fills a third of the lane.
-    const t = Math.min(1, -zoom / ZOOM_OUT_RANGE);
-    return fit + (MAX_OUT_FACTOR * duration - fit) * t;
-  }
-  if (duration <= MIN_WINDOW_SECONDS) return fit;
-  const z = Math.min(100, zoom) / 100;
-  return MIN_WINDOW_SECONDS + (fit - MIN_WINDOW_SECONDS) * (1 - z) ** 2;
+  if (fit <= CLOSEST_SECONDS) return fit;
+  const z = Math.min(100, Math.max(0, zoom)) / 100;
+  return fit * (CLOSEST_SECONDS / fit) ** z;
 }
 
 const clampPad = (f: number) => (f > 0 && f < 0.5 ? f : 0);
 
 /**
  * Zoom 0 is Fit: the whole video, with `padFrac` of the lane left empty after its end so the end is not
- * flush with the edge; zoomed in, the far right keeps that same room after the end. Below 0 the view goes
- * out, left-aligned (the video starts at the lane's left edge), to where the video fills a third of the lane. `focus` is the centre of a zoomed-in view.
+ * flush with the edge; zoomed in, the far right keeps that same room after the end.
+ * `focus` is the centre of a zoomed-in view.
  */
 export function windowFor(duration: number, zoom: number, focus: number, padFrac = 0): Win {
   if (!(duration > 0)) return { start: 0, end: 0 };
   const span = spanFor(duration, zoom, padFrac);
-  if (zoom <= 0) {
-    const fit = duration / (1 - clampPad(padFrac));
-    // Fit and every zoom-out start at the lane's left edge, as in any video editor: the video never floats in the middle.
-    return { start: 0, end: span };
-  }
+  // Fit starts at the lane's left edge, as in any video editor: the video never floats in the middle.
+  if (zoom <= 0) return { start: 0, end: span };
   const room = clampPad(padFrac) * span;
   let start = focus - span / 2;
   start = Math.min(Math.max(0, start), duration + room - span);
@@ -173,13 +167,19 @@ export function foldedAxis(
   return { axis: { pieces, width: x }, fold };
 }
 
-/** The zoom (0 to 100) that shows `span` seconds of a `duration` video. Inverse of windowFor. */
+/** The zoom (0 to 100) that shows `span` seconds of a `duration` video. Inverse of spanFor. */
 export function zoomForSpan(duration: number, span: number, padFrac = 0): number {
   const fit = duration / (1 - clampPad(padFrac));
   if (!(duration > 0) || !(span > 0) || span >= fit) return 0;
-  if (span <= MIN_WINDOW_SECONDS) return duration <= MIN_WINDOW_SECONDS ? 0 : 100;
-  const r = (span - MIN_WINDOW_SECONDS) / (fit - MIN_WINDOW_SECONDS);
-  return Math.min(100, Math.max(0, Math.round((1 - r ** (1 / 2)) * 10000) / 100));
+  if (fit <= CLOSEST_SECONDS) return 0;
+  if (span <= CLOSEST_SECONDS) return 100;
+  return Math.min(100, Math.max(0, (100 * Math.log(span / fit)) / Math.log(CLOSEST_SECONDS / fit)));
+}
+
+/** The zoom after the view gets `factor` times closer (factor above 1) or wider (below 1). Stops at Fit and at the closest. */
+export function zoomForFactor(duration: number, zoom: number, factor: number, padFrac = 0): number {
+  if (!(duration > 0) || !(factor > 0)) return zoom;
+  return zoomForSpan(duration, spanFor(duration, zoom, padFrac) / factor, padFrac);
 }
 
 /**

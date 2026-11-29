@@ -5,6 +5,7 @@
  *   activity, newest first: a video added or clipped from goes to the top (Liam, 28 Nov). Kept across launches.
  */
 import { readSetting, writeSetting } from "./persist";
+import { pruned } from "./videoRecords";
 
 export const ACTIVITY_KEY = "clipper.videoActivity";
 
@@ -39,6 +40,14 @@ export const activityStore = {
     return () => {
       listeners.delete(l);
     };
+  },
+  /** Launch: forget videos nothing refers to any more. */
+  prune(keep: ReadonlySet<string>) {
+    const next = pruned(activityStore.get(), keep);
+    if (next === current) return;
+    current = next;
+    writeSetting(ACTIVITY_KEY, next);
+    listeners.forEach((l) => l());
   },
   touch(videoId: string | null | undefined, now: number = Date.now()) {
     if (!videoId) return;
