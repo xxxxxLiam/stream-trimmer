@@ -32,6 +32,7 @@ export const PAGE_KEYS: ReadonlySet<string> = new Set([
   "clipper.campaignPrefs",
   "clipper.campaignSwitchSeen",
   "clipper.campaigns",
+  "clipper.captionStyles",
   "clipper.clipDestination",
   "clipper.clipsDir",
   "clipper.cookieBrowser",

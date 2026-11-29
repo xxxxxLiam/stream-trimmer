@@ -36,6 +36,13 @@ export type Campaign = {
   dailyQuota: number;
   /** Id of this campaign's Final Cut look in the saved looks (fcpLooks.ts); none when unset. */
   fcpLookId?: string;
+  /** Final Cut captions (settings only; Engine writes them into projects). Off unless true. */
+  captionsOn?: boolean;
+  /** Id of this campaign's caption style in the saved caption styles (captionStyles.ts). */
+  captionStyleId?: string;
+  /** Characters and words per caption; unset means the defaults (16 and 3). */
+  captionChars?: number;
+  captionWords?: number;
   /** The campaign's clip length rule in seconds, either end optional. Unset (the default) means no rule; it never blocks Clip. */
   lengthMinSec?: number;
   lengthMaxSec?: number;
@@ -111,6 +118,7 @@ export function normalizeBand<T extends Pick<Campaign, "targetMinSec" | "targetM
   return { ...c, targetMinSec: min, targetMaxSec: max, hardMaxSec: hard };
 }
 
+import { clampChars, clampWords } from "./captionStyles";
 import { CHANNEL_DATA_BUILT } from "./ownerGate";
 import { siblingDir } from "../../../../common/utils/siblingDir";
 import { INVISIBLE_CHARS as INVISIBLE, isBrandedName, safeFolderName, type CampaignKind } from "../../../../common/utils/brandedFolder";
@@ -530,6 +538,10 @@ export function normalizeCampaigns(raw: unknown): Campaign[] {
         usedRanges: used,
         dailyQuota: typeof r.dailyQuota === "number" && r.dailyQuota >= 1 ? Math.min(99, Math.floor(r.dailyQuota)) : DEFAULT_DAILY_QUOTA,
         ...(typeof r.fcpLookId === "string" && r.fcpLookId ? { fcpLookId: r.fcpLookId } : {}),
+        ...(r.captionsOn === true ? { captionsOn: true } : {}),
+        ...(typeof r.captionStyleId === "string" && r.captionStyleId ? { captionStyleId: r.captionStyleId } : {}),
+        ...(typeof r.captionChars === "number" ? { captionChars: clampChars(r.captionChars) } : {}),
+        ...(typeof r.captionWords === "number" ? { captionWords: clampWords(r.captionWords) } : {}),
         ...(isRuleSec(r.lengthMinSec) ? { lengthMinSec: Math.floor(r.lengthMinSec) } : {}),
         ...(isRuleSec(r.lengthMaxSec) ? { lengthMaxSec: Math.floor(r.lengthMaxSec) } : {}),
         // Records saved before locations have neither field and stay campaigns with their folder untouched.

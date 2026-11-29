@@ -21,6 +21,7 @@ import { signInRowValue, type SignInStatus } from "../utils/signInStatus";
 import SettingsTopList from "./SettingsTopList";
 import { useSettingsController } from "../hooks/useSettingsController";
 import { useFinalCutLayout } from "../hooks/useFinalCutLayout";
+import { useFinalCutCaptions } from "../hooks/useFinalCutCaptions";
 import { useFinalCutLook } from "../hooks/useFinalCutLook";
 import { useClipDestination } from "../../player/hooks/useClipDestination";
 import { campaignClipsDir, campaignNameProblems, type Campaign } from "../../../shared/utils/campaigns";
@@ -71,6 +72,7 @@ export default function SettingsDrawer({ open, onClose, startAt, tracks, editor,
   const look = useFinalCutLook(activeCampaign, c.campaigns, () => {
     if (activeCampaign && activeFcp) editor.onChange(activeCampaign.id, { ...activeFcp, timelineFormat: { ...activeFcp.timelineFormat, kind: "look" } });
   });
+  const captions = useFinalCutCaptions(activeCampaign, c.campaigns);
   const layout = useFinalCutLayout(
     activeCampaign,
     {
