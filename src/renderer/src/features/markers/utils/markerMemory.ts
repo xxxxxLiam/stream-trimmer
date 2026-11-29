@@ -5,6 +5,7 @@
  *   clipped, so the Markers list survives a relaunch. Small external store over the settings file.
  */
 import { readSetting, writeSetting } from "../../../shared/utils/persist";
+import { pruned } from "../../../shared/utils/videoRecords";
 import { keyOf, type FlagMemory, type FlagRange } from "./markers";
 
 const KEY = "clipper.markerMemory";
@@ -41,6 +42,11 @@ export const markerMemory = {
   },
   get: () => all,
   for: (videoId: string | null): FlagMemory => (videoId && all[videoId]) || EMPTY,
+  /** Launch: forget videos nothing refers to any more. */
+  prune(keep: ReadonlySet<string>) {
+    const next = pruned(all, keep);
+    if (next !== all) commit(next);
+  },
   trim(videoId: string, at: number, range: FlagRange) {
     commit({ ...all, [videoId]: setRange(all[videoId] ?? EMPTY, at, range) });
   },
