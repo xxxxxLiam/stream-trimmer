@@ -18,12 +18,17 @@ function fresh() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "settings-safe-"));
   return { dir, f: path.join(dir, "settings.json") };
 }
+// Writes are coalesced (settingsStore.ts); persist() forces each one to land on disk right away,
+// the same way quit does, so each call here is really its own write as the name promises.
 function twoWrites(f: string) {
   const s = createSettingsStore(f);
   s.load();
   s.set("clipper.bank", [{ id: "a" }]);
+  s.persist();
   s.set("clipper.clipsDir", "/x/clips");
+  s.persist();
   s.set("clipper.dataDirConfirmed", true); // the second write is what leaves a good copy of the first
+  s.persist();
 }
 
 for (const [name, bytes] of [

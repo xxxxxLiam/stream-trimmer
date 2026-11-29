@@ -10,7 +10,7 @@ import electron from "electron";
 import * as logger from "./modules/logger/logger";
 import { registerHandlers } from "./ipc/registerHandlers";
 import { flushPendingReports } from "./features/reports/services/reportService";
-import { loadSettings } from "./features/settings/services/settingsService";
+import { getSettings, loadSettings } from "./features/settings/services/settingsService";
 import { migrateLegacyUserData } from "./modules/userData/migrateLegacyUserData";
 import { startBackend, stopBackend } from "./modules/engineHost/engineHost";
 import { closeSplash, createSplash, createWindow, getMainWindow } from "./modules/windows/windows";
@@ -86,4 +86,7 @@ app.on("before-quit", () => {
   stopCookieChecks();
   stopToolChecks();
   stopBackend();
+  // Settings writes are coalesced (settingsStore.ts); this forces anything still pending out to
+  // disk now, rather than losing it to whatever is left of the debounce window.
+  getSettings()?.persist();
 });
