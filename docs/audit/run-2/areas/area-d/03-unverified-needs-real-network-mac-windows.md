@@ -1,0 +1,30 @@
+## Unverified (needs real network / Mac / Windows)
+
+Final Cut, Premiere, Resolve and CapCut were never opened. Everything up to `open -a` or spawn was tested as data. Nothing is verified against real YouTube.
+
+**For Liam's Mac (Final Cut first), about 25 minutes. Use two campaigns and two videos.**
+1. Clip menu › Final Cut Pro. In Acme's settings, set Library with Choose (a real .fcpbundle), leave Event blank and Layout on "One Export event". Clip one moment. Final Cut should open and import into **that** library: an event "Export", a keyword collection named after the video, a project named exactly like the clip file, and the raw clip. **Note what folders appear.** The document also declares a smart collection "<video title> projects". Does it show up, and does the project appear inside the video's keyword collection or only in the event (D2-1)? Is a title with a comma shown without its comma?
+2. Clip a second and a third moment from the **same** video. Does "<video> projects" now list all three projects, only the latest one, or are there several "… projects" collections (D2-1)? Are earlier projects duplicated? (They should not be; each document now holds one clip.)
+3. Clip from a second video in Acme. It must land in a second keyword collection in the same "Export" event, and nothing should move into the first video's folder.
+4. In the project: 1080x1920 at 30 fps, not cropped or stretched, plays to the end, and the duration matches the file.
+5. Switch Acme's Layout to "Event per video" and clip. It should give a new event named exactly after the video (commas kept), holding the clip and project.
+6. "Event per day": clip. You should get an event like "25 Nov 2026" with a keyword collection per video. Clip again tomorrow; a new day event should appear, and yesterday's should stay untouched.
+7. "One event, no folders" with the Event field blank: the preview says "Export", but the build sends "Clips" (D2-2). Note which event appears.
+8. Nova (another library): clip from one of its videos. It must land in Nova's library, never in Acme's. Then open an Acme video and use History › In editor on the Nova clip. The build sends it into **Acme's** library (D2-3); note where it lands.
+9. Look: upload your real `.fcpxmld` with Choose file. The row names it. Clip, and check scale, Color Board / Color Wheels, volume, loudness and EQ in the project. Repeat with an export from your current Final Cut (1.11 to 1.13) and say which version it was. Does Final Cut accept the document's `version` taken from the look?
+10. A look whose clip is mono with a stereo source (or the reverse): does Final Cut accept the carried-over `audio-channel-source srcCh="1, 2"`?
+11. Rename the library on disk and clip. You should see "There is no library at … nothing was sent". Rename `/Applications/Final Cut Pro.app` and clip. You should see "Final Cut Pro is not installed … The file is saved at …", with Show in folder and Send to another editor (D-3).
+12. Export › Make this clip on a bulk-imported moment. In Final Cut the raw clip will read "B01 - <name>" (D2-7); confirm what it shows.
+13. Premiere, Resolve and CapCut (Mac): each opens empty and Finder shows the clip. No Layout row is shown for them (`layoutsFor` gives Final Cut all four layouts and the others none). If two Premiere versions are installed, the newest year opens.
+
+**For Windows:** Final Cut is absent from the Clip menu. Premiere, Resolve and CapCut should be found, opened empty, and the clip shown in File Explorer. CapCut in a versioned subfolder is still not found (run 1).
+
+## Passed (proved working)
+
+- **Layout matrix**: 64/64 real-app documents (4 layouts × 2 campaigns × 2 videos × single/joined × 2 days) are DTD-valid (1.10 documents as written; 1.13-look documents once the version is set to 1.10). Each has exactly one asset, clip and project, and its source link, folder and event belong to its own video and campaign. Each campaign's library goes to its own `library location`. B gives one event per video with the exact title; C gives "25 Nov 2026" on day 1 and "26 Nov 2026" on day 2; A and D use the Event field. With History kept, day-2 names continue (" 3", " 4") and no file is overwritten.
+- **1,024 generated documents** under all four layouts with 16 looks (1.10 to 1.13, connected clip, title, flipped, volume only, …), unicode/emoji/`#%?&` paths, 23.976 to 60 fps and mono/stereo/no audio, via ffprobe and ffmpeg-only: all valid, with frame rate, size, duration and src correct.
+- **Layout row**: four templates with one line each, a tick on the current one, and a live tree. The Event field is shown only for A and D, with the placeholder "Export". The choice is written to the campaign's `editorHandoff.layout` and to `fcpLastLayout`. A new campaign starts with the last layout and the last look. Tab reaches the row and Enter opens it.
+- **Look**: picker and file input. Each of 9 bad files gets its own sentence and no dialog; cancelling clears it. .fcpxmld, .fcpxml, .txt, .xml, .rtf and BOM files are accepted. Found text is right. The guide has the brief's three steps. Saved looks are stored once. Delete is refused for a look in use, with "Used by Acme" on hover. No look works. Migration from both the flat and the per-campaign old shapes works, and the look reaches the project.
+- **Handoff answers**: the Export panel shows the editor answer with Show in folder and Send to another editor. A missing library is refused with a plain sentence and no stray library.
+- **IPC**: every `editor:*` write, copy, reveal, open and exists outside the save roots is refused, including `dirPath/../` traversal and a filename with `../`. The only allowed exception is a read-only `.fcpbundle` exists check. `openWith` never launches outside the allow-list. `fcpLook:read` refuses non-strings, relative paths, non-export extensions, folders and missing files.
+- **Discovery**: newest Premiere wins on Windows and Mac. Premiere, Resolve and CapCut open empty and show the clip. Final Cut is never offered off the Mac.

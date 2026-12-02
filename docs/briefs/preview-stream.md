@@ -1,0 +1,22 @@
+> **CANCELLED (Liam, 25 Nov 12:47 UTC):** keep the YouTube embed. See workspace-decisions.md, "Preview: keep the YouTube embed".
+
+# Brief: Clipr plays the video itself (Liam, card A, 25 Nov)
+Decision: workspace-decisions.md, "Preview: Clipr plays the video itself". The YouTube embed goes. Clipr streams a low-quality copy through its own yt-dlp into its own `<video>` element. Never crop, scale or cover the iframe. Owners: Engine (the stream) and "Renderer: Preview and timeline" (the player swap, already started against the contract below). Rules: renderer-rebuild/00-common-rules.md. Not verified against real YouTube from cloud sessions. This doesn't block 19.1.0.
+
+## Contract (Renderer has started on this; Planning keeps it and adds to it)
+- `GET /api/stream?videoId=ID` returns a low-quality progressive MP4 with audio (`-f 'worst[ext=mp4][acodec!=none]/18'`, picture at least 240p, so prefer 360p), with `Accept-Ranges: bytes`, 206 partial responses, and 416 for an unsatisfiable range.
+- `GET /api/stream/status` returns `{"ok":true}` once the route exists. The renderer keeps the iframe until this answers, then switches.
+- **Added:** `GET /api/stream/info?videoId=ID` returns `{mode: "direct" | "cached", ready: true | false, bytesReady?, bytesTotal?}`, so the renderer can show the approved Preparing line while a cached copy builds.
+
+## Engine: how the stream works (direct first, then a cached copy)
+1. **Resolve once per video.** Reuse the probe's format list where it already holds the URL (the same yt-dlp `-J` the info call runs, with `PLAYER_CLIENTS_PRIMARY` and the cookie jar). Otherwise run one extra `-J`. Pick the format, then keep `{url, http_headers, expires}` in memory (`expire=` in the URL is usually about 6 hours).
+2. **Direct mode, a local proxy.** Don't give the renderer the googlevideo URL, since it's IP-bound, header-dependent and expires. Forward each Range request upstream with yt-dlp's `http_headers` and the cookies, and stream the bytes back. Re-resolve before `expires` minus 5 minutes, and once on any upstream 403 or 410, then retry that request. The player never sees an expiry.
+3. **Cached mode (when direct is refused).** YouTube often 403s format URLs fetched outside yt-dlp (see the PO-token notes in `ytdlpOptions.ts`). If a direct request fails after the refresh, yt-dlp downloads the same low-quality format itself to `userData/cache/preview/<videoId>.mp4`, and the route serves that file while it grows. Ranges inside the downloaded bytes get 206 at once; a range beyond them waits, up to a few seconds per step, then answers with what's there. itag 18 is written with its index at the front, so it plays from the start while it downloads; if a format isn't, remux it with `-movflags +faststart` or use fragmented MP4. Delete the cached copy when the video is marked Done, and cap the cache (for example 2 GB, oldest first). **Whether this fallback is allowed is on a card with Liam** (it downloads about 200 to 250 MB an hour of video at 360p). Build it, but keep it behind a flag until the card is answered.
+4. **No usable format at all.** `info` returns `{ready:false, reason}` with the plain flow 7 wording, and the renderer shows it in the preview. Nothing goes back to the embed.
+5. **Safety.** localhost only (the engine's existing binding), `videoId` must match `^[A-Za-z0-9_-]{11}$`, and the route never takes a URL from the caller.
+6. **Start cost.** Aim for the first frame within about 2 s of the video's info arriving in direct mode. Log the time to first byte.
+7. **Later, not now:** separate video-only and audio-only streams (`/api/stream/audio?videoId&lang`) for dub preview, and higher preview quality.
+8. **Tests** (mock the upstream; no real YouTube): Range and 206 maths, 416, a refresh on 403 then success, a refresh before expiry, a bad videoId refused, cached mode serving a growing file (a test that fails if it answers past `bytesReady`), and cache cleanup when the video is Done.
+
+## Renderer (already in progress)
+Swap `useYouTubePlayerController` for a `<video>` controller with the same interface (play, pause, seek, rate, time, J K L, loop, full screen), so the approved transport is unchanged. Seeking is frame-exact. While `info.ready` is false, show the approved "Opening the video…" line with the Preparing slide. Remove the iframe API script and the embed code once the switch is in (keep the status gate only until Engine's route merges). Timeline storyboard thumbnails are unchanged.

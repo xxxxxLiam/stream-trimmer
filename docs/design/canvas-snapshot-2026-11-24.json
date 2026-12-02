@@ -1,0 +1,598 @@
+{
+ "v": 3,
+ "attachments": {},
+ "boards": {
+  "BankAtVolume.dc.html": {
+   "h": 1283,
+   "page": "screens",
+   "title": "03.3.2 Bank, forty clips · DRAFT · old palette · partly updated, see 03.2.1",
+   "w": 1440,
+   "x": 980,
+   "y": 10208
+  },
+  "BankImport.dc.html": {
+   "h": 1570,
+   "page": "dialogs",
+   "title": "04.1 After Bank 4 moments · APPROVED",
+   "w": 1440,
+   "x": 0,
+   "y": 160
+  },
+  "BankTab.dc.html": {
+   "h": 1239,
+   "page": "screens",
+   "title": "03.3.1 The clip bank · DRAFT · old palette · partly updated, see 03.2.1",
+   "w": 900,
+   "x": 0,
+   "y": 10208
+  },
+  "CampaignMenu.dc.html": {
+   "h": 900,
+   "page": "dialogs",
+   "title": "04.3 Switching campaign · UPDATED, not approved · 'Acme settings' row approved; rest old palette",
+   "w": 900,
+   "x": 3040,
+   "y": 160
+  },
+  "Campaigns.dc.html": {
+   "h": 820,
+   "page": "screens",
+   "title": "03.4.1 Campaigns and folders · DRAFT · old palette",
+   "w": 1100,
+   "x": 0,
+   "y": 11851
+  },
+  "ChangelogPage.dc.html": {
+   "h": 1760,
+   "page": "changelog",
+   "title": "Changelog",
+   "w": 1440,
+   "x": 0,
+   "y": 0
+  },
+  "ChannelData.dc.html": {
+   "expand": "fill",
+   "h": 900,
+   "page": "screens",
+   "title": "03.7.1 Channel data · DRAFT · old palette",
+   "w": 1440,
+   "x": 0,
+   "y": 16271
+  },
+  "ChannelStates.dc.html": {
+   "h": 900,
+   "page": "screens",
+   "title": "03.7.2 All states · DRAFT · old palette",
+   "w": 1440,
+   "x": 1520,
+   "y": 16271
+  },
+  "ClipWordmark.dc.html": {
+   "h": 1220,
+   "page": "archive",
+   "title": "Clipr wordmark options · DEPRECATED",
+   "w": 1360,
+   "x": 1520,
+   "y": 160
+  },
+  "Cover.dc.html": {
+   "h": 900,
+   "page": "archive",
+   "title": "Contents · DEPRECATED",
+   "w": 1440,
+   "x": 0,
+   "y": 160
+  },
+  "CoverPage.dc.html": {
+   "h": 1000,
+   "page": "cover",
+   "title": "Cover",
+   "w": 1440,
+   "x": 0,
+   "y": 0
+  },
+  "Critique.dc.html": {
+   "h": 3480,
+   "page": "critique",
+   "title": "Critique of every board",
+   "w": 1440,
+   "x": 0,
+   "y": 0
+  },
+  "DiagnosticsError.dc.html": {
+   "h": 820,
+   "page": "screens",
+   "title": "03.6.4 Whose problem is it · DRAFT · old palette",
+   "w": 1100,
+   "x": 4080,
+   "y": 15011
+  },
+  "EditorSettings.dc.html": {
+   "h": 1520,
+   "page": "screens",
+   "title": "03.4.2 Final Cut handoff · UPDATED, not approved · per-campaign library and event approved",
+   "w": 1100,
+   "x": 1180,
+   "y": 11851
+  },
+  "EmptyStates.dc.html": {
+   "h": 900,
+   "page": "screens",
+   "title": "03.6.1 Every empty state · DRAFT · old palette",
+   "w": 1440,
+   "x": 0,
+   "y": 15011
+  },
+  "Export.dc.html": {
+   "h": 926,
+   "page": "screens",
+   "title": "03.2.5 Cutting, and done · DRAFT · old palette · partly updated, see 03.2.1",
+   "w": 920,
+   "x": 5560,
+   "y": 1920
+  },
+  "Failures.dc.html": {
+   "h": 820,
+   "page": "screens",
+   "title": "03.6.3 Broken on purpose · DRAFT · old palette",
+   "w": 1200,
+   "x": 2800,
+   "y": 15011
+  },
+  "FirstClip.dc.html": {
+   "expand": "fill",
+   "h": 900,
+   "page": "screens",
+   "title": "03.1.2 First clip · DRAFT · old palette · search hint updated",
+   "w": 1440,
+   "x": 1520,
+   "y": 160
+  },
+  "FlowBank.dc.html": {
+   "h": 1720,
+   "page": "flows",
+   "title": "Flow 4, the bank · APPROVED · bank now lives in Export (right)",
+   "w": 1440,
+   "x": 4560,
+   "y": 0
+  },
+  "FlowBreaks.dc.html": {
+   "h": 1640,
+   "page": "flows",
+   "title": "Flow 7, when something breaks · APPROVED · report retry wording UPDATED",
+   "w": 1440,
+   "x": 9120,
+   "y": 0
+  },
+  "FlowCampaignDay.dc.html": {
+   "h": 1640,
+   "page": "flows",
+   "title": "Flow 5, a campaign day · APPROVED",
+   "w": 1440,
+   "x": 6080,
+   "y": 0
+  },
+  "FlowCoreLoop.dc.html": {
+   "h": 1920,
+   "page": "flows",
+   "title": "Flow 1, the core loop · APPROVED",
+   "w": 1440,
+   "x": 0,
+   "y": 0
+  },
+  "FlowFirstRun.dc.html": {
+   "h": 1720,
+   "page": "flows",
+   "title": "Flow 2, first run to first clip · APPROVED",
+   "w": 1440,
+   "x": 1520,
+   "y": 0
+  },
+  "FlowHandoff.dc.html": {
+   "h": 1720,
+   "page": "flows",
+   "title": "Flow 6, handoff to the editor · APPROVED",
+   "w": 1440,
+   "x": 7600,
+   "y": 0
+  },
+  "FlowJoined.dc.html": {
+   "h": 1640,
+   "page": "flows",
+   "title": "Flow 3, joined sections · APPROVED",
+   "w": 1440,
+   "x": 3040,
+   "y": 0
+  },
+  "FoundationColour.dc.html": {
+   "h": 1960,
+   "page": "foundation",
+   "title": "Colour · APPROVED",
+   "w": 1440,
+   "x": 0,
+   "y": 0
+  },
+  "FoundationComponents.dc.html": {
+   "h": 2715,
+   "page": "foundation",
+   "title": "Components · APPROVED layout · parts as approved today",
+   "w": 1440,
+   "x": 3040,
+   "y": 0
+  },
+  "FoundationLogo.dc.html": {
+   "h": 1230,
+   "page": "foundation",
+   "title": "Logo · APPROVED",
+   "w": 1440,
+   "x": 4560,
+   "y": 0
+  },
+  "FoundationType.dc.html": {
+   "h": 1180,
+   "page": "foundation",
+   "title": "Type, shape and space · APPROVED",
+   "w": 1440,
+   "x": 1520,
+   "y": 0
+  },
+  "Handoff.dc.html": {
+   "h": 820,
+   "page": "screens",
+   "title": "03.4.3 Copy blocks · DRAFT · old palette",
+   "w": 1000,
+   "x": 2360,
+   "y": 11851
+  },
+  "Help.dc.html": {
+   "h": 900,
+   "page": "dialogs",
+   "title": "04.5 Help drawer · APPROVED layout · answers UPDATED, not approved",
+   "w": 1896,
+   "x": 5100,
+   "y": 160
+  },
+  "ImportDialog.dc.html": {
+   "h": 1628,
+   "page": "dialogs",
+   "title": "04.2 Import moments · APPROVED",
+   "w": 1440,
+   "x": 1520,
+   "y": 160
+  },
+  "Keyboard.dc.html": {
+   "h": 640,
+   "page": "keyboard",
+   "title": "05.1 The rhythm · APPROVED · J K L and loop keys",
+   "w": 1200,
+   "x": 0,
+   "y": 160
+  },
+  "LoadingStates.dc.html": {
+   "h": 820,
+   "page": "screens",
+   "title": "03.6.2 Every wait, named · DRAFT · old palette",
+   "w": 1200,
+   "x": 1520,
+   "y": 15011
+  },
+  "Main.dc.html": {
+   "expand": "fill",
+   "h": 7928,
+   "page": "screens",
+   "title": "03.2.1 Workspace · UPDATED, not approved · every part drawn from approved picks (Markers, History, end card, full screen, Clip menu, dimmed Clip added)",
+   "w": 1440,
+   "x": 0,
+   "y": 1920
+  },
+  "Palette.dc.html": {
+   "h": 820,
+   "page": "foundation",
+   "title": "01.5 Symbols and phrases · DRAFT · old palette",
+   "w": 900,
+   "x": 6080,
+   "y": 0
+  },
+  "Segments.dc.html": {
+   "expand": "fill",
+   "h": 1344,
+   "page": "screens",
+   "title": "03.2.2 Joined sections · UPDATED, not approved · fold approved; in-order list not yet redrawn",
+   "w": 1440,
+   "x": 1520,
+   "y": 1920
+  },
+  "SetupChecklist.dc.html": {
+   "h": 900,
+   "page": "screens",
+   "title": "03.5.2 Setting up · DRAFT · old palette",
+   "w": 1000,
+   "x": 1520,
+   "y": 13731
+  },
+  "SignIn.dc.html": {
+   "h": 920,
+   "page": "screens",
+   "title": "03.5.1 Signing in · DRAFT · old palette",
+   "w": 1440,
+   "x": 0,
+   "y": 13731
+  },
+  "Spec.dc.html": {
+   "h": 1560,
+   "page": "archive",
+   "title": "Tokens and components · DEPRECATED",
+   "w": 1240,
+   "x": 2960,
+   "y": 160
+  },
+  "Start.dc.html": {
+   "expand": "fill",
+   "h": 1400,
+   "page": "screens",
+   "title": "03.1.1 Cold start · APPROVED",
+   "w": 1440,
+   "x": 0,
+   "y": 160
+  },
+  "Transcript.dc.html": {
+   "h": 921,
+   "page": "screens",
+   "title": "03.2.3 Finding the moment · DRAFT · old palette · transcript tab and search hint approved, see 03.2.1",
+   "w": 920,
+   "x": 3040,
+   "y": 1920
+  },
+  "UpdateFlow.dc.html": {
+   "h": 820,
+   "page": "dialogs",
+   "title": "04.4 Updating · DRAFT · old palette",
+   "w": 1000,
+   "x": 4020,
+   "y": 160
+  },
+  "WorkspaceAtVolume.dc.html": {
+   "h": 1360,
+   "page": "archive",
+   "title": "03.2.4 Workspace, twelve tabs · DEPRECATED · replaced by 03.2.1 tab strips",
+   "w": 1440,
+   "x": 4400,
+   "y": 160
+  },
+  "Settings.dc.html": {
+   "h": 940,
+   "page": "screens",
+   "title": "04.6 Settings drawer · APPROVED · crash switch removed, Final Cut per campaign",
+   "w": 1896,
+   "x": 3440,
+   "y": 11851
+  }
+ },
+ "createdOnFiles": {
+  "at": "2026-11-21T12:00:00Z",
+  "v": 1
+ },
+ "designSystems": [],
+ "launch": {
+  "page": "cover",
+  "view": "canvas"
+ },
+ "noteOrder": [
+  "t9",
+  "t11",
+  "t100",
+  "t101",
+  "t102",
+  "t103",
+  "t104",
+  "t105",
+  "t106",
+  "t200",
+  "t201",
+  "t202"
+ ],
+ "notes": {
+  "t11": {
+   "kind": "title1",
+   "maxW": 4400,
+   "page": "foundation",
+   "text": "Foundation",
+   "w": 240,
+   "x": 0,
+   "y": -300
+  },
+  "t9": {
+   "kind": "title1",
+   "maxW": 1440,
+   "page": "critique",
+   "text": "09   Critique",
+   "w": 240,
+   "x": 0,
+   "y": -300
+  },
+  "t100": {
+   "kind": "title1",
+   "maxW": 6000,
+   "text": "03.1   Start and first clip",
+   "w": 240,
+   "x": 0,
+   "y": 0,
+   "page": "screens"
+  },
+  "t101": {
+   "kind": "title1",
+   "maxW": 6000,
+   "text": "03.2   Workspace, finding and clipping",
+   "w": 240,
+   "x": 0,
+   "y": 1760,
+   "page": "screens"
+  },
+  "t102": {
+   "kind": "title1",
+   "maxW": 6000,
+   "text": "03.3   The bank",
+   "w": 240,
+   "x": 0,
+   "y": 10048,
+   "page": "screens"
+  },
+  "t103": {
+   "kind": "title1",
+   "maxW": 6000,
+   "text": "03.4   Campaigns and handoff",
+   "w": 240,
+   "x": 0,
+   "y": 11691,
+   "page": "screens"
+  },
+  "t104": {
+   "kind": "title1",
+   "maxW": 6000,
+   "text": "03.5   Sign-in and setup",
+   "w": 240,
+   "x": 0,
+   "y": 13571,
+   "page": "screens"
+  },
+  "t105": {
+   "kind": "title1",
+   "maxW": 6000,
+   "text": "03.6   Every state: empty, loading, broken",
+   "w": 240,
+   "x": 0,
+   "y": 14851,
+   "page": "screens"
+  },
+  "t106": {
+   "kind": "title1",
+   "maxW": 6000,
+   "text": "03.7   Channel data",
+   "w": 240,
+   "x": 0,
+   "y": 16111,
+   "page": "screens"
+  },
+  "t200": {
+   "kind": "title1",
+   "maxW": 6000,
+   "text": "04   Dialogs and overlays",
+   "w": 240,
+   "x": 0,
+   "y": 0,
+   "page": "dialogs"
+  },
+  "t201": {
+   "kind": "title1",
+   "maxW": 3000,
+   "text": "05   Keyboard map",
+   "w": 240,
+   "x": 0,
+   "y": 0,
+   "page": "keyboard"
+  },
+  "t202": {
+   "kind": "title1",
+   "maxW": 6000,
+   "text": "08   Archive, retired boards",
+   "w": 240,
+   "x": 0,
+   "y": 0,
+   "page": "archive"
+  }
+ },
+ "order": [
+  "Cover.dc.html",
+  "Start.dc.html",
+  "FirstClip.dc.html",
+  "Main.dc.html",
+  "Segments.dc.html",
+  "Transcript.dc.html",
+  "BankImport.dc.html",
+  "BankTab.dc.html",
+  "Export.dc.html",
+  "SignIn.dc.html",
+  "SetupChecklist.dc.html",
+  "CampaignMenu.dc.html",
+  "Campaigns.dc.html",
+  "EditorSettings.dc.html",
+  "Settings.dc.html",
+  "Handoff.dc.html",
+  "Palette.dc.html",
+  "EmptyStates.dc.html",
+  "LoadingStates.dc.html",
+  "UpdateFlow.dc.html",
+  "Failures.dc.html",
+  "DiagnosticsError.dc.html",
+  "ChannelData.dc.html",
+  "ChannelStates.dc.html",
+  "Keyboard.dc.html",
+  "Spec.dc.html",
+  "Help.dc.html",
+  "ClipWordmark.dc.html",
+  "Critique.dc.html",
+  "WorkspaceAtVolume.dc.html",
+  "BankAtVolume.dc.html",
+  "ImportDialog.dc.html",
+  "FoundationColour.dc.html",
+  "FoundationType.dc.html",
+  "FoundationComponents.dc.html",
+  "FoundationLogo.dc.html",
+  "CoverPage.dc.html",
+  "FlowCoreLoop.dc.html",
+  "FlowFirstRun.dc.html",
+  "FlowJoined.dc.html",
+  "FlowBank.dc.html",
+  "FlowCampaignDay.dc.html",
+  "FlowHandoff.dc.html",
+  "FlowBreaks.dc.html",
+  "ChangelogPage.dc.html"
+ ],
+ "pages": [
+  {
+   "id": "cover",
+   "name": "00 Cover"
+  },
+  {
+   "id": "foundation",
+   "name": "01 Foundation"
+  },
+  {
+   "id": "flows",
+   "name": "02 Flows"
+  },
+  {
+   "id": "screens",
+   "name": "03 Screens and states"
+  },
+  {
+   "id": "dialogs",
+   "name": "04 Dialogs"
+  },
+  {
+   "id": "keyboard",
+   "name": "05 Keyboard map"
+  },
+  {
+   "id": "ready",
+   "name": "06 Ready for build"
+  },
+  {
+   "id": "changelog",
+   "name": "07 Changelog"
+  },
+  {
+   "id": "archive",
+   "name": "08 Archive"
+  },
+  {
+   "id": "critique",
+   "name": "09 Critique"
+  },
+  {
+   "id": "unsorted",
+   "name": "10 Unsorted"
+  }
+ ],
+ "title": "Clipr — Desktop App"
+}

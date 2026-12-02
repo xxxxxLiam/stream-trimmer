@@ -1,0 +1,14 @@
+# Brief: Renderer, Export and History — audit run 4, area C
+
+Owner: "Renderer: Export and History". Findings: `docs/audit/run-4/areas/area-c/index.md` (scripts `run-4/scripts/C/`, proof `run-4/proof/C/`). C3-1..C3-5, C2-8, C2-11, C2-12 held; every C streak item re-ran as fixed. No majors. PR into `rebuild/canvas` with `[skip release]`; R1 merges once full `npm run check` passes on the merged tree. Negative control per fix (revert, watch the test fail, restore); reply to "Planning: Full functional audit" with the PR link. Not verified against real YouTube.
+
+1. **C4-1 (minor)** free-space and folder pre-checks never stop the clip: the two `throw`s sit inside the `try` whose `catch` is for EventSource (`useClipDownloadMutations.ts:126-179`), so yt-dlp runs, the whole clip downloads, then `clip:save` fails without the "needs about N MB, M MB free" numbers. Move the checks out of that try so the row shows the pre-check sentence and yt-dlp never starts. Same for `file:checkFolder` "gone".
+2. **C4-2 (minor)** the import hint says "name, start, end" but header-less `Honest Version, 1:12:04, 1:12:46` fails ("found a time but no range"), and header-less tab lines read the name as the link ("link cut off"). Read header-less rows in the hint's order when the first cell isn't a link (`momentRows.ts:122-165`); keep the Copy format (video, start, end, name) working.
+3. **C4-3 (polish)** a failed Clip-button cut kept in Waiting is banked with `label: ""` and shows "B01" (`useExportEffects.ts:57`). Keep the name it had (e.g. Podcast Long).
+4. **C4-4 (polish)** plain-line import past the video's end clamps silently; set `ranPastEnd` in the plain-line branch too (`momentRows.ts:138-155`) so "Ran past the end; stops at …" shows.
+5. **C4-5 (polish)** a clips folder path running through a file (ENOTDIR) says "the drive isn't connected" (`src/main/features/files/services/folderCheck.ts:26`). Give it its own sentence (the folder can't be made there; pick another folder). Main-process file, one-line mapping; no business logic in the IPC handler.
+
+## Addendum: area E findings in the same files (`run-4/areas/E.md`, proof `run-4/proof/E/`)
+
+6. **E4-1 (minor)** quitting or crashing while a Clip-button cut is being made loses the marked range: `cutMarked` clears it at once and nothing is persisted (`src/renderer/src/routes/App.tsx:438-444`). After relaunch the range comes back, or an interrupted row in Waiting offers Retry ("Your range is kept" must hold).
+7. **E4-2 (minor)** "Stop making it" does nothing while the clip waits for the launch sign-in check (up to 20 s): `await whenSignInSettled()` at `useClipDownloadMutations.ts:110` runs before the AbortController exists, so the stopped clip is made anyway. Stop must return it to Waiting at once, range kept. Same file as C4-1; fix together.

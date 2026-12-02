@@ -1,0 +1,1474 @@
+{
+ "v": 3,
+ "attachments": {},
+ "boards": {
+  "AddVideo.dc.html": {
+   "h": 1325,
+   "page": "screens",
+   "title": "03.1.3 Adding a video \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 3040,
+   "y": 160
+  },
+  "AddVideoFailed.dc.html": {
+   "h": 1080,
+   "page": "screens",
+   "title": "03.1.5 Link failed \u00b7 DRAFT \u00b7 not yet approved by Liam \u00b7 26 Nov",
+   "w": 1440,
+   "x": 6080,
+   "y": 160
+  },
+  "AddVideoOpening.dc.html": {
+   "h": 1080,
+   "page": "screens",
+   "title": "03.1.4 Opening the video \u00b7 APPROVED \u00b7 Liam 26 Nov, new link selected at once",
+   "w": 1440,
+   "x": 4560,
+   "y": 160
+  },
+  "AgeRestricted.dc.html": {
+   "h": 1401,
+   "page": "screens",
+   "title": "03.6.5 Age-restricted or members-only \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 6080,
+   "y": 9314
+  },
+  "BankAtVolume.dc.html": {
+   "h": 1283,
+   "page": "archive",
+   "title": "03.3.2 Bank, forty clips \u00b7 DEPRECATED \u00b7 replaced by the Export panel in 03.2.1",
+   "w": 1440,
+   "x": 4020,
+   "y": 160
+  },
+  "BankImport.dc.html": {
+   "h": 1588,
+   "page": "dialogs",
+   "title": "04.1 After Bank 4 moments \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 0,
+   "y": 160
+  },
+  "BankTab.dc.html": {
+   "h": 1239,
+   "page": "archive",
+   "title": "03.3.1 The clip bank \u00b7 DEPRECATED \u00b7 replaced by the Export panel in 03.2.1",
+   "w": 900,
+   "x": 3040,
+   "y": 160
+  },
+  "CampaignMenu.dc.html": {
+   "h": 1754,
+   "page": "dialogs",
+   "title": "04.3 Switching campaign \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 4560,
+   "y": 160
+  },
+  "Campaigns.dc.html": {
+   "h": 820,
+   "page": "archive",
+   "title": "03.4.1 Campaigns and folders \u00b7 DEPRECATED \u00b7 replaced by the campaign menu (04.3) and Settings (04.6)",
+   "w": 1100,
+   "x": 0,
+   "y": 12020
+  },
+  "ChangelogPage.dc.html": {
+   "h": 3720,
+   "page": "changelog",
+   "title": "07.1 Changelog \u00b7 REFERENCE \u00b7 updated 25 Nov",
+   "w": 1440,
+   "x": 0,
+   "y": 0
+  },
+  "ChannelData.dc.html": {
+   "expand": "fill",
+   "h": 900,
+   "page": "archive",
+   "title": "03.7.2 Channel data \u00b7 DEPRECATED \u00b7 replaced by 03.7.2 to 03.7.4 Channel data (A, 24 Nov)",
+   "w": 1440,
+   "x": 1080,
+   "y": 17200
+  },
+  "ChannelExport1Setup.dc.html": {
+   "h": 1226,
+   "page": "screens",
+   "title": "03.7.2 Channel data: setup \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 1520,
+   "y": 13143
+  },
+  "ChannelExport2Running.dc.html": {
+   "h": 986,
+   "page": "screens",
+   "title": "03.7.3 Channel data: running \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 3040,
+   "y": 13143
+  },
+  "ChannelExport3Done.dc.html": {
+   "h": 930,
+   "page": "screens",
+   "title": "03.7.4 Channel data: done \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 4560,
+   "y": 13143
+  },
+  "ChannelStates.dc.html": {
+   "h": 900,
+   "page": "archive",
+   "title": "03.7.3 Channel data, all states \u00b7 DEPRECATED \u00b7 replaced by 03.7.2 to 03.7.4 Channel data (A, 24 Nov)",
+   "w": 1440,
+   "x": 2600,
+   "y": 17200
+  },
+  "ClipLength.dc.html": {
+   "h": 1374,
+   "page": "screens",
+   "title": "03.2.28 Clip length per campaign \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 28880,
+   "y": 3422
+  },
+  "ClipWordmark.dc.html": {
+   "h": 1220,
+   "page": "archive",
+   "title": "Clipr wordmark options \u00b7 DEPRECATED \u00b7 replaced by 01.4 Logo, lockup A",
+   "w": 1360,
+   "x": 2840,
+   "y": 13320
+  },
+  "CopyBlocks.dc.html": {
+   "h": 1546,
+   "page": "screens",
+   "title": "03.7.1 Copy blocks \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 0,
+   "y": 13143
+  },
+  "CopyList1ExportMenu.dc.html": {
+   "h": 704,
+   "page": "screens",
+   "title": "03.2.23 Copy list: Export menu \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 33440,
+   "y": 1960
+  },
+  "CopyList2Copied.dc.html": {
+   "h": 704,
+   "page": "screens",
+   "title": "03.2.24 Copy list: Copied \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 34960,
+   "y": 1960
+  },
+  "CopyList3HistoryMenu.dc.html": {
+   "h": 704,
+   "page": "screens",
+   "title": "03.2.25 Copy list: History menu \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 36480,
+   "y": 1960
+  },
+  "CopyList4Empty.dc.html": {
+   "h": 704,
+   "page": "screens",
+   "title": "03.2.26 Copy list: empty list \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 38000,
+   "y": 1960
+  },
+  "CopyList5Text.dc.html": {
+   "h": 712,
+   "page": "screens",
+   "title": "03.2.27 Copy list: the text \u00b7 APPROVED \u00b7 approved by Liam 25 Nov \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 39520,
+   "y": 1960
+  },
+  "Cover.dc.html": {
+   "h": 900,
+   "page": "archive",
+   "title": "Contents \u00b7 DEPRECATED \u00b7 replaced by 00.1 Cover",
+   "w": 1440,
+   "x": 0,
+   "y": 13320
+  },
+  "CoverPage.dc.html": {
+   "h": 1000,
+   "page": "cover",
+   "title": "00.1 Cover \u00b7 REFERENCE \u00b7 updated 25 Nov",
+   "w": 1440,
+   "x": 0,
+   "y": 0
+  },
+  "CrashReopen.dc.html": {
+   "h": 1307,
+   "page": "screens",
+   "title": "03.6.3 Clipr crashed \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 3040,
+   "y": 9314
+  },
+  "Critique.dc.html": {
+   "h": 3480,
+   "page": "archive",
+   "title": "Critique of every board \u00b7 DEPRECATED \u00b7 the 23 Nov audit, all its findings since acted on",
+   "w": 1440,
+   "x": 4280,
+   "y": 13320
+  },
+  "DiagnosticsError.dc.html": {
+   "h": 820,
+   "page": "archive",
+   "title": "03.6.4 Whose problem is it \u00b7 DEPRECATED \u00b7 replaced by the failed clip row (03.2.1) and flow 7",
+   "w": 1100,
+   "x": 2260,
+   "y": 12020
+  },
+  "EditorButton.dc.html": {
+   "h": 1464,
+   "page": "screens",
+   "title": "03.4.2 Editor button in the campaign \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 1520,
+   "y": 4120
+  },
+  "EditorLayout1Closed.dc.html": {
+   "h": 1548,
+   "page": "dialogs",
+   "title": "04.3.1 Editor layout \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 6080,
+   "y": 160
+  },
+  "EditorLayout2List.dc.html": {
+   "h": 1489,
+   "page": "dialogs",
+   "title": "04.3.2 Editor layout list \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 7600,
+   "y": 160
+  },
+  "EditorLayout3Templates.dc.html": {
+   "h": 1338,
+   "page": "dialogs",
+   "title": "04.3.3 Editor layout templates \u00b7 APPROVED \u00b7 editor page (A) per Liam (25 Nov) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 9120,
+   "y": 160
+  },
+  "EditorSettings.dc.html": {
+   "h": 1627,
+   "page": "screens",
+   "title": "03.4.1 Final Cut per campaign \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 0,
+   "y": 4120
+  },
+  "EmptyStates.dc.html": {
+   "h": 900,
+   "page": "archive",
+   "title": "03.6.1 Every empty state \u00b7 DEPRECATED \u00b7 replaced by the empty panels in 03.2.1",
+   "w": 1440,
+   "x": 6540,
+   "y": 160
+  },
+  "Export.dc.html": {
+   "h": 926,
+   "page": "archive",
+   "title": "03.2.5 Cutting, and done \u00b7 DEPRECATED \u00b7 replaced by the Export panel in 03.2.1",
+   "w": 920,
+   "x": 5540,
+   "y": 160
+  },
+  "Failures.dc.html": {
+   "h": 3415,
+   "page": "screens",
+   "title": "03.6.2 Failed clip \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 1520,
+   "y": 9314
+  },
+  "FirstClip.dc.html": {
+   "expand": "fill",
+   "h": 1415,
+   "page": "screens",
+   "title": "03.1.2 First clip \u00b7 APPROVED \u00b7 one timeline hint \u00b7 tools row and export bar, audio lanes and preview per Liam (25 Nov) \u00b7 decided states drawn (25 Nov) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 1520,
+   "y": 160
+  },
+  "FlowBank.dc.html": {
+   "h": 1720,
+   "page": "flows",
+   "title": "02.4 Flow 4, the bank \u00b7 APPROVED \u00b7 the bank now lives in Export (right) \u00b7 checked 24 Nov",
+   "w": 1440,
+   "x": 4560,
+   "y": 160
+  },
+  "FlowBreaks.dc.html": {
+   "h": 1640,
+   "page": "flows",
+   "title": "02.7 Flow 7, when something breaks \u00b7 APPROVED \u00b7 re-approved 25 Nov with the later picks \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 9120,
+   "y": 160
+  },
+  "FlowCampaignDay.dc.html": {
+   "h": 1640,
+   "page": "flows",
+   "title": "02.5 Flow 5, a campaign day \u00b7 APPROVED \u00b7 re-approved 25 Nov with the later picks \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 6080,
+   "y": 160
+  },
+  "FlowCoreLoop.dc.html": {
+   "h": 1920,
+   "page": "flows",
+   "title": "02.1 Flow 1, the core loop \u00b7 APPROVED \u00b7 re-approved 25 Nov with the later picks \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 0,
+   "y": 160
+  },
+  "FlowFirstRun.dc.html": {
+   "h": 1720,
+   "page": "flows",
+   "title": "02.2 Flow 2, first run to first clip \u00b7 APPROVED \u00b7 re-approved 25 Nov with the later picks \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 1520,
+   "y": 160
+  },
+  "FlowHandoff.dc.html": {
+   "h": 1720,
+   "page": "flows",
+   "title": "02.6 Flow 6, handoff to the editor \u00b7 APPROVED \u00b7 re-approved 25 Nov with the later picks \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 7600,
+   "y": 160
+  },
+  "FlowJoined.dc.html": {
+   "h": 1640,
+   "page": "flows",
+   "title": "02.3 Flow 3, joined sections \u00b7 APPROVED \u00b7 re-approved 25 Nov with the later picks \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 3040,
+   "y": 160
+  },
+  "FolderNotWritable.dc.html": {
+   "h": 1363,
+   "page": "screens",
+   "title": "03.6.4 Can't save to the folder \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 4560,
+   "y": 9314
+  },
+  "FoundationColour.dc.html": {
+   "h": 1960,
+   "page": "foundation",
+   "title": "01.1 Colour \u00b7 APPROVED \u00b7 checked 24 Nov",
+   "w": 1440,
+   "x": 0,
+   "y": 160
+  },
+  "FoundationComponents.dc.html": {
+   "h": 2690,
+   "page": "foundation",
+   "title": "01.3 Components \u00b7 CHANGED BY CLAUDE \u00b7 Audio lane caption, Original only (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 3040,
+   "y": 160
+  },
+  "FoundationLogo.dc.html": {
+   "h": 1320,
+   "page": "foundation",
+   "title": "01.4 Logo \u00b7 APPROVED \u00b7 mark, lockup A, proper cut r (C, 25 Nov) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 4560,
+   "y": 160
+  },
+  "FoundationType.dc.html": {
+   "h": 1180,
+   "page": "foundation",
+   "title": "01.2 Type, shape and space \u00b7 APPROVED \u00b7 checked 24 Nov",
+   "w": 1440,
+   "x": 1520,
+   "y": 160
+  },
+  "Handoff.dc.html": {
+   "h": 820,
+   "page": "archive",
+   "title": "03.7.3 Copy blocks \u00b7 DEPRECATED \u00b7 replaced by 03.7.1 Copy blocks (A, 24 Nov)",
+   "w": 1000,
+   "x": 0,
+   "y": 17200
+  },
+  "Help.dc.html": {
+   "h": 900,
+   "page": "archive",
+   "title": "04.5 Help drawer \u00b7 DEPRECATED \u00b7 split into 04.5.1 to 04.5.4",
+   "w": 1896,
+   "x": 0,
+   "y": 18500
+  },
+  "Help1Questions.dc.html": {
+   "expand": "fill",
+   "h": 1233,
+   "page": "dialogs",
+   "title": "04.5.1 Help: questions and More \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 15200,
+   "y": 160
+  },
+  "Help2Answer.dc.html": {
+   "expand": "fill",
+   "h": 1929,
+   "page": "dialogs",
+   "title": "04.5.2 Help: a question opened \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 16720,
+   "y": 160
+  },
+  "Help3Report.dc.html": {
+   "expand": "fill",
+   "h": 1162,
+   "page": "dialogs",
+   "title": "04.5.3 Help: Report a problem \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 18240,
+   "y": 160
+  },
+  "Help4Saved.dc.html": {
+   "expand": "fill",
+   "h": 1149,
+   "page": "dialogs",
+   "title": "04.5.4 Help: report kept for later \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 19760,
+   "y": 160
+  },
+  "Help5LongAnswer.dc.html": {
+   "expand": "fill",
+   "h": 1162,
+   "page": "dialogs",
+   "title": "04.5.5 Help: a long answer \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 21280,
+   "y": 160
+  },
+  "Help6ShowMe.dc.html": {
+   "expand": "fill",
+   "h": 1162,
+   "page": "dialogs",
+   "title": "04.5.6 Help: Show me \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 22800,
+   "y": 160
+  },
+  "Help7Sent.dc.html": {
+   "expand": "fill",
+   "h": 1162,
+   "page": "dialogs",
+   "title": "04.5.7 Help: report sent \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 26296,
+   "y": 160
+  },
+  "Help8NoMatch.dc.html": {
+   "expand": "fill",
+   "h": 1162,
+   "page": "dialogs",
+   "title": "04.5.8 Help: no match \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 27816,
+   "y": 160
+  },
+  "ImportDialog.dc.html": {
+   "h": 1646,
+   "page": "dialogs",
+   "title": "04.2 Import moments \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 1520,
+   "y": 160
+  },
+  "ImportEmpty.dc.html": {
+   "h": 1570,
+   "page": "dialogs",
+   "title": "04.2.1 Import moments, empty \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 3040,
+   "y": 160
+  },
+  "Keyboard.dc.html": {
+   "h": 992,
+   "page": "keyboard",
+   "title": "05.1 The rhythm \u00b7 APPROVED \u00b7 five settled keys (R, \u2318B, M, N, paste) \u00b7 tools row and export bar, audio lanes and preview per Liam (25 Nov) \u00b7 checked 25 Nov",
+   "w": 1200,
+   "x": 0,
+   "y": 160
+  },
+  "LoadingStates.dc.html": {
+   "h": 2858,
+   "page": "screens",
+   "title": "03.6.1 Opening a video \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 0,
+   "y": 9314
+  },
+  "Main.dc.html": {
+   "expand": "fill",
+   "h": 11460,
+   "page": "archive",
+   "title": "03.2.1 Workspace \u00b7 DEPRECATED \u00b7 split into one board per state, 03.2.1 to 03.2.19 (24 Nov)",
+   "w": 1440,
+   "x": 0,
+   "y": 160
+  },
+  "Main01Layout.dc.html": {
+   "h": 930,
+   "page": "screens",
+   "title": "03.2.1 Workspace layout \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 0,
+   "y": 1960
+  },
+  "Main02aUndoRing.dc.html": {
+   "h": 930,
+   "page": "screens",
+   "title": "03.2.2 Undo ring \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 1520,
+   "y": 1960
+  },
+  "Main02bJoinedFolded.dc.html": {
+   "h": 930,
+   "page": "screens",
+   "title": "03.2.3 Joined clip, folded \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 3040,
+   "y": 1960
+  },
+  "Main02cTranscriptTab.dc.html": {
+   "h": 930,
+   "page": "screens",
+   "title": "03.2.4 Transcript tab \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 4560,
+   "y": 1960
+  },
+  "Main02dHoverLabel.dc.html": {
+   "h": 930,
+   "page": "screens",
+   "title": "03.2.5 Hover label with the key \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 6080,
+   "y": 1960
+  },
+  "Main02eMovedToDone.dc.html": {
+   "h": 930,
+   "page": "screens",
+   "title": "03.2.6 Video moved to Done \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 7600,
+   "y": 1960
+  },
+  "Main02fCampaignMenu.dc.html": {
+   "h": 930,
+   "page": "screens",
+   "title": "03.2.7 Campaign chip menu \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 9120,
+   "y": 1960
+  },
+  "Main03Markers.dc.html": {
+   "h": 696,
+   "page": "screens",
+   "title": "03.2.8 Markers tab \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 10640,
+   "y": 1960
+  },
+  "Main04History.dc.html": {
+   "h": 696,
+   "page": "screens",
+   "title": "03.2.9 History tab \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 12160,
+   "y": 1960
+  },
+  "Main05EndOfVideo.dc.html": {
+   "h": 1760,
+   "page": "screens",
+   "title": "03.2.10 End of the video \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 13680,
+   "y": 1960
+  },
+  "Main06FullScreen.dc.html": {
+   "h": 1112,
+   "page": "screens",
+   "title": "03.2.11 Full-screen preview \u00b7 APPROVED \u00b7 approved by Liam 25 Nov \u00b7 tools row and export bar, audio lanes and preview per Liam (25 Nov) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 15200,
+   "y": 1960
+  },
+  "Main07Making.dc.html": {
+   "h": 1016,
+   "page": "screens",
+   "title": "03.2.12 Making a clip \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 16720,
+   "y": 1960
+  },
+  "Main08ClipDimmed.dc.html": {
+   "h": 682,
+   "page": "screens",
+   "title": "03.2.13 Clip when it can't run \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 18240,
+   "y": 1960
+  },
+  "Main09EmptyPanels.dc.html": {
+   "h": 1216,
+   "page": "screens",
+   "title": "03.2.14 Empty panels \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 19760,
+   "y": 1960
+  },
+  "Main10PanelsMenu.dc.html": {
+   "h": 704,
+   "page": "screens",
+   "title": "03.2.15 Panels menu, open \u00b7 ON HOLD \u00b7 Panels icon hidden; Save and Reset layout removed (Liam, 26 Nov) \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 21280,
+   "y": 1960
+  },
+  "Main11TabOverflow.dc.html": {
+   "h": 608,
+   "page": "screens",
+   "title": "03.2.16 Tab strip overflow \u00b7 APPROVED \u00b7 approved by Liam 25 Nov \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 22800,
+   "y": 1960
+  },
+  "Main12AudioLanguages.dc.html": {
+   "h": 544,
+   "page": "screens",
+   "title": "03.2.17 Audio languages, open \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 24320,
+   "y": 1960
+  },
+  "Main13FailedClip.dc.html": {
+   "h": 680,
+   "page": "screens",
+   "title": "03.2.18 A clip that fails to download \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 25840,
+   "y": 1960
+  },
+  "Main14Notes.dc.html": {
+   "h": 558,
+   "page": "screens",
+   "title": "03.2.19 Workspace notes \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 27360,
+   "y": 1960
+  },
+  "Main16BankExpanded.dc.html": {
+   "h": 1123,
+   "page": "screens",
+   "title": "03.2.48 Export bank, a moment picked \u00b7 APPROVED \u00b7 Liam picked A on a card, 25 Nov \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 59200,
+   "y": 3422
+  },
+  "OutPastEnd.dc.html": {
+   "h": 1368,
+   "page": "screens",
+   "title": "03.6.6 Out point past the end \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 7600,
+   "y": 9314
+  },
+  "Palette.dc.html": {
+   "h": 820,
+   "page": "archive",
+   "title": "03.7.5 Symbols and phrases \u00b7 DEPRECATED \u00b7 replaced by 03.7.5 to 03.7.7 Symbols and phrases (C, 24 Nov)",
+   "w": 900,
+   "x": 4120,
+   "y": 17200
+  },
+  "RangeEdit10InOutTyping.dc.html": {
+   "h": 1237,
+   "page": "screens",
+   "title": "03.2.40 In and Out, typing \u00b7 APPROVED \u00b7 approved by Liam 25 Nov \u00b7 In and Out become fields in the footer \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 47040,
+   "y": 3422
+  },
+  "RangeEdit11InOutSet.dc.html": {
+   "h": 1074,
+   "page": "screens",
+   "title": "03.2.41 In and Out, range set \u00b7 APPROVED \u00b7 approved by Liam 25 Nov \u00b7 In and Out become fields in the footer \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 48560,
+   "y": 3422
+  },
+  "RangeEdit12FooterClosed.dc.html": {
+   "h": 1049,
+   "page": "screens",
+   "title": "03.2.42 Footer, closed \u00b7 APPROVED \u00b7 options on the Clip arrow, footer middle removed \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 50080,
+   "y": 3422
+  },
+  "RangeEdit13FooterMenu.dc.html": {
+   "h": 1074,
+   "page": "screens",
+   "title": "03.2.43 Footer, menu (two rows) \u00b7 APPROVED \u00b7 options on the Clip arrow, footer middle removed \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 51600,
+   "y": 3422
+  },
+  "RangeEdit14FooterWhere.dc.html": {
+   "h": 1094,
+   "page": "screens",
+   "title": "03.2.44 Footer, Where clips go (list) \u00b7 APPROVED \u00b7 options on the Clip arrow, footer middle removed \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 53120,
+   "y": 3422
+  },
+  "RangeEdit15FooterLanguages.dc.html": {
+   "h": 1074,
+   "page": "screens",
+   "title": "03.2.45 Footer, Audio (list, scrolls) \u00b7 APPROVED \u00b7 options on the Clip arrow, footer middle removed \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 54640,
+   "y": 3422
+  },
+  "RangeEdit16FooterNoDubs.dc.html": {
+   "h": 1023,
+   "page": "screens",
+   "title": "03.2.46 Footer, no dubs (only Where clips go) \u00b7 APPROVED \u00b7 options on the Clip arrow, footer middle removed \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 56160,
+   "y": 3422
+  },
+  "RangeEdit1Selected.dc.html": {
+   "h": 444,
+   "page": "screens",
+   "title": "03.2.31 Range selected, at rest \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 33440,
+   "y": 3422
+  },
+  "RangeEdit2Resize.dc.html": {
+   "h": 464,
+   "page": "screens",
+   "title": "03.2.32 Dragging a handle to resize \u00b7 CHANGED BY CLAUDE \u00b7 one Original audio lane (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 34960,
+   "y": 3422
+  },
+  "RangeEdit3Move.dc.html": {
+   "h": 464,
+   "page": "screens",
+   "title": "03.2.33 Moving a range by its body \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 36480,
+   "y": 3422
+  },
+  "RangeEdit4Merge.dc.html": {
+   "h": 464,
+   "page": "screens",
+   "title": "03.2.34 Moving into another range \u00b7 CHANGED BY CLAUDE \u00b7 one Original audio lane; merge also when drawing or resizing (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 38000,
+   "y": 3422
+  },
+  "RangeEdit5EdgeScroll.dc.html": {
+   "h": 464,
+   "page": "screens",
+   "title": "03.2.35 Dragging near the edge \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 39520,
+   "y": 3422
+  },
+  "RangeEdit6HandleHover.dc.html": {
+   "h": 664,
+   "page": "screens",
+   "title": "03.2.36 Handle, hover \u00b7 CHANGED BY CLAUDE \u00b7 handle widens and turns Frost on hover (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 41040,
+   "y": 3422
+  },
+  "RangeEdit7HandlePressed.dc.html": {
+   "h": 664,
+   "page": "screens",
+   "title": "03.2.37 Handle, pressed \u00b7 CHANGED BY CLAUDE \u00b7 handle narrows and shortens when pressed (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 42560,
+   "y": 3422
+  },
+  "RangeEdit8ZoomedOut.dc.html": {
+   "h": 472,
+   "page": "screens",
+   "title": "03.2.38 Zoomed out \u00b7 CHANGED BY CLAUDE \u00b7 zoomed out, video starts at the left edge (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 44080,
+   "y": 3422
+  },
+  "RangeEdit9InOutEmpty.dc.html": {
+   "h": 1074,
+   "page": "screens",
+   "title": "03.2.39 In and Out, empty \u00b7 APPROVED \u00b7 approved by Liam 25 Nov \u00b7 In and Out become fields in the footer \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 45520,
+   "y": 3422
+  },
+  "RangeNotClip.dc.html": {
+   "h": 1259,
+   "page": "screens",
+   "title": "03.2.29 Range not a clip yet \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 30400,
+   "y": 3422
+  },
+  "RowActions.dc.html": {
+   "h": 1481,
+   "page": "screens",
+   "title": "03.2.30 Row actions (\u22ef) \u00b7 CHANGED BY CLAUDE \u00b7 Export row gains Copy as text, 26 Nov",
+   "w": 1440,
+   "x": 31920,
+   "y": 3422
+  },
+  "Segments.dc.html": {
+   "expand": "fill",
+   "h": 1350,
+   "page": "screens",
+   "title": "03.2.20 Joined sections \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 28880,
+   "y": 1960
+  },
+  "Segments2Overlap.dc.html": {
+   "expand": "fill",
+   "h": 1094,
+   "page": "screens",
+   "title": "03.2.21 Joined sections: these overlap \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 30400,
+   "y": 1960
+  },
+  "Settings.dc.html": {
+   "h": 1542,
+   "page": "dialogs",
+   "title": "04.6 Settings drawer \u00b7 CHANGED BY CLAUDE \u00b7 campaign rows end in a chevron (the gear stays in the top-left dropdown) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 24320,
+   "y": 160
+  },
+  "SetupChecklist.dc.html": {
+   "h": 900,
+   "page": "archive",
+   "title": "03.5.2 Setting up \u00b7 DEPRECATED \u00b7 retired 24 Nov: nothing to set up first; items live in Settings",
+   "w": 1000,
+   "x": 1180,
+   "y": 12020
+  },
+  "SignIn.dc.html": {
+   "h": 2823,
+   "page": "screens",
+   "title": "03.5.1 Signing in \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 0,
+   "y": 6147
+  },
+  "Spec.dc.html": {
+   "h": 1560,
+   "page": "archive",
+   "title": "Tokens and components \u00b7 DEPRECATED \u00b7 replaced by 01 Foundation",
+   "w": 1240,
+   "x": 1520,
+   "y": 13320
+  },
+  "Start.dc.html": {
+   "expand": "fill",
+   "h": 1400,
+   "page": "screens",
+   "title": "03.1.1 Cold start \u00b7 APPROVED \u00b7 checked 24 Nov",
+   "w": 1440,
+   "x": 0,
+   "y": 160
+  },
+  "SymbolsOpen.dc.html": {
+   "h": 986,
+   "page": "screens",
+   "title": "03.7.5 Symbols and phrases: opening it \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 6080,
+   "y": 13143
+  },
+  "SymbolsTabs.dc.html": {
+   "h": 776,
+   "page": "screens",
+   "title": "03.7.7 Symbols and phrases: Honorifics and Phrases \u00b7 APPROVED \u00b7 checked 24 Nov",
+   "w": 1440,
+   "x": 9120,
+   "y": 13143
+  },
+  "SymbolsWindow.dc.html": {
+   "h": 986,
+   "page": "screens",
+   "title": "03.7.6 Symbols and phrases: its own window \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 7600,
+   "y": 13143
+  },
+  "Transcript.dc.html": {
+   "h": 1414,
+   "page": "screens",
+   "title": "03.2.22 Finding the moment \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 31920,
+   "y": 1960
+  },
+  "UpdateDownloading.dc.html": {
+   "h": 1170,
+   "page": "dialogs",
+   "title": "04.4.1 Update downloading \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 12160,
+   "y": 160
+  },
+  "UpdateFlow.dc.html": {
+   "h": 1720,
+   "page": "dialogs",
+   "title": "04.4 Updating \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 10640,
+   "y": 160
+  },
+  "UpdateRestartWaits.dc.html": {
+   "h": 1227,
+   "page": "dialogs",
+   "title": "04.4.2 Restart waits for the clip \u00b7 CHANGED BY CLAUDE \u00b7 dubs get no timeline lane, only Original (#198) \u00b7 checked 25 Nov",
+   "w": 1440,
+   "x": 13680,
+   "y": 160
+  },
+  "WhatsLeft.dc.html": {
+   "h": 1405,
+   "page": "cover",
+   "title": "00.2 What's left to design \u00b7 REFERENCE \u00b7 updated 25 Nov",
+   "w": 1440,
+   "x": 1520,
+   "y": 0
+  },
+  "WorkspaceAtVolume.dc.html": {
+   "h": 1360,
+   "page": "archive",
+   "title": "03.2.4 Workspace, twelve tabs \u00b7 DEPRECATED \u00b7 replaced by the 03.2.1 tab strips",
+   "w": 1440,
+   "x": 1520,
+   "y": 160
+  },
+  "SettingsSignIn1Checking.dc.html": {
+   "h": 1075,
+   "page": "dialogs",
+   "title": "04.6.1 Sign in, checking \u00b7 APPROVED \u00b7 Liam 26 Nov, status card at top",
+   "w": 1440,
+   "x": 29336,
+   "y": 160
+  },
+  "SettingsSignIn2SignedIn.dc.html": {
+   "h": 1075,
+   "page": "dialogs",
+   "title": "04.6.2 Sign in, signed in \u00b7 APPROVED \u00b7 Liam 26 Nov, status card at top",
+   "w": 1440,
+   "x": 30856,
+   "y": 160
+  },
+  "SettingsSignIn3Failed.dc.html": {
+   "h": 1075,
+   "page": "dialogs",
+   "title": "04.6.3 Sign in, couldn\u2019t sign in \u00b7 APPROVED \u00b7 Liam 26 Nov, status card at top",
+   "w": 1440,
+   "x": 32376,
+   "y": 160
+  },
+  "SettingsSignIn4Saved.dc.html": {
+   "h": 1075,
+   "page": "dialogs",
+   "title": "04.6.4 Sign in, saved but not checked \u00b7 DRAFT \u00b7 from the engine\u2019s fourth result, not yet seen by Liam",
+   "w": 1440,
+   "x": 33896,
+   "y": 160
+  },
+  "LocationsChipMenu.dc.html": {
+   "h": 1075,
+   "page": "dialogs",
+   "title": "04.3.1 Chip menu, Campaigns and Locations \u00b7 APPROVED \u00b7 Liam 26 Nov, preset chips",
+   "w": 1440,
+   "x": 35416,
+   "y": 160
+  },
+  "LocationsSettingsList.dc.html": {
+   "h": 1075,
+   "page": "dialogs",
+   "title": "04.6.5 Settings list, Campaigns and Locations \u00b7 APPROVED \u00b7 Liam 26 Nov, preset chips",
+   "w": 1440,
+   "x": 36936,
+   "y": 160
+  },
+  "LocationsNewForm.dc.html": {
+   "h": 1075,
+   "page": "dialogs",
+   "title": "04.6.6 New location \u00b7 APPROVED \u00b7 Liam 26 Nov, preset chips",
+   "w": 1440,
+   "x": 38456,
+   "y": 160
+  },
+  "LocationsPage.dc.html": {
+   "h": 1075,
+   "page": "dialogs",
+   "title": "04.6.7 Location page \u00b7 APPROVED \u00b7 Liam 26 Nov, preset chips",
+   "w": 1440,
+   "x": 39976,
+   "y": 160
+  },
+  "CampaignFolder1Default.dc.html": {
+   "h": 1055,
+   "page": "dialogs",
+   "title": "04.6.8 Campaign folder, default \u00b7 CHANGED BY CLAUDE \u00b7 Choose button, 26 Nov",
+   "w": 1440,
+   "x": 41496,
+   "y": 160
+  },
+  "CampaignFolder2Picked.dc.html": {
+   "h": 1055,
+   "page": "dialogs",
+   "title": "04.6.9 Campaign folder, one picked \u00b7 CHANGED BY CLAUDE \u00b7 Clipr clips/<Campaign>, 26 Nov",
+   "w": 1440,
+   "x": 43016,
+   "y": 160
+  },
+  "Main17AfterClip.dc.html": {
+   "h": 1075,
+   "page": "screens",
+   "title": "03.2.49 After Clip, selection cleared \u00b7 APPROVED \u00b7 Liam 26 Nov",
+   "w": 1440,
+   "x": 60720,
+   "y": 3422
+  },
+  "Main18SectionDelete.dc.html": {
+   "h": 1440,
+   "page": "screens",
+   "title": "03.2.50 Delete one section \u00b7 DRAFT \u00b7 a trash per section, inside the bar when sections are close (Liam, 26 Nov)",
+   "w": 1440,
+   "x": 62240,
+   "y": 3422
+  },
+  "Main19BankSelect.dc.html": {
+   "h": 700,
+   "page": "screens",
+   "title": "03.2.51 Select moments in the Export bank \u00b7 CHANGED BY CLAUDE \u00b7 confirm Delete is an outline, not a red fill (CLAUDE.md)",
+   "w": 1440,
+   "x": 63760,
+   "y": 3422
+  },
+  "ImportDuplicates.dc.html": {
+   "h": 720,
+   "page": "dialogs",
+   "title": "04.2.2 Import: duplicate moments \u00b7 CHANGED BY CLAUDE \u00b7 Liam, 26 Nov (not yet re-approved)",
+   "w": 1440,
+   "x": 44536,
+   "y": 160
+  },
+  "Main20BankFilter.dc.html": {
+   "h": 730,
+   "page": "screens",
+   "title": "03.2.52 Export bank: slimmer card, sort and filter \u00b7 APPROVED \u00b7 Liam picked A on a card, 26 Nov",
+   "w": 1440,
+   "x": 65280,
+   "y": 3422
+  },
+  "Main21UndoRedo.dc.html": {
+   "h": 450,
+   "page": "screens",
+   "title": "03.2.53 Undo and Redo \u00b7 DRAFT \u00b7 next to Snap, with the shortcuts (Liam, 26 Nov)",
+   "w": 1440,
+   "x": 66800,
+   "y": 3422
+  },
+  "StartHome.dc.html": {
+   "h": 900,
+   "page": "screens",
+   "title": "03.1.3 Start page with a workspace open \u00b7 DRAFT \u00b7 Home brings you here, one Back pill (Liam picked A, 26 Nov)",
+   "w": 1440,
+   "x": 7600,
+   "y": 160
+  },
+  "Main22CampaignSwitch.dc.html": {
+   "h": 1128,
+   "page": "screens",
+   "title": "03.2.54 Campaign switch dialog \u00b7 APPROVED \u00b7 first time a video from another campaign opens (Liam picked the dialog, 26 Nov)",
+   "w": 1440,
+   "x": 68400,
+   "y": 3422
+  },
+  "Main23PleaseUpdate.dc.html": {
+   "h": 1106,
+   "page": "screens",
+   "title": "03.2.55 Please update screen \u00b7 DRAFT \u00b7 blocks the app below the minimum version (26 Nov)",
+   "w": 1440,
+   "x": 70000,
+   "y": 3422
+  },
+  "Main24SignInPrompt.dc.html": {
+   "h": 1218,
+   "page": "screens",
+   "title": "03.2.56 Sign in to YouTube when it refuses \u00b7 APPROVED \u00b7 asked where it failed (Liam picked A, 26 Nov)",
+   "w": 1440,
+   "x": 71600,
+   "y": 3422
+  }
+ },
+ "createdOnFiles": {
+  "at": "2026-11-21T12:00:00Z",
+  "v": 1
+ },
+ "designSystems": [],
+ "launch": {
+  "page": "cover",
+  "view": "canvas"
+ },
+ "noteOrder": [
+  "t300",
+  "t301",
+  "t302",
+  "t303",
+  "t304",
+  "t305",
+  "t306",
+  "t307",
+  "t308",
+  "t309",
+  "t310",
+  "t311",
+  "t312",
+  "t313",
+  "t314",
+  "t315"
+ ],
+ "notes": {
+  "t300": {
+   "kind": "title1",
+   "maxW": 8000,
+   "page": "foundation",
+   "text": "01   Foundation",
+   "w": 240,
+   "x": 0,
+   "y": 0
+  },
+  "t301": {
+   "kind": "title1",
+   "maxW": 8000,
+   "page": "flows",
+   "text": "02   Flows, in the order a clipper meets them",
+   "w": 240,
+   "x": 0,
+   "y": 0
+  },
+  "t302": {
+   "kind": "title1",
+   "maxW": 8000,
+   "page": "screens",
+   "text": "03.1   Start and first clip",
+   "w": 240,
+   "x": 0,
+   "y": 0
+  },
+  "t303": {
+   "kind": "title1",
+   "maxW": 8000,
+   "page": "screens",
+   "text": "03.2   Workspace: finding, marking, clipping",
+   "w": 240,
+   "x": 0,
+   "y": 1800
+  },
+  "t304": {
+   "kind": "title1",
+   "maxW": 8000,
+   "page": "screens",
+   "text": "03.4   Campaign settings for the editor",
+   "w": 240,
+   "x": 0,
+   "y": 3960
+  },
+  "t305": {
+   "kind": "title1",
+   "maxW": 8000,
+   "page": "screens",
+   "text": "03.5   Signing in",
+   "w": 240,
+   "x": 0,
+   "y": 5987
+  },
+  "t306": {
+   "kind": "title1",
+   "maxW": 8000,
+   "page": "screens",
+   "text": "03.6   Waits and failures",
+   "w": 240,
+   "x": 0,
+   "y": 9154
+  },
+  "t307": {
+   "kind": "title1",
+   "maxW": 8000,
+   "page": "screens",
+   "text": "03.7   Features already in the app, redesigned",
+   "w": 240,
+   "x": 0,
+   "y": 12983
+  },
+  "t308": {
+   "kind": "title1",
+   "maxW": 8000,
+   "page": "dialogs",
+   "text": "04   Dialogs and drawers",
+   "w": 240,
+   "x": 0,
+   "y": 0
+  },
+  "t309": {
+   "kind": "title1",
+   "maxW": 8000,
+   "page": "keyboard",
+   "text": "05   Keyboard map",
+   "w": 240,
+   "x": 0,
+   "y": 0
+  },
+  "t310": {
+   "kind": "title1",
+   "maxW": 8000,
+   "page": "ready",
+   "text": "06   Ready for build: empty until the first board is built and checked",
+   "w": 240,
+   "x": 0,
+   "y": 0
+  },
+  "t311": {
+   "kind": "title1",
+   "maxW": 8000,
+   "page": "archive",
+   "text": "08.1   Retired: replaced by the workspace (03.2.1)",
+   "w": 240,
+   "x": 0,
+   "y": 0
+  },
+  "t312": {
+   "kind": "title1",
+   "maxW": 8000,
+   "page": "archive",
+   "text": "08.2   Retired: replaced by the campaign menu, Settings and flow 7",
+   "w": 240,
+   "x": 0,
+   "y": 11860
+  },
+  "t313": {
+   "kind": "title1",
+   "maxW": 8000,
+   "page": "archive",
+   "text": "08.3   Retired: earlier cover, spec, wordmark and critique",
+   "w": 240,
+   "x": 0,
+   "y": 13160
+  },
+  "t314": {
+   "kind": "title1",
+   "maxW": 8000,
+   "page": "archive",
+   "text": "08.4   Retired: replaced by a redesign of a feature already in the app",
+   "w": 240,
+   "x": 0,
+   "y": 17040
+  },
+  "t315": {
+   "kind": "title1",
+   "maxW": 8000,
+   "page": "archive",
+   "text": "08.5   Retired: split into one board per state",
+   "w": 240,
+   "x": 0,
+   "y": 18340
+  }
+ },
+ "order": [
+  "CoverPage.dc.html",
+  "WhatsLeft.dc.html",
+  "FoundationColour.dc.html",
+  "FoundationType.dc.html",
+  "FoundationComponents.dc.html",
+  "FoundationLogo.dc.html",
+  "FlowCoreLoop.dc.html",
+  "FlowFirstRun.dc.html",
+  "FlowJoined.dc.html",
+  "FlowBank.dc.html",
+  "FlowCampaignDay.dc.html",
+  "FlowHandoff.dc.html",
+  "FlowBreaks.dc.html",
+  "Start.dc.html",
+  "FirstClip.dc.html",
+  "AddVideo.dc.html",
+  "AddVideoOpening.dc.html",
+  "AddVideoFailed.dc.html",
+  "Main01Layout.dc.html",
+  "Main02aUndoRing.dc.html",
+  "Main02bJoinedFolded.dc.html",
+  "Main02cTranscriptTab.dc.html",
+  "Main02dHoverLabel.dc.html",
+  "Main02eMovedToDone.dc.html",
+  "Main02fCampaignMenu.dc.html",
+  "Main03Markers.dc.html",
+  "Main04History.dc.html",
+  "Main05EndOfVideo.dc.html",
+  "Main06FullScreen.dc.html",
+  "Main07Making.dc.html",
+  "Main08ClipDimmed.dc.html",
+  "Main09EmptyPanels.dc.html",
+  "Main10PanelsMenu.dc.html",
+  "Main11TabOverflow.dc.html",
+  "Main12AudioLanguages.dc.html",
+  "Main13FailedClip.dc.html",
+  "Main14Notes.dc.html",
+  "Segments.dc.html",
+  "Segments2Overlap.dc.html",
+  "Transcript.dc.html",
+  "CopyList1ExportMenu.dc.html",
+  "CopyList2Copied.dc.html",
+  "CopyList3HistoryMenu.dc.html",
+  "CopyList4Empty.dc.html",
+  "CopyList5Text.dc.html",
+  "ClipLength.dc.html",
+  "RangeNotClip.dc.html",
+  "RowActions.dc.html",
+  "RangeEdit1Selected.dc.html",
+  "RangeEdit2Resize.dc.html",
+  "RangeEdit3Move.dc.html",
+  "RangeEdit4Merge.dc.html",
+  "RangeEdit5EdgeScroll.dc.html",
+  "RangeEdit6HandleHover.dc.html",
+  "RangeEdit7HandlePressed.dc.html",
+  "RangeEdit8ZoomedOut.dc.html",
+  "EditorSettings.dc.html",
+  "EditorButton.dc.html",
+  "SignIn.dc.html",
+  "LoadingStates.dc.html",
+  "Failures.dc.html",
+  "CrashReopen.dc.html",
+  "FolderNotWritable.dc.html",
+  "AgeRestricted.dc.html",
+  "OutPastEnd.dc.html",
+  "CopyBlocks.dc.html",
+  "ChannelExport1Setup.dc.html",
+  "ChannelExport2Running.dc.html",
+  "ChannelExport3Done.dc.html",
+  "SymbolsOpen.dc.html",
+  "SymbolsWindow.dc.html",
+  "SymbolsTabs.dc.html",
+  "BankImport.dc.html",
+  "ImportDialog.dc.html",
+  "ImportEmpty.dc.html",
+  "CampaignMenu.dc.html",
+  "EditorLayout1Closed.dc.html",
+  "EditorLayout2List.dc.html",
+  "EditorLayout3Templates.dc.html",
+  "UpdateFlow.dc.html",
+  "UpdateDownloading.dc.html",
+  "UpdateRestartWaits.dc.html",
+  "Help1Questions.dc.html",
+  "Help2Answer.dc.html",
+  "Help3Report.dc.html",
+  "Help4Saved.dc.html",
+  "Help5LongAnswer.dc.html",
+  "Help6ShowMe.dc.html",
+  "Help7Sent.dc.html",
+  "Help8NoMatch.dc.html",
+  "Settings.dc.html",
+  "Keyboard.dc.html",
+  "ChangelogPage.dc.html",
+  "Main.dc.html",
+  "WorkspaceAtVolume.dc.html",
+  "BankTab.dc.html",
+  "BankAtVolume.dc.html",
+  "Export.dc.html",
+  "EmptyStates.dc.html",
+  "Campaigns.dc.html",
+  "SetupChecklist.dc.html",
+  "DiagnosticsError.dc.html",
+  "Cover.dc.html",
+  "Spec.dc.html",
+  "ClipWordmark.dc.html",
+  "Critique.dc.html",
+  "Handoff.dc.html",
+  "ChannelData.dc.html",
+  "ChannelStates.dc.html",
+  "Palette.dc.html",
+  "Help.dc.html",
+  "RangeEdit12FooterClosed.dc.html",
+  "RangeEdit13FooterMenu.dc.html",
+  "RangeEdit14FooterWhere.dc.html",
+  "RangeEdit15FooterLanguages.dc.html",
+  "RangeEdit16FooterNoDubs.dc.html",
+  "Main16BankExpanded.dc.html",
+  "RangeEdit10InOutTyping.dc.html",
+  "RangeEdit11InOutSet.dc.html",
+  "RangeEdit9InOutEmpty.dc.html"
+ ],
+ "pages": [
+  {
+   "id": "cover",
+   "name": "00 Cover"
+  },
+  {
+   "id": "foundation",
+   "name": "01 Foundation"
+  },
+  {
+   "id": "flows",
+   "name": "02 Flows"
+  },
+  {
+   "id": "screens",
+   "name": "03 Screens and states"
+  },
+  {
+   "id": "dialogs",
+   "name": "04 Dialogs and drawers"
+  },
+  {
+   "id": "keyboard",
+   "name": "05 Keyboard map"
+  },
+  {
+   "id": "ready",
+   "name": "06 Ready for build"
+  },
+  {
+   "id": "changelog",
+   "name": "07 Changelog"
+  },
+  {
+   "id": "archive",
+   "name": "08 Archive"
+  }
+ ],
+ "title": "Clipr \u2014 Desktop App"
+}
