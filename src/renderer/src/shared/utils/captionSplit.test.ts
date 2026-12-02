@@ -34,10 +34,26 @@ test("splitCaptionText breaks early after a sentence end or comma even with room
   assert.deepEqual(splitCaptionText("Hi, there"), ["Hi,", "there"]);
 });
 
-test("splitCaptionText never produces more than maxWords+1 words in one caption", () => {
-  const out = splitCaptionText("a b c d e", { maxChars: 100, maxWords: 3 });
-  assert.ok(out.every((c) => c.split(" ").length <= 4), "no caption may exceed maxWords+1 words however much room is left");
-  assert.deepEqual(out, ["a b c d", "e"]);
+test("splitCaptionText never produces more than maxWords+2 words in one caption", () => {
+  const out = splitCaptionText("a b c d e f", { maxChars: 100, maxWords: 3 });
+  assert.ok(out.every((c) => c.split(" ").length <= 5), "no caption may exceed maxWords+2 words however much room is left");
+  assert.deepEqual(out, ["a b c d e", "f"]);
+});
+
+test("decisions-current (2 Dec): a 5-word caption of short words joins as one when it still fits 16 chars", () => {
+  assert.deepEqual(splitCaptionText("he is up at it"), ["he is up at it"], "14 chars: fits, so the 4th and 5th both join");
+});
+
+test("decisions-current (2 Dec): a 6th word never joins, even though it would still fit the character limit", () => {
+  assert.deepEqual(splitCaptionText("he is up at it now"), ["he is up at it", "now"], "word-count ceiling still caps at maxWords+2");
+});
+
+test("decisions-current (2 Dec): a 5th word that would break the character limit still starts a new caption", () => {
+  assert.deepEqual(
+    splitCaptionText("he is up at constantly"),
+    ["he is up at", "constantly"],
+    "11 + 1 + 10 = 22 chars: over the 16-char limit, so the 5th word may not join despite room under the word cap",
+  );
 });
 
 test("splitCaptions breaks before a word that follows a pause of 0.35s or more, matching Liam's 'There is an | encouragement' chunk", () => {

@@ -54,7 +54,7 @@ test("the example line is split by the real splitter and changes with the number
   assert.ok(def.every((c) => c.length <= 16 || !c.includes(" ")), "no caption passes 16 characters");
   const wide = exampleChips(40, 6);
   assert.ok(wide.length < def.length, "more room means fewer captions");
-  assert.notDeepEqual(exampleChips(16, 1), def);
+  assert.notDeepEqual(exampleChips(40, 1), wide, "words still caps the group even with room to spare in chars");
 });
 
 test("a malformed saved style is dropped, a good one is kept", () => {
