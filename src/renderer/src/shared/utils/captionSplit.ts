@@ -3,8 +3,9 @@
  * Path: src/renderer/src/shared/utils/captionSplit.ts
  * Description: Splits timed words into Final Cut caption chunks, Liam's own way (plans/
  *   transcript-captions-plan.md): a caption never passes the character limit except a single word
- *   longer than it, which stands alone; stops at the word limit, except one extra word may join
- *   when it still fits; breaks early at a sentence end or comma, or at a pause of 0.35s or more.
+ *   longer than it, which stands alone; stops at the word limit, except up to two extra words may
+ *   join when the caption still fits; breaks early at a sentence end or comma, or at a pause of
+ *   0.35s or more.
  *   Captions sit back to back; a pause over 1s ends a caption 0.2s after its last word instead of
  *   stretching it to the next one. Pure: no storage, no React, no Final Cut.
  */
@@ -37,11 +38,12 @@ function groupText(words: readonly string[]): string {
 
 /**
  * Whether `word` may join `current` under the character and word-count limits (timing-agnostic).
- * Never more than maxWords+1 words; the (maxWords+1)th only joins when the caption still fits the
- * character limit — which is also what keeps every group within maxChars in the first place.
+ * Never more than maxWords+2 words; the (maxWords+1)th and (maxWords+2)th only join when the
+ * caption still fits the character limit — which is also what keeps every group within maxChars
+ * in the first place.
  */
 function fits(current: readonly string[], word: string, maxChars: number, maxWords: number): boolean {
-  if (current.length >= maxWords + 1) return false;
+  if (current.length >= maxWords + 2) return false;
   return groupText([...current, word]).length <= maxChars;
 }
 

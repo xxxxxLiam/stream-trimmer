@@ -811,7 +811,7 @@ test("no caption style on the project leaves captionWords unused", () => {
 });
 
 test("the characters and words limits are passed through to the real splitter", () => {
-  const long = words("one two three four five six seven eight");
+  const long = words("a b c d e f g h");
   const tight = buildFcpxml({
     eventName: "Raw",
     clips: [{ ...clip(), captionWords: long }],
