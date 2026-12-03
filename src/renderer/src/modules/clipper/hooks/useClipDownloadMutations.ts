@@ -215,6 +215,7 @@ export function useClipDownloadMutations({
             format,
             quality,
             ...(opts?.audioLanguage ? { audioLanguage: opts.audioLanguage } : {}),
+            ...(opts?.autoEdit ? { autoEdit: opts.autoEdit } : {}),
             deliver: deliverPath ? "path" : "stream",
             ...cookiePayload(url),
           }),

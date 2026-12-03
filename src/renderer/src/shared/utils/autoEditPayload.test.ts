@@ -1,0 +1,42 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { buildAutoEditPayload, toJoinedTimeline } from "./autoEditPayload";
+
+const w = (text: string, start: number, end: number) => ({ text, start, end });
+// "hello there" (0.0-1.0) then a 2s silence, then "general kenobi" (3.0-4.0)
+const lines = [{ start: 0, end: 4, text: "hello there general kenobi", words: [w("hello", 0, 0.5), w("there", 0.5, 1), w("general", 3, 3.5), w("kenobi", 3.5, 4)] }];
+
+test("pauses cut: kept ranges come back on the joined clip's own timeline", () => {
+  const p = buildAutoEditPayload({ transcript: lines, sections: [{ start: 0, end: 4 }], pauseSetting: "natural", captionsOn: false });
+  assert.deepEqual(p, { keptRanges: [{ start: 0, end: 1.1 }, { start: 2.9, end: 4 }] });
+});
+
+test("two sections: the second section's ranges sit after the first's length", () => {
+  const out = toJoinedTimeline([{ start: 10, end: 14 }, { start: 100, end: 104 }], [{ start: 11, end: 12 }, { start: 101, end: 103 }]);
+  assert.deepEqual(out, [{ start: 1, end: 2 }, { start: 5, end: 7 }]);
+});
+
+test("captions are re-timed through the cuts: nothing is said in the removed pause", () => {
+  const p = buildAutoEditPayload({ transcript: lines, sections: [{ start: 0, end: 4 }], pauseSetting: "natural", captionsOn: true })!;
+  assert.match(p.captionsAss!, /Dialogue:/);
+  assert.match(p.captionsAss!, /hello there/);
+  const cut = p.captionsAss!.split("\n").filter((l) => l.startsWith("Dialogue:") && l.includes("general"));
+  assert.ok(cut.length > 0 && cut.every((l) => !l.includes("0:00:03")), "general starts at 1.1s of the cut clip, not 3s");
+});
+
+test("nothing to bake is no payload: today's download", () => {
+  assert.equal(buildAutoEditPayload({ transcript: lines, sections: [{ start: 0, end: 4 }], pauseSetting: "off", captionsOn: false }), undefined);
+  assert.equal(buildAutoEditPayload({ transcript: [{ start: 0, end: 4, text: "x" }], sections: [{ start: 0, end: 4 }], pauseSetting: "natural", captionsOn: true }), undefined);
+  assert.equal(buildAutoEditPayload({ transcript: undefined, sections: [{ start: 0, end: 4 }], pauseSetting: "natural", captionsOn: true }), undefined);
+});
+
+test("App sends the payload only for the original track of a non-location campaign with Finished video ticked, and the download request carries it", async () => {
+  const { readFileSync } = await import("node:fs");
+  const app = readFileSync("src/renderer/src/routes/App.tsx", "utf8");
+  assert.match(app, /if \(language \|\| !campaign \|\| campaign\.kind === "location"\) return undefined;/);
+  assert.match(app, /effectiveDestination\(getClipDestination\(\), autoEditSummary\(campaign\) !== "Off"\) !== "video"\) return undefined/);
+  assert.match(app, /autoEdit: autoEditFor\(toCut, plan\.language\)/);
+  assert.match(app, /autoEdit: autoEditFor\(clip\.segments, plan\.language\)/);
+  const dl = readFileSync("src/renderer/src/modules/clipper/hooks/useClipDownloadMutations.ts", "utf8");
+  assert.match(dl, /opts\?\.autoEdit \? \{ autoEdit: opts\.autoEdit \} : \{\}/);
+});
