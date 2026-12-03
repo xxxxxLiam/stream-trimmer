@@ -21,6 +21,9 @@ import { signInRowValue, type SignInStatus } from "../utils/signInStatus";
 import SettingsTopList from "./SettingsTopList";
 import { useSettingsController } from "../hooks/useSettingsController";
 import { useFinalCutLayout } from "../hooks/useFinalCutLayout";
+import SettingsAutoEdit from "./SettingsAutoEdit";
+import { autoEditSummary, lookSummary } from "../utils/autoEdit";
+import { loadCaptionStyles } from "../../../shared/utils/captionStyles";
 import { useFinalCutCaptions } from "../hooks/useFinalCutCaptions";
 import { useFinalCutLook } from "../hooks/useFinalCutLook";
 import { useClipDestination } from "../../player/hooks/useClipDestination";
@@ -64,7 +67,7 @@ export default function SettingsDrawer({ open, onClose, startAt, tracks, editor,
   // Liam, 25 Nov: a campaign's export settings are always here. With no editor chosen yet (or CapCut, which has
   // nothing to set) the page is Final Cut Pro's, the first editor, so its library, event, layout and look are never out of reach.
   const destination = hasEditorPage(chosen) ? chosen : "finalcut";
-  const viewId = c.view.kind === "campaign" || c.view.kind === "editor" ? c.view.id : null;
+  const viewId = c.view.kind === "campaign" || c.view.kind === "editor" || c.view.kind === "autoedit" ? c.view.id : null;
   const activeCampaign = c.campaigns.campaigns.find((x) => x.id === viewId);
   // A location's own Languages row is the same remembered choice the Clip menu's Audio page makes, per location.
   const [langSel, setLangSel] = useAudioLanguageState(activeCampaign?.id ?? null);
@@ -85,7 +88,7 @@ export default function SettingsDrawer({ open, onClose, startAt, tracks, editor,
   const armedAt = useRef(0);
   const root = useRef<HTMLDivElement | null>(null);
   // A3-3: Tab stays in the drawer, Esc or Close returns focus to the Settings button, and a new view lands on its heading.
-  const onKeyDown = useDrawerFocus(root, open, c.view.kind === "campaign" || c.view.kind === "editor" ? `${c.view.kind}:${c.view.id}` : c.view.kind, "#ui-settings");
+  const onKeyDown = useDrawerFocus(root, open, c.view.kind === "campaign" || c.view.kind === "editor" || c.view.kind === "autoedit" ? `${c.view.kind}:${c.view.id}` : c.view.kind, "#ui-settings");
   // Opening lands on the drawer's heading too, so the keyboard does not start behind it.
   useEffect(() => {
     if (!open) return;
@@ -96,7 +99,7 @@ export default function SettingsDrawer({ open, onClose, startAt, tracks, editor,
     }
   }, [open]);
   // A-7: the first click on Delete arms it for a few seconds only; leaving the view or closing the drawer disarms it.
-  const viewKey = c.view.kind === "campaign" ? c.view.id : c.view.kind === "editor" ? `editor:${c.view.id}` : c.view.kind;
+  const viewKey = c.view.kind === "campaign" ? c.view.id : c.view.kind === "editor" ? `editor:${c.view.id}` : c.view.kind === "autoedit" ? `autoedit:${c.view.id}` : c.view.kind;
   useEffect(() => {
     if (!confirming) return;
     const t = window.setTimeout(() => setConfirming(null), DELETE_ARM_MS);
@@ -105,7 +108,7 @@ export default function SettingsDrawer({ open, onClose, startAt, tracks, editor,
   useEffect(() => setConfirming(null), [viewKey, open]);
   if (!open) return null;
   const { view } = c;
-  const campaign = view.kind === "campaign" || view.kind === "editor" ? c.campaigns.campaigns.find((x) => x.id === view.id) : undefined;
+  const campaign = view.kind === "campaign" || view.kind === "editor" || view.kind === "autoedit" ? c.campaigns.campaigns.find((x) => x.id === view.id) : undefined;
 
   const lookFormat = (campaign: Campaign) => lookForCampaign(campaign, loadSavedLooks())?.format ?? null;
   const fcpFields = (campaign: Campaign, fcp: EditorHandoffSettings): FinalCutFields => ({
@@ -147,6 +150,24 @@ export default function SettingsDrawer({ open, onClose, startAt, tracks, editor,
               }
             : undefined
         }
+      />
+    );
+  } else if (view.kind === "autoedit" && campaign) {
+    const styleName = loadCaptionStyles().find((x) => x.id === campaign.captionStyleId)?.name ?? null;
+    body = (
+      <SettingsAutoEdit
+        campaignName={campaign.name}
+        pause={campaign.pauseSetting ?? "off"}
+        captions={campaign.captionsOn === true}
+        zooms={campaign.zoomsOn === true}
+        vertical={campaign.verticalOn === true}
+        look={lookSummary(styleName, campaign.captionChars, campaign.captionWords)}
+        onPause={(pause) => c.campaigns.update(campaign.id, { pauseSetting: pause === "off" ? undefined : pause })}
+        onCaptions={() => c.campaigns.update(campaign.id, { captionsOn: campaign.captionsOn === true ? undefined : true })}
+        onZooms={() => c.campaigns.update(campaign.id, { zoomsOn: campaign.zoomsOn === true ? undefined : true })}
+        onVertical={() => c.campaigns.update(campaign.id, { verticalOn: campaign.verticalOn === true ? undefined : true })}
+        onBack={c.back}
+        onClose={onClose}
       />
     );
   } else if (view.kind === "newLocation") {
@@ -218,6 +239,7 @@ export default function SettingsDrawer({ open, onClose, startAt, tracks, editor,
         prefs={c.prefsFor(campaign.id)}
         dubs={(tracks ?? []).filter((t) => t.kind !== "original").map((t) => ({ code: t.language, label: t.label }))}
         quota={campaign.dailyQuota ?? DEFAULT_DAILY_QUOTA}
+        autoEdit={{ summary: autoEditSummary(campaign), onOpen: () => c.setView({ kind: "autoedit", id: campaign.id }) }}
         onQuota={(n) => c.campaigns.update(campaign.id, { dailyQuota: n })}
         folderLabel={folderChipLabel(campaignClipsDir(campaign, c.campaigns.defaultFolders.clipsDir), 3)}
         editor={

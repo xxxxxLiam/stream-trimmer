@@ -56,6 +56,10 @@ export type Campaign = {
    * is today's behaviour, byte for byte.
    */
   pauseSetting?: PauseSetting;
+  /** Auto-edit: a punch-in at the start of a sentence. Off unless true (stored only when true). */
+  zoomsOn?: boolean;
+  /** Auto-edit: the 9:16 crop that follows the speaker. Off unless true (stored only when true). */
+  verticalOn?: boolean;
 };
 
 export type CampaignInput = Partial<Omit<Campaign, "id" | "usedRanges">> & {
@@ -557,6 +561,8 @@ export function normalizeCampaigns(raw: unknown): Campaign[] {
         ...(typeof r.pauseSetting === "string" && (PAUSE_SETTINGS as readonly string[]).includes(r.pauseSetting) && r.pauseSetting !== "off"
           ? { pauseSetting: r.pauseSetting as PauseSetting }
           : {}),
+        ...(r.zoomsOn === true ? { zoomsOn: true } : {}),
+        ...(r.verticalOn === true ? { verticalOn: true } : {}),
       }),
     );
   }
