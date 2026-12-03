@@ -79,6 +79,21 @@ export const downloadSchema = z.object({
   // inside the app; a browser name lets yt-dlp read that browser's session.
   // Cookie contents never cross the API — only the source label.
   cookiesFromBrowser: authSourceSchema.optional(),
+  // Auto-edit phase 1 item 5: computed renderer-side from the campaign's
+  // pause/caption settings, already remapped to the joined clip's own
+  // 0-based timeline (not the source video's — segments above are).
+  // Omitted, or keptRanges covering the whole clip in one range, means no
+  // cut; no captionsAss means no caption burn-in. Absent entirely (the
+  // default) is today's build, byte for byte.
+  autoEdit: z
+    .object({
+      keptRanges: z
+        .array(z.object({ start: z.number().nonnegative(), end: z.number().positive() }))
+        .min(1)
+        .optional(),
+      captionsAss: z.string().optional(),
+    })
+    .optional(),
 }).refine(
   (d) =>
     (d.segments ?? []).every((g) => g.end - g.start >= MIN_RANGE_SECONDS) &&

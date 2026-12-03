@@ -28,6 +28,8 @@ export interface DownloadRequest {
   lastEnd: number;
   cookieOptions: Record<string, unknown>;
   cookieMode: "app" | "browser" | "none";
+  /** Auto-edit phase 1 item 5: present only when the renderer computed a bake for this clip. */
+  autoEdit: DownloadInput["autoEdit"];
 }
 
 /** Answers 400/500 itself and returns null when the request cannot be served. */
@@ -42,7 +44,7 @@ export function parseDownloadRequest(req: Request, res: Response): DownloadReque
     return null;
   }
 
-  const { url, format, audioLanguage, deliver, cookiesFromBrowser } = parsed.data;
+  const { url, format, audioLanguage, deliver, cookiesFromBrowser, autoEdit } = parsed.data;
   const quality: string =
     parsed.data.quality ?? (format === "mp3" || format === "m4a" ? DEFAULT_AUDIO_QUALITY : DEFAULT_VIDEO_QUALITY);
   // A clip is a list of ranges. The old single start/end is one segment.
@@ -79,5 +81,6 @@ export function parseDownloadRequest(req: Request, res: Response): DownloadReque
     cookieOptions,
     cookieMode,
     isYouTube,
+    autoEdit,
   };
 }
