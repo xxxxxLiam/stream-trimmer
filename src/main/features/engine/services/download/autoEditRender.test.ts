@@ -120,6 +120,32 @@ test("a failed caption burn throws a flagged error", async () => {
   fs.rmSync(h.dir, { recursive: true, force: true });
 });
 
+test("onStep fires once per active stage, in order, naming each as it starts", async () => {
+  const h = harness();
+  const output = path.join(h.dir, "out.mp4");
+  const assPath = path.join(h.dir, "captions.ass");
+  fs.writeFileSync(assPath, "[Script Info]\n");
+  const seen: string[] = [];
+  await renderAutoEdit(
+    { file: h.input, keptRanges: [{ start: 0, end: 1 }, { start: 1.5, end: 4 }], assPath },
+    output,
+    h.dir,
+    h.deps,
+    (label) => seen.push(label),
+  );
+  assert.deepEqual(seen, ["Cutting pauses", "Adding captions"]);
+  fs.rmSync(h.dir, { recursive: true, force: true });
+});
+
+test("onStep is never called when there is nothing to do (no cut, no captions)", async () => {
+  const h = harness();
+  const output = path.join(h.dir, "out.mp4");
+  const seen: string[] = [];
+  await renderAutoEdit({ file: h.input, keptRanges: [{ start: 0, end: 4 }] }, output, h.dir, h.deps, (label) => seen.push(label));
+  assert.deepEqual(seen, []);
+  fs.rmSync(h.dir, { recursive: true, force: true });
+});
+
 test("a Windows-style path with a drive letter is escaped for the ass filter (colon doubled, backslashes forward)", async () => {
   const h = harness();
   const output = path.join(h.dir, "out.mp4");
