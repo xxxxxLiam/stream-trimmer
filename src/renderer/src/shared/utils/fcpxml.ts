@@ -20,6 +20,7 @@ import type { Look } from "../../../../common/utils/fcpLook";
 import type { CaptionStyle } from "../../../../common/utils/captionLook";
 import { splitCaptions, type Caption, type CaptionWord } from "./captionSplit";
 import { pauseCutRanges, type PauseSetting } from "./pauseCuts";
+import { punchInZooms, type ZoomKeyframe } from "./autoZooms";
 
 /**
  * The FCPXML version this generator writes. When a project carries the user's
@@ -296,6 +297,41 @@ export function formatTime(frames: number, fps: Rational): string {
 export function secondsToFrames(seconds: number, fps: Rational): number {
   // The small epsilon keeps 10.0s at 30000/1001 from losing a frame to float error.
   return Math.max(0, Math.floor((seconds * fps.num) / fps.den + 1e-6));
+}
+
+/**
+ * A `punchInZooms()` result as a keyframed `<adjust-transform>` on a piece's own
+ * `scale` param: 1x right up to the cut, a snap to `zoom.scale` one frame later, held
+ * through `zoom.end`, then released back to 1x a frame after that if the piece runs
+ * past it (otherwise it just holds to the piece's own end, same as `punchInZooms`
+ * itself does when there's no sentence end to release on). Uses `param name="scale"`
+ * rather than a Motion-template `key` id, since "scale" is one of `adjust-transform`'s
+ * own documented attributes (DTD: "if key does not exist, name is used") — the DTD
+ * validates this, but it has not been checked against a real Final Cut (macOS only).
+ */
+function punchInTransformXml(zoom: ZoomKeyframe, pieceEndSec: number, fps: Rational): string {
+  const scaleValue = `${zoom.scale} ${zoom.scale}`;
+  const startFrame = secondsToFrames(zoom.start, fps);
+  const zoomEndFrame = secondsToFrames(zoom.end, fps);
+  const pieceEndFrame = secondsToFrames(pieceEndSec, fps);
+  const snapFrame = Math.min(startFrame + 1, zoomEndFrame);
+  const releaseFrame = zoomEndFrame + 1;
+  const points: [number, string][] = [
+    [startFrame, "1 1"],
+    [snapFrame, scaleValue],
+  ];
+  if (zoomEndFrame > snapFrame) points.push([zoomEndFrame, scaleValue]);
+  if (releaseFrame < pieceEndFrame) points.push([releaseFrame, "1 1"]);
+  const lines = points
+    .filter((p, i) => i === 0 || p[0] !== points[i - 1][0])
+    .map(([frame, value]) => `                    <keyframe time="${formatTime(frame, fps)}" value="${value}"/>`);
+  return (
+    `              <adjust-transform>\n` +
+    `                <param name="scale">\n` +
+    `                  <keyframeAnimation>\n${lines.join("\n")}\n                  </keyframeAnimation>\n` +
+    `                </param>\n` +
+    `              </adjust-transform>`
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -1050,6 +1086,13 @@ export function buildFcpxml(input: FcpxmlInput): string {
             ? `>${projectNotes ? `\n              <note>${xmlEscape(noEmDash(projectNotes))}</note>` : ""}${lookClip ? `\n${lookClip}` : ""}\n${[...dubLines, ...captionLines].join("\n")}${dubLines.length || captionLines.length ? "\n" : ""}            </asset-clip>`
             : note("            "));
       } else {
+        // One punch-in zoom per cut (item 3), written as a keyframed scale (item 4b).
+        // Scoped to pieces with no look clip for now: a look's own clip XML is an
+        // opaque, user-uploaded fragment that may already carry its own
+        // <adjust-transform>, and the DTD allows at most one per asset-clip — combining
+        // the two is a real product choice (does the zoom override the look's framing,
+        // or get skipped?), raised to Planning rather than guessed at here.
+        const zooms = punchInZooms(clip.captionWords!, kept);
         let offsetFrames = 0;
         const pieces = kept.map((r, i) => {
           const segFrames = secondsToFrames(r.end - r.start, tl.fps);
@@ -1068,7 +1111,9 @@ export function buildFcpxml(input: FcpxmlInput): string {
               ),
             );
           const noteLine = i === 0 && projectNotes ? `\n              <note>${xmlEscape(noEmDash(projectNotes))}</note>` : "";
-          const body = `${noteLine}${lookClip ? `\n${lookClip}` : ""}${segCaptionLines.length ? `\n${segCaptionLines.join("\n")}` : ""}`;
+          const zoom = zooms.find((z) => z.start === r.start);
+          const zoomXml = zoom && !lookClip ? punchInTransformXml(zoom, r.end, tl.fps) : "";
+          const body = `${noteLine}${zoomXml ? `\n${zoomXml}` : ""}${lookClip ? `\n${lookClip}` : ""}${segCaptionLines.length ? `\n${segCaptionLines.join("\n")}` : ""}`;
           return (
             `            <asset-clip ref="${assetId}" offset="${segOffset}" name="${name}" start="${segStart}" ` +
             `duration="${segDuration}" tcFormat="NDF"` +
