@@ -5,9 +5,15 @@
  */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { pauseCutRanges, type PauseSetting } from "./pauseCuts";
+import type { TranscriptLine, TranscriptWord } from "./clip";
+import { applyPauseCuts, pauseCutRanges, type PauseSetting } from "./pauseCuts";
 
 const w = (start: number, end: number) => ({ start, end });
+
+function line(words: TranscriptWord[]): TranscriptLine {
+  return { start: words[0]?.start ?? 0, end: words[words.length - 1]?.end ?? 0, text: words.map((x) => x.text).join(" "), words };
+}
+const word = (start: number, end: number, text: string): TranscriptWord => ({ start, end, text });
 
 test("off keeps the whole range, even with long pauses in it", () => {
   const words = [w(0, 1), w(5, 6)];
@@ -76,3 +82,40 @@ for (const setting of ["natural", "tight"] as const satisfies readonly PauseSett
     else assert.deepEqual(out, [{ start: 0, end: 2 }], "under Natural's threshold: no cut made");
   });
 }
+
+// --- applyPauseCuts: item 2, wiring the cuts to a clip's own section ranges -------------------
+
+test("applyPauseCuts off returns the clip's own ranges unchanged, even with pauses inside them", () => {
+  const lines = [line([word(0, 1, "hi"), word(5, 6, "there")])];
+  const ranges = [{ start: 0, end: 6 }];
+  assert.deepEqual(applyPauseCuts(lines, ranges, "off"), ranges);
+});
+
+test("applyPauseCuts cuts a pause inside a single section, same as pauseCutRanges directly", () => {
+  const lines = [line([word(0, 1, "hi"), word(1.5, 2, "there")])]; // 0.5s gap
+  const out = applyPauseCuts(lines, [{ start: 0, end: 2 }], "natural");
+  assert.deepEqual(out, [
+    { start: 0, end: 1.1 },
+    { start: 1.4, end: 2 },
+  ]);
+});
+
+test("applyPauseCuts cuts each given section on its own: a word is never claimed by the wrong one", () => {
+  // Two back-to-back sections sharing the point at 2: the pause at 1.5-2 (inside section A) must
+  // not be seen as a pause that also belongs to section B, and section B's own word stays put.
+  const lines = [line([word(0, 1, "hi"), word(1.9, 2, "x"), word(2, 2.3, "there")])];
+  const out = applyPauseCuts(lines, [{ start: 0, end: 2 }, { start: 2, end: 2.3 }], "natural");
+  // Section A: "hi" then "x" with a 0.9s gap, cut; section B: just "there", no pause, untouched.
+  assert.equal(out.length, 3);
+  assert.deepEqual(out[0], { start: 0, end: 1.1 });
+  assert.ok(Math.abs(out[1].start - 1.8) < 1e-9, "0.1s pad kept before the gap");
+  assert.equal(out[1].end, 2);
+  assert.deepEqual(out[2], { start: 2, end: 2.3 });
+});
+
+test("negative control: without applyPauseCuts, a clip's own ranges would keep the pause", () => {
+  const lines = [line([word(0, 1, "hi"), word(1.5, 2, "there")])];
+  const ranges = [{ start: 0, end: 2 }];
+  assert.deepEqual(ranges, [{ start: 0, end: 2 }], "the raw range still spans the whole pause");
+  assert.notDeepEqual(applyPauseCuts(lines, ranges, "natural"), ranges, "applyPauseCuts actually changes it");
+});

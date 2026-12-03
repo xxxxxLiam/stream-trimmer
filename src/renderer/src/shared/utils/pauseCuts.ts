@@ -9,7 +9,11 @@
  *   React, no ffmpeg. Output is the same TimeRange[] shape transcriptWords.ts already stitches
  *   back to back for a joined clip, so the existing caption/FCPXML pipeline needs no new plumbing
  *   to render cut, re-timed captions — only to be given these ranges instead of the clip's raw ones.
+ *   Item 2 (`applyPauseCuts`) is that: it turns a clip's own section ranges into the finer ranges
+ *   with the pauses cut out, ready to pass straight into `captionWordsInRanges` so caption times
+ *   come out already remapped through the cuts, with no change to that function at all.
  */
+import type { TranscriptLine } from "./clip";
 import type { TimeRange } from "./transcriptWords";
 
 export type PauseSetting = "off" | "natural" | "tight";
@@ -51,5 +55,31 @@ export function pauseCutRanges(
     segmentStart = cutEnd;
   }
   if (range.end > segmentStart) out.push({ start: segmentStart, end: range.end });
+  return out;
+}
+
+/**
+ * A clip's own section ranges, with the pauses inside each one cut out. Ranges are taken in the
+ * given order (not merged or reordered — same rule as `captionWordsInRanges`, which a caller is
+ * meant to feed this straight into): each section is split on its own, using only the words whose
+ * midpoint falls inside it, so a word can never be claimed by two sections at once.
+ */
+export function applyPauseCuts(
+  lines: readonly TranscriptLine[],
+  ranges: readonly TimeRange[],
+  setting: PauseSetting,
+): TimeRange[] {
+  if (setting === "off") return [...ranges];
+  const out: TimeRange[] = [];
+  for (const r of ranges) {
+    const words: { start: number; end: number }[] = [];
+    for (const l of lines) {
+      for (const w of l.words ?? []) {
+        const mid = (w.start + w.end) / 2;
+        if (mid >= r.start && mid < r.end) words.push(w);
+      }
+    }
+    out.push(...pauseCutRanges(words, setting, r));
+  }
   return out;
 }
