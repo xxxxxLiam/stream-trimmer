@@ -23,6 +23,19 @@ import { pauseCutRanges, type PauseSetting } from "./pauseCuts";
 import { punchInZooms, type ZoomKeyframe } from "./autoZooms";
 
 /**
+ * One vertical-crop keyframe: the crop box's own center as a fraction (0-1) of the SOURCE
+ * frame, already clamped so the box never runs off it. Defined again here rather than
+ * imported from the main-process face detector (faceCropSmoothing.ts) that computes it — main,
+ * preload and renderer never import each other (CLAUDE.md); the main process hands the
+ * finished numbers across the IPC bridge, and this is their renderer-side shape.
+ */
+export interface CropKeyframe {
+  t: number;
+  x: number;
+  y: number;
+}
+
+/**
  * The FCPXML version this generator writes. When a project carries the user's
  * own look, the version of the export that look came from is written instead,
  * because that is the version the user's Final Cut is known to accept.
@@ -300,16 +313,15 @@ export function secondsToFrames(seconds: number, fps: Rational): number {
 }
 
 /**
- * A `punchInZooms()` result as a keyframed `<adjust-transform>` on a piece's own
- * `scale` param: 1x right up to the cut, a snap to `zoom.scale` one frame later, held
- * through `zoom.end`, then released back to 1x a frame after that if the piece runs
- * past it (otherwise it just holds to the piece's own end, same as `punchInZooms`
- * itself does when there's no sentence end to release on). Uses `param name="scale"`
- * rather than a Motion-template `key` id, since "scale" is one of `adjust-transform`'s
- * own documented attributes (DTD: "if key does not exist, name is used") — the DTD
- * validates this, but it has not been checked against a real Final Cut (macOS only).
+ * A `punchInZooms()` result as a keyframed `scale` param: 1x right up to the cut, a snap to
+ * `zoom.scale` one frame later, held through `zoom.end`, then released back to 1x a frame
+ * after that if the piece runs past it (otherwise it just holds to the piece's own end, same
+ * as `punchInZooms` itself does when there's no sentence end to release on). Uses
+ * `param name="scale"` rather than a Motion-template `key` id, since "scale" is one of
+ * `adjust-transform`'s own documented attributes (DTD: "if key does not exist, name is used")
+ * — the DTD validates this, but it has not been checked against a real Final Cut (macOS only).
  */
-function punchInTransformXml(zoom: ZoomKeyframe, pieceEndSec: number, fps: Rational): string {
+function scaleParamXml(zoom: ZoomKeyframe, pieceEndSec: number, fps: Rational): string {
   const scaleValue = `${zoom.scale} ${zoom.scale}`;
   const startFrame = secondsToFrames(zoom.start, fps);
   const zoomEndFrame = secondsToFrames(zoom.end, fps);
@@ -326,12 +338,66 @@ function punchInTransformXml(zoom: ZoomKeyframe, pieceEndSec: number, fps: Ratio
     .filter((p, i) => i === 0 || p[0] !== points[i - 1][0])
     .map(([frame, value]) => `                    <keyframe time="${formatTime(frame, fps)}" value="${value}"/>`);
   return (
-    `              <adjust-transform>\n` +
-    `                <param name="scale">\n` +
-    `                  <keyframeAnimation>\n${lines.join("\n")}\n                  </keyframeAnimation>\n` +
-    `                </param>\n` +
-    `              </adjust-transform>`
+    `              <param name="scale">\n` +
+    `                <keyframeAnimation>\n${lines.join("\n")}\n                </keyframeAnimation>\n` +
+    `              </param>`
   );
+}
+
+/** Two decimal places, trimmed — plenty of precision for a pixel offset, far shorter than a raw float. */
+function round2(n: number): string {
+  return (Math.round(n * 100) / 100).toString();
+}
+
+/**
+ * Item 6's smoothed face-crop track (faceCropSmoothing.ts, run against the clip's own FULL
+ * 0-based timeline, not yet cut) as a keyframed `position` param, clipped to one piece's own
+ * [start, end) window and re-offset to the piece's local time — the same re-timing technique
+ * captions already use through a cut. A piece with no sample inside its own window (shorter
+ * than one sample interval) gets no crop pan rather than a single, possibly stale point.
+ *
+ * `adjust-conform type="fill"` (written alongside this) scales the source so it fills the
+ * project's own frame in whichever dimension is otherwise short, by `fillScale`; `position` is
+ * a pixel offset in that same filled, project-pixel space, measured from frame center.
+ *
+ * Sign convention — UNVERIFIED against a real Final Cut (macOS only, mac-test-list.md): moving
+ * the crop window right/down means the clip's own CONTENT has to shift left/up to keep the
+ * window centered on it, and FCPXML's own Y axis points up while this crop's `y` fraction is
+ * measured top-down like any image — so Y's two sign flips (content-vs-window, then axis
+ * direction) cancel out while X keeps its one.
+ */
+function positionParamXml(
+  keyframes: readonly CropKeyframe[],
+  pieceStart: number,
+  pieceEnd: number,
+  sourceWidth: number,
+  sourceHeight: number,
+  fillScale: number,
+  fps: Rational,
+): string {
+  const inRange = keyframes.filter((k) => k.t >= pieceStart && k.t < pieceEnd);
+  if (inRange.length === 0) return "";
+  const points = inRange
+    .map((k): [number, string] => {
+      const frame = secondsToFrames(k.t - pieceStart, fps);
+      const px = (0.5 - k.x) * sourceWidth * fillScale;
+      const py = (k.y - 0.5) * sourceHeight * fillScale;
+      return [frame, `${round2(px)} ${round2(py)}`];
+    })
+    .filter((p, i, arr) => i === 0 || p[0] !== arr[i - 1][0]);
+  const lines = points.map(([frame, value]) => `                    <keyframe time="${formatTime(frame, fps)}" value="${value}"/>`);
+  return (
+    `              <param name="position">\n` +
+    `                <keyframeAnimation>\n${lines.join("\n")}\n                </keyframeAnimation>\n` +
+    `              </param>`
+  );
+}
+
+/** Wraps one or two `<param>` blocks (scale, position) in the ONE `<adjust-transform>` the DTD allows per clip, with `<adjust-conform type="fill"/>` right before it when a crop pan is among them (so the source fills the frame instead of the default letterboxed "fit"). */
+function transformXml(params: readonly string[], hasCrop: boolean): string {
+  if (params.length === 0) return "";
+  const conform = hasCrop ? `              <adjust-conform type="fill"/>\n` : "";
+  return `${conform}              <adjust-transform>\n${params.join("\n")}\n              </adjust-transform>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -650,6 +716,13 @@ export interface FcpClip {
    * project is its parent's, with this clip disabled on a lane) are ignored.
    */
   captionWords?: CaptionWord[];
+  /**
+   * Item 6: the clip's own smoothed face-crop track, timed on the same 0-based finished-file
+   * timeline as `captionWords` — absent (not merely empty) means no vertical crop on this clip.
+   * Computed engine-side (faceDetect/, main process) against the plain rebuilt file
+   * (handoffRebuild.ts), via the `editor:faceTrack` IPC bridge — never here.
+   */
+  verticalCropKeyframes?: CropKeyframe[];
 }
 
 /** Clip name: the id plus its label, joined with a plain hyphen. */
@@ -1073,6 +1146,10 @@ export function buildFcpxml(input: FcpxmlInput): string {
       });
 
       const projectNotes = [notes, dubSkipNote].filter(Boolean).join("\n");
+      // Item 6: the clip's own face-crop track (already timed on this same 0-based finished-file
+      // timeline, like captionWords). `fillScale` is only meaningful once a track exists.
+      const cropKeyframes = clip.verticalCropKeyframes ?? [];
+      const fillScale = cropKeyframes.length > 0 ? Math.max(tl.width / m.width, tl.height / m.height) : 1;
       let spineClips: string;
       let sequenceDuration: string;
       if (!cutting) {
@@ -1080,22 +1157,45 @@ export function buildFcpxml(input: FcpxmlInput): string {
           captionTitleXml(input.project!.captionStyle as CaptionStyle, c, tl.fps, `cts-${assetId}-${i + 1}`),
         );
         sequenceDuration = tlDuration;
-        spineClips =
-          `            <asset-clip ref="${assetId}" offset="0s" name="${name}" start="0s" ` +
-          `duration="${tlDuration}" tcFormat="NDF"` +
-          (lookClip || dubLines.length > 0 || captionLines.length > 0 || projectNotes
-            ? `>${projectNotes ? `\n              <note>${xmlEscape(noEmDash(projectNotes))}</note>` : ""}${lookClip ? `\n${lookClip}` : ""}\n${[...dubLines, ...captionLines].join("\n")}${dubLines.length || captionLines.length ? "\n" : ""}            </asset-clip>`
-            : note("            "));
+        // No cut here, so there is no punch-in zoom (item 3 is "one zoom per cut") — but a vertical
+        // crop pans continuously, cut or not, so it still needs the same one-adjust-transform-per-
+        // clip escape into a compound clip when a look is also set (see the cutting branch below).
+        const positionParam = cropKeyframes.length > 0 ? positionParamXml(cropKeyframes, 0, assetSec, m.width, m.height, fillScale, tl.fps) : "";
+        const transformBlock = transformXml(positionParam ? [positionParam] : [], Boolean(positionParam));
+        if (positionParam && lookClip) {
+          const mediaId = `comp-${assetId}-0`;
+          compoundMedia.push(
+            `    <media id="${mediaId}" name="${name}">\n` +
+              `      <sequence format="${tlFormat}" duration="${tlDuration}">\n` +
+              `        <spine>\n` +
+              `          <asset-clip ref="${assetId}" offset="0s" name="${name}" start="0s" ` +
+              `duration="${tlDuration}" tcFormat="NDF">\n${lookClip}\n          </asset-clip>\n` +
+              `        </spine>\n` +
+              `      </sequence>\n` +
+              `    </media>`,
+          );
+          const body = `${projectNotes ? `\n              <note>${xmlEscape(noEmDash(projectNotes))}</note>` : ""}\n${transformBlock}\n${[...dubLines, ...captionLines].join("\n")}${dubLines.length || captionLines.length ? "\n" : ""}`;
+          spineClips = `            <ref-clip ref="${mediaId}" offset="0s" name="${name}" duration="${tlDuration}">${body}            </ref-clip>`;
+        } else {
+          spineClips =
+            `            <asset-clip ref="${assetId}" offset="0s" name="${name}" start="0s" ` +
+            `duration="${tlDuration}" tcFormat="NDF"` +
+            (lookClip || dubLines.length > 0 || captionLines.length > 0 || projectNotes || transformBlock
+              ? `>${projectNotes ? `\n              <note>${xmlEscape(noEmDash(projectNotes))}</note>` : ""}${transformBlock ? `\n${transformBlock}` : ""}${lookClip ? `\n${lookClip}` : ""}\n${[...dubLines, ...captionLines].join("\n")}${dubLines.length || captionLines.length ? "\n" : ""}            </asset-clip>`
+              : note("            "));
+        }
       } else {
-        // One punch-in zoom per cut (item 3), written as a keyframed scale (item 4b).
-        // When a piece also has a look, the DTD allows at most one <adjust-transform>
-        // per asset-clip, and a look's own clip XML is an opaque, user-uploaded fragment
-        // that may already carry its own — so the look's asset-clip moves into a
-        // one-piece compound clip (a <media>/<sequence> resource referenced by a
-        // <ref-clip>), with the zoom's <adjust-transform> on the outer ref-clip instead.
-        // Liam's decision (3 Dec): the zoom should still apply even when a look is set,
-        // not be skipped. Not checked against a real Final Cut yet (macOS only, see
-        // mac-test-list.md).
+        // One punch-in zoom per cut (item 3), written as a keyframed scale (item 4b); a vertical
+        // crop (item 6) pans continuously across every piece, written as a keyframed position.
+        // Both are `<param>` children of the SAME `<adjust-transform>` (the DTD allows at most
+        // one per asset-clip, but any number of params inside it). When a piece also has a look,
+        // a look's own clip XML is an opaque, user-uploaded fragment that may already carry its
+        // own adjust-transform — so the look's asset-clip moves into a one-piece compound clip (a
+        // <media>/<sequence> resource referenced by a <ref-clip>), with the combined
+        // <adjust-transform> on the outer ref-clip instead. Liam's decision (3 Dec): the zoom
+        // should still apply even when a look is set, not be skipped. Not checked against a real
+        // Final Cut yet (macOS only, see mac-test-list.md); the crop's own position sign
+        // convention is a further best-effort guess, flagged on positionParamXml itself.
         const zooms = punchInZooms(clip.captionWords!, kept);
         let offsetFrames = 0;
         const pieces = kept.map((r, i) => {
@@ -1116,8 +1216,10 @@ export function buildFcpxml(input: FcpxmlInput): string {
             );
           const noteLine = i === 0 && projectNotes ? `\n              <note>${xmlEscape(noEmDash(projectNotes))}</note>` : "";
           const zoom = zooms.find((z) => z.start === r.start);
-          const zoomXml = zoom ? punchInTransformXml(zoom, r.end, tl.fps) : "";
-          if (zoom && lookClip) {
+          const scaleParam = zoom ? scaleParamXml(zoom, r.end, tl.fps) : "";
+          const positionParam = cropKeyframes.length > 0 ? positionParamXml(cropKeyframes, r.start, r.end, m.width, m.height, fillScale, tl.fps) : "";
+          const transformBlock = transformXml([scaleParam, positionParam].filter(Boolean), Boolean(positionParam));
+          if ((zoom || positionParam) && lookClip) {
             const mediaId = `comp-${assetId}-${i + 1}`;
             compoundMedia.push(
               `    <media id="${mediaId}" name="${name}">\n` +
@@ -1129,13 +1231,13 @@ export function buildFcpxml(input: FcpxmlInput): string {
                 `      </sequence>\n` +
                 `    </media>`,
             );
-            const body = `${noteLine}${zoomXml ? `\n${zoomXml}` : ""}${segCaptionLines.length ? `\n${segCaptionLines.join("\n")}` : ""}`;
+            const body = `${noteLine}${transformBlock ? `\n${transformBlock}` : ""}${segCaptionLines.length ? `\n${segCaptionLines.join("\n")}` : ""}`;
             return (
               `            <ref-clip ref="${mediaId}" offset="${segOffset}" name="${name}" ` +
               `duration="${segDuration}">${body}\n            </ref-clip>`
             );
           }
-          const body = `${noteLine}${zoomXml ? `\n${zoomXml}` : ""}${lookClip ? `\n${lookClip}` : ""}${segCaptionLines.length ? `\n${segCaptionLines.join("\n")}` : ""}`;
+          const body = `${noteLine}${transformBlock ? `\n${transformBlock}` : ""}${lookClip ? `\n${lookClip}` : ""}${segCaptionLines.length ? `\n${segCaptionLines.join("\n")}` : ""}`;
           return (
             `            <asset-clip ref="${assetId}" offset="${segOffset}" name="${name}" start="${segStart}" ` +
             `duration="${segDuration}" tcFormat="NDF"` +
@@ -1251,6 +1353,8 @@ export interface SessionClip {
   parentId?: string;
   /** See `FcpClip.captionWords`: this clip's own words, timed from its own finished-file start. */
   captionWords?: CaptionWord[];
+  /** See `FcpClip.verticalCropKeyframes`: this clip's own face-crop track. */
+  verticalCropKeyframes?: CropKeyframe[];
   /**
    * Auto-edit phase 1 item 5d: true when `path` is a BAKED file (pauses cut and/or captions
    * burned into the bytes) rather than the plain joined clip. "Send to an editor" must never
@@ -1264,6 +1368,13 @@ export interface SessionClip {
   format?: string;
   quality?: string;
   audioLanguage?: string;
+  /**
+   * Item 6: this clip was cut with the campaign's vertical crop on. Set only alongside
+   * `autoEdited` — it says whether EditorHandoff.tsx should ask the engine (via the
+   * `editor:faceTrack` IPC bridge) for this clip's own crop track once it has rebuilt the plain
+   * uncut file, not whether `verticalCropKeyframes` is already filled in.
+   */
+  vertical?: boolean;
   /**
    * The exact ranges the delivered file was actually joined from (`segments` may be the
    * unpadded marked ranges instead — see `cutClip`'s own padding). Rebuilding from anything

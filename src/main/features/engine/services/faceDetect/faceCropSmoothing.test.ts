@@ -1,6 +1,6 @@
 /**
  * File: faceCropSmoothing.test.ts
- * Path: src/renderer/src/shared/utils/faceCropSmoothing.test.ts
+ * Path: src/main/features/engine/services/faceDetect/faceCropSmoothing.test.ts
  * Description: smoothFaceTrack smooths jitter, caps pan speed, and clamps the crop box to the
  *   source frame — all pure, so these run without any real detector wired in (phase 1 item 6).
  */

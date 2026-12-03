@@ -2,10 +2,12 @@
  * File: autoEditPayload.ts
  * Path: src/renderer/src/shared/utils/autoEditPayload.ts
  * Description: What the renderer sends with a download so the engine can bake the finished video
- *   (Engine's `autoEdit { keptRanges, captionsAss }`): the pauses to cut, as ranges on the joined
- *   clip's own 0-based timeline, and the captions already re-timed through those cuts as an ASS
- *   document in Clipr's own Glow Caption look. Pure. Zooms and Vertical are not baked yet (the
- *   engine's render does not take them), so they add nothing here. Nothing to do = no payload.
+ *   (Engine's `autoEdit { keptRanges, captionsAss, vertical }`): the pauses to cut, as ranges on
+ *   the joined clip's own 0-based timeline, the captions already re-timed through those cuts as
+ *   an ASS document in Clipr's own Glow Caption look, and whether to crop to vertical (the actual
+ *   face detection/crop render runs engine-side on the finished file — item 6 — this only carries
+ *   the on/off). Pure. Zooms are not baked yet (the engine's render does not take them), so they
+ *   add nothing here. Nothing to do = no payload.
  */
 import type { TranscriptLine } from "./clip";
 import { buildCaptionAss } from "./burnCaptionAss";
@@ -15,10 +17,18 @@ import { splitCaptions } from "./captionSplit";
 import { applyPauseCuts, type PauseSetting } from "./pauseCuts";
 import { captionWordsInRanges, type TimeRange } from "./transcriptWords";
 
-export type AutoEditPayload = { keptRanges?: TimeRange[]; captionsAss?: string };
+export type AutoEditPayload = { keptRanges?: TimeRange[]; captionsAss?: string; vertical?: boolean };
 
-/** The horizontal finished video's frame, which the ASS lays out against (libass scales it to the real size). */
+/** The finished video's frame, which the ASS lays out against (libass scales it to the real size). */
 const CANVAS = { width: 1920, height: 1080 };
+/**
+ * Item 6: when vertical is on, the engine crops to this BEFORE burning captions in (so a caption
+ * never ends up outside a crop centered on an off-center face) — so the caption ASS has to be
+ * built against this canvas instead, not the source's own 16:9. Glow Caption's own numbers
+ * (burnCaptionStyle.ts) were already sized for exactly this: "the project's own 1080x1920
+ * timeline, not part of the style."
+ */
+const VERTICAL_CANVAS = { width: 1080, height: 1920 };
 
 /** Cut source ranges (in order, each inside one section) as ranges on the joined sections' own timeline. */
 export function toJoinedTimeline(sections: readonly TimeRange[], cuts: readonly TimeRange[]): TimeRange[] {
@@ -44,20 +54,23 @@ export function buildAutoEditPayload(opts: {
   captionsOn: boolean | undefined;
   captionChars?: number;
   captionWords?: number;
+  /** Item 6: crop to vertical. Unlike cuts/captions, this needs no word timing — it runs on the finished file. */
+  verticalOn?: boolean;
 }): AutoEditPayload | undefined {
   const lines = opts.transcript ?? [];
   // Cuts and captions both need the words' own times; a transcript without them can do neither.
+  // Vertical doesn't, so it's not gated on this.
   const timed = lines.some((l) => l.words && l.words.length > 0);
-  if (!timed) return undefined;
   const setting = opts.pauseSetting ?? "off";
-  const cuts = applyPauseCuts(lines, opts.sections, setting);
-  const cutting = setting !== "off" && cuts.length > opts.sections.length;
+  const cuts = timed ? applyPauseCuts(lines, opts.sections, setting) : [];
+  const cutting = timed && setting !== "off" && cuts.length > opts.sections.length;
   const out: AutoEditPayload = {};
   if (cutting) out.keptRanges = toJoinedTimeline(opts.sections, cuts);
-  if (opts.captionsOn) {
+  if (timed && opts.captionsOn) {
     const words = captionWordsInRanges(lines, cutting ? cuts : opts.sections);
     const captions = splitCaptions(words, { maxChars: clampChars(opts.captionChars), maxWords: clampWords(opts.captionWords) });
-    if (captions.length > 0) out.captionsAss = buildCaptionAss(captions, GLOW_CAPTION_STYLE, CANVAS);
+    if (captions.length > 0) out.captionsAss = buildCaptionAss(captions, GLOW_CAPTION_STYLE, opts.verticalOn ? VERTICAL_CANVAS : CANVAS);
   }
-  return out.keptRanges || out.captionsAss ? out : undefined;
+  if (opts.verticalOn) out.vertical = true;
+  return out.keptRanges || out.captionsAss || out.vertical ? out : undefined;
 }

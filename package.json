@@ -53,11 +53,11 @@
   },
   "dependencies": {
     "electron-updater": "^6.8.9",
+    "onnxruntime-node": "^1.31.1",
     "youtube-dl-exec": "^3.0.10"
   },
   "devDependencies": {
     "@electron/fuses": "^1.8.0",
-    "ffmpeg-static": "^5.2.0",
     "@fontsource-variable/inter": "^5.3.0",
     "@jridgewell/remapping": "^2.3.5",
     "@jridgewell/trace-mapping": "^0.3.31",
@@ -76,6 +76,7 @@
     "esbuild": "^0.24.0",
     "eslint": "^9.39.5",
     "express": "^4.21.0",
+    "ffmpeg-static": "^5.2.0",
     "framer-motion": "^12.42.2",
     "javascript-obfuscator": "^5.10.1",
     "pixelmatch": "^5.3.0",
@@ -129,6 +130,13 @@
       {
         "from": "resources/pot-provider",
         "to": "pot-provider",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "resources/models",
+        "to": "models",
         "filter": [
           "**/*"
         ]

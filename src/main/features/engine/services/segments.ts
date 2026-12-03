@@ -192,6 +192,13 @@ export function parseDurationSec(text: string): number | undefined {
   return Number(m[1]) * 3600 + Number(m[2]) * 60 + parseFloat(m[3]);
 }
 
+/** `1920x1080` out of `ffmpeg -i` output's "Video: ..." stream line, in pixels. */
+export function parseVideoDimensions(text: string): { width: number; height: number } | undefined {
+  const m = text.match(/Video:.*?[,\s](\d+)x(\d+)(?:\s|,|\[)/);
+  if (!m) return undefined;
+  return { width: Number(m[1]), height: Number(m[2]) };
+}
+
 export function durationMatches(
   actual: number | undefined,
   expected: number,
@@ -324,6 +331,21 @@ export function probeDurationSec(
       windowsHide: true,
     });
     return parseDurationSec(`${out.stderr ?? ""}${out.stdout ?? ""}`);
+  } catch {
+    return undefined;
+  }
+}
+
+export function probeVideoDimensions(
+  ffmpegBin: string,
+  file: string,
+): { width: number; height: number } | undefined {
+  try {
+    const out = spawnSync(ffmpegBin, ["-hide_banner", "-i", file], {
+      encoding: "utf8",
+      windowsHide: true,
+    });
+    return parseVideoDimensions(`${out.stderr ?? ""}${out.stdout ?? ""}`);
   } catch {
     return undefined;
   }

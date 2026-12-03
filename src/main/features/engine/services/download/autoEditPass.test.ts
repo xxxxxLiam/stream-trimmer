@@ -12,7 +12,7 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import test from "node:test";
 import { resolvedFfmpeg } from "../binaries";
-import { probeDurationSec } from "../segments";
+import { probeDurationSec, probeVideoDimensions } from "../segments";
 import { applyAutoEdit, hasAutoEditWork } from "./autoEditPass";
 import { DownloadCtx } from "./jobContext";
 import { Workspace } from "./workspace";
@@ -49,9 +49,10 @@ test("hasAutoEditWork is false for absent, empty, or a single full-span range wi
   assert.equal(hasAutoEditWork({ keptRanges: [{ start: 0, end: 4 }] }), false);
 });
 
-test("hasAutoEditWork is true for a real cut or for captions alone", () => {
+test("hasAutoEditWork is true for a real cut, for captions alone, or for vertical alone", () => {
   assert.equal(hasAutoEditWork({ keptRanges: [{ start: 0, end: 1 }, { start: 2, end: 4 }] }), true);
   assert.equal(hasAutoEditWork({ captionsAss: "[Script Info]\n" }), true);
+  assert.equal(hasAutoEditWork({ vertical: true }), true);
 });
 
 test("applyAutoEdit is a no-op (outputPath untouched) when there is nothing to do", async () => {
@@ -72,6 +73,31 @@ test("applyAutoEdit cuts the kept ranges out of outputPath's own bytes and repla
   // Only the final file remains in clipDir; no leftover temp from the bake.
   assert.deepEqual(fs.readdirSync(dir), ["clip.mp4"]);
   // Kept 1s + 2s = 3s out of the original 4s.
+  const duration = probeDurationSec(resolvedFfmpeg as string, outputPath);
+  assert.ok(duration !== undefined && Math.abs(duration - 3) < 0.3, `expected ~3s, got ${duration}`);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("applyAutoEdit crops to the brief's fixed 1080x1920 when vertical is on, leaving no extra files", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "auto-edit-pass-"));
+  const outputPath = makeRealClip(dir);
+  const ctx = fakeCtx({ autoEdit: { vertical: true } });
+  await applyAutoEdit(ctx, fakeWorkspace(dir, outputPath));
+  assert.ok(fs.existsSync(outputPath));
+  assert.deepEqual(fs.readdirSync(dir), ["clip.mp4"]);
+  const dims = probeVideoDimensions(resolvedFfmpeg as string, outputPath);
+  assert.deepEqual(dims, { width: 1080, height: 1920 });
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("vertical sits alongside a pause cut: both apply, and the result is still 1080x1920", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "auto-edit-pass-"));
+  const outputPath = makeRealClip(dir);
+  const ctx = fakeCtx({ autoEdit: { keptRanges: [{ start: 0, end: 1 }, { start: 2, end: 4 }], vertical: true } });
+  await applyAutoEdit(ctx, fakeWorkspace(dir, outputPath));
+  assert.deepEqual(fs.readdirSync(dir), ["clip.mp4"]);
+  const dims = probeVideoDimensions(resolvedFfmpeg as string, outputPath);
+  assert.deepEqual(dims, { width: 1080, height: 1920 });
   const duration = probeDurationSec(resolvedFfmpeg as string, outputPath);
   assert.ok(duration !== undefined && Math.abs(duration - 3) < 0.3, `expected ~3s, got ${duration}`);
   fs.rmSync(dir, { recursive: true, force: true });

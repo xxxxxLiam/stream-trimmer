@@ -116,7 +116,7 @@ function buildServer(outFile: string): void {
     target: "node18",
     format: "cjs",
     loader: { ".ts": "ts" },
-    external: ["electron", "ffmpeg-static", "youtube-dl-exec"],
+    external: ["electron", "ffmpeg-static", "youtube-dl-exec", "onnxruntime-node"],
     logLevel: "silent",
   });
 }

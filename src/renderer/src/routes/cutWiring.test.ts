@@ -23,11 +23,11 @@ test("C-14: a Clip range that is a waiting moment marks it cut", () => {
 
 test("C-5: a clip's language copies share its id in History", () => {
   assert.match(app, /clipId: groupId \?\? clipId/);
-  assert.match(app, /recordSaved\(fileName, undefined, segments, undefined, groupId, made\[0\]\?\.id, plan\.language, Boolean\(autoEdit\), toCut\)/);
+  assert.match(app, /recordSaved\(fileName, undefined, segments, undefined, groupId, made\[0\]\?\.id, plan\.language, Boolean\(autoEdit\), toCut, Boolean\(autoEdit\?\.vertical\)\)/);
 });
 
 test("D2-7: Make this clip names the Final Cut clip after the file, not \"B01 - name\", so two videos' B01 moments never share a document", () => {
-  assert.match(app, /recordSaved\(nameForLanguage\(baseId, plan\), undefined, clip\.segments, projectName, clip\.id, made\[0\]\?\.id, plan\.language, Boolean\(autoEdit\)\)/);
+  assert.match(app, /recordSaved\(nameForLanguage\(baseId, plan\), undefined, clip\.segments, projectName, clip\.id, made\[0\]\?\.id, plan\.language, Boolean\(autoEdit\), undefined, Boolean\(autoEdit\?\.vertical\)\)/);
   assert.doesNotMatch(app, /recordSaved\(nameForLanguage\(clip\.id, plan\), clip\.label/);
 });
 
@@ -44,7 +44,7 @@ test("C2-2 / C2-3: every Clip-button cut records its range before it starts, and
 test("C2-4: a Clip-button clip that is a waiting moment is recorded, grouped and so undone under the moment's id", () => {
   assert.match(app, /const groupId = moment\?\.id \?\? name/);
   assert.match(app, /recordUse\(videoId, segments, groupId, cutCampaignId\)/);
-  assert.match(app, /recordSaved\(fileName, undefined, segments, undefined, groupId, made\[0\]\?\.id, plan\.language, Boolean\(autoEdit\), toCut\)/);
+  assert.match(app, /recordSaved\(fileName, undefined, segments, undefined, groupId, made\[0\]\?\.id, plan\.language, Boolean\(autoEdit\), toCut, Boolean\(autoEdit\?\.vertical\)\)/);
 });
 
 test("C2-1 / F2-2 / C2-10: Add a moment and Ctrl B bank the just-marked range (else the sections) under a suggested name", () => {

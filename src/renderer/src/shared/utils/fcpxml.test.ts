@@ -1064,6 +1064,102 @@ test("the zoom-bearing project validates against the FCPXML 1.10 DTD", { skip: !
   assert.equal(validate(xml), "");
 });
 
+// ---- auto-edit phase 1 item 6: vertical crop keyframes in the FCPXML handoff -----------------
+// PROJECT's timeline is 1080x1920; clip()'s media is 1920x1080, so fillScale = max(1080/1920,
+// 1920/1080) = 1920/1080 ≈ 1.77778 throughout (the standard widescreen-into-vertical case).
+
+test("a centered crop keyframe (no cut) writes adjust-conform fill plus a position of 0 0", () => {
+  const xml = buildFcpxml({
+    eventName: "Raw",
+    clips: [{ ...clip(), verticalCropKeyframes: [{ t: 0, x: 0.5, y: 0.5 }] }],
+    project: PROJECT,
+  });
+  assert.match(xml, /<adjust-conform type="fill"\/>/);
+  const [transform] = xml.match(/<adjust-transform\b[\s\S]*?<\/adjust-transform>/) ?? [];
+  assert.ok(transform, "the one piece carries the crop transform");
+  assert.match(transform!, /<param name="position">/);
+  assert.match(transform!, /<keyframe time="0s" value="0 0"\/>/);
+});
+
+test("an off-center crop keyframe becomes a position offset scaled by the fill factor", () => {
+  const xml = buildFcpxml({
+    eventName: "Raw",
+    clips: [{ ...clip(), verticalCropKeyframes: [{ t: 0, x: 0.7, y: 0.5 }] }],
+    project: PROJECT,
+  });
+  // px = (0.5 - 0.7) * 1920 * (1920/1080) = -682.67; py = (0.5 - 0.5) * ... = 0.
+  assert.match(xml, /<keyframe time="0s" value="-682\.67 0"\/>/);
+});
+
+test("negative control: with no verticalCropKeyframes, there is no adjust-conform and no position param", () => {
+  const xml = buildFcpxml({ eventName: "Raw", clips: [clip()], project: PROJECT });
+  assert.doesNotMatch(xml, /<adjust-conform/);
+  assert.doesNotMatch(xml, /<adjust-transform/);
+  assert.doesNotMatch(xml, /name="position"/);
+});
+
+test("crop keyframes are split per cut piece and re-timed to each piece's own local start", () => {
+  const xml = buildFcpxml({
+    eventName: "Raw",
+    clips: [
+      {
+        ...clip(),
+        captionWords: PAUSE_WORDS,
+        // One sample before the cut (t=0.2), one just after it (t=1.2) — PAUSE_WORDS cuts at 1.0s.
+        verticalCropKeyframes: [{ t: 0.2, x: 0.5, y: 0.5 }, { t: 1.2, x: 0.7, y: 0.5 }],
+      },
+    ],
+    project: { ...PROJECT, pauseSetting: "natural" },
+  });
+  const pieces = [...xml.matchAll(/<asset-clip ref="a1"[\s\S]*?<\/asset-clip>|<asset-clip ref="a1"[^>]*\/>/g)].slice(1);
+  assert.equal(pieces.length, 2);
+  const fps = { num: 30, den: 1 };
+  const [p0Transform] = pieces[0][0].match(/<adjust-transform\b[\s\S]*?<\/adjust-transform>/) ?? [];
+  assert.ok(p0Transform, "the first piece carries its own sample (t=0.2, inside [0,1.0))");
+  assert.match(p0Transform!, /<keyframe time="[^"]+" value="0 0"\/>/);
+  const [p1Transform] = pieces[1][0].match(/<adjust-transform\b[\s\S]*?<\/adjust-transform>/) ?? [];
+  assert.ok(p1Transform, "the second piece carries its own sample (t=1.2), re-timed from the piece's own start");
+  const localFrame = secondsToFrames(1.2 - 1.0, fps); // piece 1 starts at the cut point, 1.0s
+  assert.match(p1Transform!, new RegExp(`<keyframe time="${formatTime(localFrame, fps).replace(/\//, "\\/")}" value="-682\\.67 0"\\/>`));
+});
+
+test("a look clip and a crop on the same (uncut) piece both survive: the look moves into a compound clip", () => {
+  const look = parseLook(sampleExport());
+  const xml = buildFcpxml({
+    eventName: "Raw",
+    clips: [{ ...clip(), verticalCropKeyframes: [{ t: 0, x: 0.7, y: 0.5 }] }],
+    project: { ...PROJECT, look },
+  });
+  assert.match(xml, /<media id="comp-a1-0" name="[^"]*">/);
+  assert.match(xml, /<ref-clip ref="comp-a1-0"/);
+  const [mediaXml] = xml.match(/<media id="comp-a1-0"[\s\S]*?<\/media>/) ?? [];
+  assert.ok(mediaXml);
+  assert.doesNotMatch(mediaXml!, /<keyframeAnimation>/, "the crop stays on the outer ref-clip, not inside the compound");
+  assert.match(mediaXml!, /<adjust-transform scale="1\.2 1\.2"\/>/, "the look's own static transform is inside the compound");
+});
+
+test("the crop-bearing project (with and without a cut) validates against the FCPXML 1.10 DTD", { skip: !hasXmllint }, () => {
+  const noCut = buildFcpxml({
+    eventName: "Raw",
+    clips: [{ ...clip(), verticalCropKeyframes: [{ t: 0, x: 0.7, y: 0.5 }] }],
+    project: PROJECT,
+  });
+  assert.equal(validate(noCut), "");
+  const cut = buildFcpxml({
+    eventName: "Raw",
+    clips: [{ ...clip(), captionWords: PAUSE_WORDS, verticalCropKeyframes: [{ t: 0.2, x: 0.5, y: 0.5 }, { t: 1.2, x: 0.7, y: 0.5 }] }],
+    project: { ...PROJECT, pauseSetting: "natural" },
+  });
+  assert.equal(validate(cut), "");
+  const look = parseLook(sampleExport({ version: "1.10" }));
+  const withLook = buildFcpxml({
+    eventName: "Raw",
+    clips: [{ ...clip(), verticalCropKeyframes: [{ t: 0, x: 0.7, y: 0.5 }] }],
+    project: { ...PROJECT, look },
+  });
+  assert.equal(validate(withLook), "");
+});
+
 // ---- layouts: where clips and projects land in the editor ------------------------------------
 
 const DAY1 = new Date(2026, 10, 25, 9).getTime();
