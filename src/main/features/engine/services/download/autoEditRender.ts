@@ -48,11 +48,19 @@ function runFailure(label: string, code: number | null, stderr: string): Error {
  * Writes the auto-edited file to `output`. All intermediates go in `workDir`, never in
  * `input.file`'s own directory, so the clip the person already has is never at risk.
  */
-export async function renderAutoEdit(input: AutoEditRenderInput, output: string, workDir: string, deps: JoinDeps): Promise<AutoEditRenderResult> {
+export async function renderAutoEdit(
+  input: AutoEditRenderInput,
+  output: string,
+  workDir: string,
+  deps: JoinDeps,
+  /** Fired right as each named stage starts, for the Export row's `step` field. */
+  onStep?: (label: string) => void,
+): Promise<AutoEditRenderResult> {
   const cutting = input.keptRanges.length > 1;
   let current = input.file;
 
   if (cutting) {
+    onStep?.("Cutting pauses");
     const pieces = input.keptRanges.map((_, i) => path.join(workDir, segmentFileName(i, "mp4")));
     for (let i = 0; i < input.keptRanges.length; i++) {
       const { code, stderr } = await deps.run(localTrimArgs(current, input.keptRanges[i], pieces[i]));
@@ -65,6 +73,7 @@ export async function renderAutoEdit(input: AutoEditRenderInput, output: string,
   }
 
   if (input.assPath) {
+    onStep?.("Adding captions");
     const { code, stderr } = await deps.run(burnArgs(current, input.assPath, output));
     if (code !== 0 || !fs.existsSync(output)) throw runFailure("captions", code, stderr);
   } else if (current !== output) {
