@@ -87,6 +87,9 @@ esbuild
       "electron",
       "ffmpeg-static",
       "youtube-dl-exec",
+      // Native addon (a .node binding + platform dylib); esbuild can't bundle those, so it
+      // resolves at runtime against the packaged app's own node_modules, same as the others.
+      "onnxruntime-node",
     ],
     // Channel exporter. A public build never contains it: "./channelRoutes" is
     // resolved to an empty stub, so the module is not bundled at all. (esbuild
