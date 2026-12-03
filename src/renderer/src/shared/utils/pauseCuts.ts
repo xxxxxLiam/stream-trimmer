@@ -17,6 +17,7 @@ import type { TranscriptLine } from "./clip";
 import type { TimeRange } from "./transcriptWords";
 
 export type PauseSetting = "off" | "natural" | "tight";
+export const PAUSE_SETTINGS: readonly PauseSetting[] = ["off", "natural", "tight"];
 
 const PAUSE_THRESHOLDS: Record<Exclude<PauseSetting, "off">, number> = {
   natural: 0.35,
