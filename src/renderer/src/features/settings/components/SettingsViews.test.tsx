@@ -71,6 +71,7 @@ const campaign: SettingsCampaignProps = {
   lengthRule: {},
   onLengthRule: noop,
   editor: null,
+  autoEdit: { summary: "Off", onOpen: noop },
   onPatch: noop,
   onToggleLanguage: noop,
   onOpenFolder: noop,

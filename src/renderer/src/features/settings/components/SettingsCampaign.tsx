@@ -31,6 +31,8 @@ export type SettingsCampaignProps = {
   dubs: { code: string; label: string }[];
   /** The button for the editor ticked in the Clip menu; null for Save to folder and CapCut, which have nothing to set. */
   editor: { label: string; summary: string; onOpen: () => void } | null;
+  /** The Auto-edit row (canvas 03.8.1): what is on, and opening its page. */
+  autoEdit: { summary: string; onOpen: () => void };
   onPatch: (p: Partial<CampaignPrefs>) => void;
   onToggleLanguage: (code: string) => void;
   /** Opens the folder. Returns a sentence when it does not exist yet (it is made with the first clip), else null. */
@@ -181,6 +183,14 @@ export default function SettingsCampaign(p: SettingsCampaignProps) {
       {folderProblem && <span role="alert" className="text-meta text-error">{folderProblem}</span>}
       {folderNote && !folderProblem && <span role="status" className="text-meta text-fg-dim">{folderNote}</span>}
       </div>
+      <button type="button" aria-label={`Auto-edit for ${p.name}`} onClick={p.autoEdit.onOpen} className="mb-[4px] flex min-h-[56px] items-center gap-[12px] rounded-control border border-hairlineStrong bg-raised px-[12px] py-[8px] text-left hover:bg-hover">
+        <Sliders width={16} height={16} className="shrink-0 text-fg-dim" aria-hidden="true" focusable="false" />
+        <span className="flex min-w-[0px] flex-1 flex-col gap-[2px]">
+          <span className="text-body font-medium leading-[normal] text-fg">Auto-edit</span>
+          <span className="truncate text-meta text-fg-dim">{p.autoEdit.summary}</span>
+        </span>
+        <ChevronRight width={16} height={16} className="shrink-0 text-fg-dim" aria-hidden="true" focusable="false" />
+      </button>
       {p.editor && <SectionLabel>Export settings</SectionLabel>}
       {p.editor && (
         <button type="button" aria-label={`${p.editor.label} settings for ${p.name}`} onClick={p.editor.onOpen} className="mt-[4px] flex min-h-[56px] items-center gap-[12px] rounded-control border border-hairlineStrong bg-raised px-[12px] py-[8px] text-left hover:bg-hover">
