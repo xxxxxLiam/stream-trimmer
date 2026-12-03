@@ -218,7 +218,11 @@ export function normalizeLayout(raw: unknown, defs: PanelDefinition[]): PanelLay
   const known = new Set(Array.isArray(r.known) ? (r.known as unknown[]).filter((k): k is string => typeof k === "string") : []);
   for (const d of defs) {
     if (placed.has(d.id) || known.has(d.id)) continue; // closed on purpose, or already placed
-    groups[d.group].tabs.push(d.id);
+    // It joins right after the panel registered just before it in that group (Captions lands between Export and
+    // History), else at the end.
+    const tabs = groups[d.group].tabs;
+    const before = defs.slice(0, defs.indexOf(d)).reverse().find((x) => x.group === d.group && tabs.includes(x.id));
+    tabs.splice(before ? tabs.indexOf(before.id) + 1 : tabs.length, 0, d.id);
     groups[d.group].active ??= d.id;
   }
   // The preview and the timeline can't be closed; a damaged saved layout never leaves them out.

@@ -125,7 +125,7 @@ function lookForCampaignId(campaignId: string | null | undefined, settings: Edit
 }
 
 /**
- * The campaign's own caption style and limits (see captionStyles.ts / FinalCutCaptions.tsx), or
+ * The campaign's own caption style and limits (see captionStyles.ts / the Captions tab), or
  * nothing when the campaign has the Captions switch off or has not chosen a style yet.
  */
 function captionOptionsForCampaignId(

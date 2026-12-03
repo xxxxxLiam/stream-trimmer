@@ -561,10 +561,15 @@ function Layout({ active }: { active: boolean }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [active]);
 
+  const { open: openPanelById } = usePanelLayoutState();
   const settingsDrawer = (
     <SettingsDrawer
       open={settingsOpen}
       onClose={closeSettings}
+      onOpenCaptions={() => {
+        closeSettings();
+        openPanelById("captions");
+      }}
       startAt={settingsStartAt}
       videoTitle={info?.title}
       tracks={info?.audioTracks}
@@ -573,7 +578,6 @@ function Layout({ active }: { active: boolean }) {
   );
   const dayHost = useDayHost();
   // The end card's buttons: show the panel (open and brought forward) and put the keyboard on its tab.
-  const { open: openPanelById } = usePanelLayoutState();
   const focusPanel = (id: "export" | "videos") => {
     openPanelById(id);
     window.setTimeout(() => document.getElementById(tabDomId(id))?.focus(), 0);

@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { captionSampleExport } from "../../../../common/utils/captionLook.fixture";
 import { createCampaign, normalizeCampaigns, updateCampaign } from "./campaigns";
-import { CAPTION_EXAMPLE, addCaptionStyle, captionNameFromFile, clampChars, clampWords, exampleChips, normalizeCaptionStyles } from "./captionStyles";
+import { CAPTION_EXAMPLE, GLOW_STYLE_ID, addCaptionStyle, captionCards, captionNameFromFile, captionStyleName, clampChars, clampWords, exampleChips, normalizeCaptionStyles } from "./captionStyles";
 
 const ids = () => "c-1";
 
@@ -75,4 +75,14 @@ test("captions are off by default and every setting is kept per campaign", () =>
   assert.deepEqual([nova.captionsOn, nova.captionStyleId, nova.captionChars, nova.captionWords], [undefined, undefined, undefined, undefined]);
   const wild = normalizeCampaigns([{ ...acme, captionChars: 500, captionWords: -3 }]);
   assert.deepEqual([wild[0].captionChars, wild[0].captionWords], [40, 1]);
+});
+
+test("the cards are Glow Caption first, then every uploaded style; the chosen one is named", () => {
+  const saved = [{ id: "c-1", name: "Neon" }];
+  assert.deepEqual(captionCards([]), [{ id: GLOW_STYLE_ID, name: "Glow Caption" }]);
+  assert.deepEqual(captionCards(saved).map((c) => c.name), ["Glow Caption", "Neon"]);
+  assert.equal(captionStyleName(GLOW_STYLE_ID, saved), "Glow Caption");
+  assert.equal(captionStyleName("c-1", saved), "Neon");
+  assert.equal(captionStyleName("c-gone", saved), null);
+  assert.equal(captionStyleName(undefined, saved), null);
 });

@@ -1,0 +1,112 @@
+/**
+ * File: CaptionsTab.test.tsx
+ * Path: src/renderer/src/features/captions/components/CaptionsTab.test.tsx
+ * Description: The Captions tab (canvas 03.8.4): style cards two across on real words, "+ Your own", the picked
+ *   card, Letters and Words steppers with their ends, the note naming the campaign, one red sentence for a bad
+ *   file, keys across the cards, and that it sits second in the right panel. The Final Cut page no longer holds
+ *   the caption look.
+ */
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import test from "node:test";
+import { renderToStaticMarkup } from "react-dom/server";
+import CaptionsTab, { type CaptionsTabProps } from "./CaptionsTab";
+import { captionCards, GLOW_STYLE_ID } from "../../../shared/utils/captionStyles";
+import { normalizeLayout } from "../../../modules/layout/utils/panelLayout";
+import type { PanelDefinition } from "../../../modules/layout/utils/panelRegistry";
+
+const noop = () => {};
+const base: CaptionsTabProps = {
+  hasCampaign: true,
+  campaignName: "Acme",
+  cards: captionCards([]),
+  pickedId: null,
+  sample: "the honest",
+  chars: 16,
+  words: 3,
+  problem: "",
+  inputRef: { current: null },
+  onPick: noop,
+  onYourOwn: noop,
+  onFile: noop,
+  onChars: noop,
+  onWords: noop,
+};
+const html = (p: Partial<CaptionsTabProps>) => renderToStaticMarkup(<CaptionsTab {...base} {...p} />);
+const read = (f: string) => readFileSync(join(process.cwd(), "src/renderer/src", f), "utf8");
+
+test("two cards across: Glow Caption on the open video's words, and + Your own", () => {
+  const h = html({});
+  assert.match(h, /grid-cols-2/);
+  assert.match(h, /role="radio" aria-checked="false"[^>]*>[^]*?the honest[^]*?Glow Caption/);
+  assert.match(h, /\+ Your own/);
+  assert.match(h, /\[text-shadow:var\(--caption-glow\)\]/);
+  assert.doesNotMatch(h, /rgba?\(|#[0-9a-f]{3,6}\b/i, "tokens only");
+});
+
+test("the picked card is ticked and uploaded styles follow Glow Caption", () => {
+  const h = html({ cards: captionCards([{ id: "c-1", name: "Neon" }]), pickedId: "c-1" });
+  assert.equal((h.match(/role="radio"/g) ?? []).length, 2);
+  assert.match(h, /aria-checked="true"[^>]*class="[^"]*border-ice[^"]*"[^>]*>[^]*?Neon/);
+  assert.match(html({ pickedId: GLOW_STYLE_ID }), /aria-checked="true"[^>]*>[^]*?Glow Caption/);
+});
+
+test("Letters 16 and Words 3, ends grey out, and the note names the campaign", () => {
+  const h = html({});
+  assert.match(h, /aria-label="Letters per caption"[^>]*>16</);
+  assert.match(h, /aria-label="Words per caption"[^>]*>3</);
+  assert.match(h, /Three words, a 4th and 5th only while they fit the letters\. Used in the finished video and in Final Cut, for Acme\./);
+  const lo = html({ chars: 6, words: 1 });
+  assert.match(lo, /aria-label="Fewer letters"[^>]*aria-disabled="true"/);
+  assert.match(lo, /aria-label="Fewer words"[^>]*aria-disabled="true"/);
+  const hi = html({ chars: 40, words: 6 });
+  assert.match(hi, /aria-label="More letters"[^>]*aria-disabled="true"/);
+  assert.match(hi, /aria-label="More words"[^>]*aria-disabled="true"/);
+});
+
+test("a bad file is one red sentence; with no campaign the tab says so and shows no controls", () => {
+  assert.match(html({ problem: "No caption title was found in that export." }), /role="alert" class="m-\[0px\] text-meta text-error"/);
+  assert.doesNotMatch(html({ problem: "x" }), /bg-error/);
+  const none = html({ hasCampaign: false });
+  assert.match(none, /Open a campaign to choose how its captions look\./);
+  assert.doesNotMatch(none, /radiogroup|Letters/);
+});
+
+test("keys: arrows move across the cards and the cards are real buttons (Enter or Space picks)", () => {
+  const src = read("features/captions/components/CaptionsTab.tsx");
+  assert.match(src, /ArrowRight: 1, ArrowDown: 2, ArrowLeft: -1, ArrowUp: -2/);
+  assert.match(src, /to\.focus\(\)/);
+  assert.match(html({}), /<button type="button" role="radio"/);
+});
+
+test("Captions is the second tab of the right panel, and the controller writes the pick and the limits to the campaign", () => {
+  const panels = read("features/clips/panels.tsx");
+  assert.ok(panels.indexOf('id: "export"') < panels.indexOf('id: "captions"') && panels.indexOf('id: "captions"') < panels.indexOf('id: "history"'));
+  const ctl = read("features/captions/hooks/useCaptionsController.ts");
+  assert.match(ctl, /update\(active\.id, \{ captionStyleId: id \}\)/);
+  assert.match(ctl, /update\(active\.id, \{ captionChars: clampChars\(n\) \}\)/);
+  assert.match(ctl, /update\(active\.id, \{ captionWords: clampWords\(n\) \}\)/);
+});
+
+test("a layout saved before the Captions tab gets it between Export and History", () => {
+  const C = () => null;
+  const defs: PanelDefinition[] = [
+    { id: "export", title: "Export", group: "right", component: C },
+    { id: "captions", title: "Captions", group: "right", component: C },
+    { id: "history", title: "History", group: "right", component: C },
+  ];
+  const old = { groups: { left: { tabs: [], active: null }, centre: { tabs: [], active: null }, right: { tabs: ["export", "history"], active: "export" } }, known: ["export", "history"] };
+  assert.deepEqual(normalizeLayout(old, defs).groups.right.tabs, ["export", "captions", "history"]);
+});
+
+test("the Final Cut page no longer holds the caption look: its Captions row, style list and limits are gone", () => {
+  assert.ok(!existsSync(join(process.cwd(), "src/renderer/src/features/settings/components/FinalCutCaptions.tsx")));
+  assert.ok(!existsSync(join(process.cwd(), "src/renderer/src/features/settings/hooks/useFinalCutCaptions.ts")));
+  assert.doesNotMatch(read("features/settings/components/SettingsEditor.tsx"), /Captions/);
+});
+
+test("the Look line on the Auto-edit page opens this tab and closes Settings", () => {
+  assert.match(read("routes/App.tsx"), /onOpenCaptions=\{\(\) => \{\s*closeSettings\(\);\s*openPanelById\("captions"\);\s*\}\}/);
+  assert.match(read("features/settings/components/SettingsDrawer.tsx"), /onOpenLook=\{onOpenCaptions\}/);
+});
