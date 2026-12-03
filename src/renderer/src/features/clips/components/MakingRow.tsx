@@ -13,11 +13,12 @@ import { RETRY_SENTENCE } from "../../../../../common/types/clipRowState";
 import RowIconButton from "../../../shared/components/RowIconButton";
 import { IconClose, IconInEditor, IconShowFile } from "../../../shared/components/rowIcons";
 import { failureCopy } from "../utils/clipFailure";
+import { stepText, type AutoEditStepInfo } from "../../../shared/utils/autoEditStep";
 import { makingText, undoText } from "../utils/exportRows";
 import UndoRing from "./UndoRing";
 
 export type MakingRowProps =
-  | { kind: "making"; name: string; percent: number; phase: string; retrying?: boolean; signedInRetry?: boolean; onCancel?: () => void }
+  | { kind: "making"; name: string; percent: number; phase: string; retrying?: boolean; signedInRetry?: boolean; step?: AutoEditStepInfo; onCancel?: () => void }
   | {
       kind: "finished";
       name: string;
@@ -68,12 +69,13 @@ function StopButton({ onStop }: { onStop: () => void }) {
 
 export default function MakingRow(props: MakingRowProps) {
   if (props.kind === "making") {
-    const preparing = props.retrying || (props.percent < 1 && props.phase !== "processing");
+    const preparing = !props.step && (props.retrying || (props.percent < 1 && props.phase !== "processing"));
+    const statusLine = props.step ? stepText(props.step) : makingText(props.percent, props.phase);
     return (
       <div
         role="progressbar"
-        aria-label={`${props.name}, ${preparing ? "preparing" : makingText(props.percent, props.phase)}`}
-        className="relative mx-[10px] mb-[6px] mt-[10px] flex flex-none items-center gap-[8px] rounded-control bg-raised py-[9px] pl-[10px] pr-[6px]"
+        aria-label={`${props.name}, ${preparing ? "preparing" : statusLine}`}
+        className={`relative mx-[10px] mb-[6px] mt-[10px] flex flex-none items-center gap-[8px] rounded-control bg-raised py-[9px] pl-[10px] pr-[6px] ${props.step ? "shadow-row" : ""}`}
       >
         <div className="min-w-0">
           <div className={NAME}>{props.name}</div>
@@ -85,7 +87,7 @@ export default function MakingRow(props: MakingRowProps) {
           ) : props.signedInRetry && preparing ? (
             <div className={SUB}>Signed in. Trying again…</div>
           ) : (
-            <div className={SUB}>{makingText(props.percent, props.phase)}</div>
+            <div className={SUB}>{statusLine}</div>
           )}
         </div>
         {props.onCancel && <StopButton onStop={props.onCancel} />}

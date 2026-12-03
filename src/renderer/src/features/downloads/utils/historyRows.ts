@@ -51,6 +51,8 @@ export function groupByDay(entries: readonly DownloadEntry[], now: number): DayG
 
 /** "0:42 · Acme · 09:12": length, campaign, time of day; parts we don't know are left out. */
 export function rowMeta(e: DownloadEntry): string {
+  // An auto-edited clip's row reads "Finished video · 0:36" (the length after cuts); with no length reported, just the words.
+  if (e.finishedVideo) return ["Finished video", e.finishedSeconds === undefined ? "" : formatLength(e.finishedSeconds)].filter(Boolean).join(" · ");
   const time = new Date(e.savedAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
   return [e.seconds === undefined ? "" : formatLength(e.seconds), e.campaign ?? "", time].filter(Boolean).join(" · ");
 }

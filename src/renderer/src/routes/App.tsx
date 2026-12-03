@@ -48,7 +48,8 @@ import { bankStore, clipsFor, type BankedClip } from "../shared/utils/bank";
 import { clipNameFor } from "../features/clips/utils/cutNaming";
 import { createSerialQueue } from "../features/clips/utils/serialQueue";
 import { pickedRangeOf } from "../features/player/utils/pickedRange";
-import { clipSections } from "../features/player/utils/clipDestination";
+import { clipSections, effectiveDestination } from "../features/player/utils/clipDestination";
+import { autoEditSummary } from "../features/settings/utils/autoEdit";
 import { matchingMoment } from "../features/clips/utils/finishBankedCut";
 import { CLIP_PADDING_SEC, padSections } from "../features/clips/utils/padSections";
 import { getNextClipName } from "../modules/layout/hooks/useNextClipName";
@@ -387,6 +388,9 @@ function Layout({ active }: { active: boolean }) {
           videoId: videoId ?? undefined,
           videoTitle: info?.title,
           startSec: segments[0]?.start,
+          // Auto-edit on with Finished video ticked: History says so. Plain clips keep today's rows.
+          finishedVideo:
+            campaign && campaign.kind !== "location" && effectiveDestination(getClipDestination(), autoEditSummary(campaign) !== "Off") === "video" ? true : undefined,
         });
       }
       const saved = getDownloads().find((d) => d.kind === "clip" && d.path);

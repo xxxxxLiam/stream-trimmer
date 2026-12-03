@@ -29,6 +29,10 @@ export interface DownloadEntry {
   videoId?: string;
   videoTitle?: string;
   startSec?: number;
+  /** Made with Auto-edit on and Finished video ticked: the History row says "Finished video" (canvas 03.8.5). */
+  finishedVideo?: boolean;
+  /** The finished video's own length after cuts, when the engine reported it. Never guessed from the source ranges. */
+  finishedSeconds?: number;
 }
 
 type Listener = () => void;
@@ -65,7 +69,7 @@ export function addDownload(
 /** Adds what only the screen knows (campaign, length, source) to an entry just saved. */
 export function annotateDownload(
   id: string,
-  extra: Pick<DownloadEntry, "campaign" | "campaignId" | "clipId" | "segments" | "seconds" | "videoId" | "videoTitle" | "startSec">,
+  extra: Pick<DownloadEntry, "campaign" | "campaignId" | "clipId" | "segments" | "seconds" | "videoId" | "videoTitle" | "startSec" | "finishedVideo" | "finishedSeconds">,
 ): void {
   entries = entries.map((e) => (e.id === id ? { ...e, ...extra } : e));
   emit();
