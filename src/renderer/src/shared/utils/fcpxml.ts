@@ -986,6 +986,7 @@ export function buildFcpxml(input: FcpxmlInput): string {
   const videoOf = new Map<number, string>();
   groups.forEach((g) => g.indexes.forEach((i) => videoOf.set(i, g.name)));
   const assets: string[] = [];
+  const compoundMedia: string[] = [];
   const mediaItems: string[] = [];
   const projectItems: string[] = [];
   let captionStyleUsed = false;
@@ -1087,11 +1088,14 @@ export function buildFcpxml(input: FcpxmlInput): string {
             : note("            "));
       } else {
         // One punch-in zoom per cut (item 3), written as a keyframed scale (item 4b).
-        // Scoped to pieces with no look clip for now: a look's own clip XML is an
-        // opaque, user-uploaded fragment that may already carry its own
-        // <adjust-transform>, and the DTD allows at most one per asset-clip — combining
-        // the two is a real product choice (does the zoom override the look's framing,
-        // or get skipped?), raised to Planning rather than guessed at here.
+        // When a piece also has a look, the DTD allows at most one <adjust-transform>
+        // per asset-clip, and a look's own clip XML is an opaque, user-uploaded fragment
+        // that may already carry its own — so the look's asset-clip moves into a
+        // one-piece compound clip (a <media>/<sequence> resource referenced by a
+        // <ref-clip>), with the zoom's <adjust-transform> on the outer ref-clip instead.
+        // Liam's decision (3 Dec): the zoom should still apply even when a look is set,
+        // not be skipped. Not checked against a real Final Cut yet (macOS only, see
+        // mac-test-list.md).
         const zooms = punchInZooms(clip.captionWords!, kept);
         let offsetFrames = 0;
         const pieces = kept.map((r, i) => {
@@ -1112,7 +1116,25 @@ export function buildFcpxml(input: FcpxmlInput): string {
             );
           const noteLine = i === 0 && projectNotes ? `\n              <note>${xmlEscape(noEmDash(projectNotes))}</note>` : "";
           const zoom = zooms.find((z) => z.start === r.start);
-          const zoomXml = zoom && !lookClip ? punchInTransformXml(zoom, r.end, tl.fps) : "";
+          const zoomXml = zoom ? punchInTransformXml(zoom, r.end, tl.fps) : "";
+          if (zoom && lookClip) {
+            const mediaId = `comp-${assetId}-${i + 1}`;
+            compoundMedia.push(
+              `    <media id="${mediaId}" name="${name}">\n` +
+                `      <sequence format="${tlFormat}" duration="${segDuration}">\n` +
+                `        <spine>\n` +
+                `          <asset-clip ref="${assetId}" offset="0s" name="${name}" start="${segStart}" ` +
+                `duration="${segDuration}" tcFormat="NDF">\n${lookClip}\n          </asset-clip>\n` +
+                `        </spine>\n` +
+                `      </sequence>\n` +
+                `    </media>`,
+            );
+            const body = `${noteLine}${zoomXml ? `\n${zoomXml}` : ""}${segCaptionLines.length ? `\n${segCaptionLines.join("\n")}` : ""}`;
+            return (
+              `            <ref-clip ref="${mediaId}" offset="${segOffset}" name="${name}" ` +
+              `duration="${segDuration}">${body}\n            </ref-clip>`
+            );
+          }
           const body = `${noteLine}${zoomXml ? `\n${zoomXml}` : ""}${lookClip ? `\n${lookClip}` : ""}${segCaptionLines.length ? `\n${segCaptionLines.join("\n")}` : ""}`;
           return (
             `            <asset-clip ref="${assetId}" offset="${segOffset}" name="${name}" start="${segStart}" ` +
@@ -1180,6 +1202,7 @@ export function buildFcpxml(input: FcpxmlInput): string {
     `  <resources>`,
     ...formats.map((f) => f.xml),
     ...assets,
+    ...compoundMedia,
     ...(input.project?.look?.effects ?? []),
     ...(captionStyleUsed && input.project?.captionStyle ? [input.project.captionStyle.effect] : []),
     `  </resources>`,

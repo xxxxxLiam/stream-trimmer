@@ -951,10 +951,10 @@ test("the look clip is copied onto every piece, same as it already is onto the o
     clips: [{ ...clip(), captionWords: PAUSE_WORDS }],
     project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural", look },
   });
-  const pieces = [...xml.matchAll(/<asset-clip ref="a1"[\s\S]*?<\/asset-clip>|<asset-clip ref="a1"[^>]*\/>/g)];
-  const inProject = pieces.slice(1); // the first match is the event's own whole-file asset-clip
-  assert.equal(inProject.length, 2);
-  for (const p of inProject) assert.match(p[0], /<adjust-transform\b/, "each piece carries the look");
+  // Piece 0 (no zoom) carries the look inline; piece 1 (zoom + look, see the compound-clip
+  // test below) carries it inside the compound's own media instead — either way, the look's
+  // own static transform appears once per piece.
+  assert.equal((xml.match(/<adjust-transform scale="1\.2 1\.2"\/>/g) ?? []).length, 2, "each piece carries the look");
 });
 
 test("negative control: without pauseSetting (off by default), the look clip appears only once, on the one piece", () => {
@@ -1009,15 +1009,36 @@ test("negative control: without pauseSetting (off, no cut), there is no zoom at 
   assert.doesNotMatch(xml, /<keyframeAnimation>/);
 });
 
-test("a look clip skips the zoom rather than emitting a second adjust-transform (DTD allows only one per asset-clip)", () => {
+test("a look clip and a zoom on the same piece both survive: the look moves into a compound clip, the zoom sits on the outer ref-clip", () => {
   const look = parseLook(sampleExport());
   const xml = buildFcpxml({
     eventName: "Raw",
     clips: [{ ...clip(), captionWords: PAUSE_WORDS }],
     project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural", look },
   });
-  assert.doesNotMatch(xml, /<keyframeAnimation>/, "the look's own, static adjust-transform wins; the zoom is skipped, not merged");
-  assert.equal((xml.match(/<adjust-transform\b/g) ?? []).length, 2, "still one look per piece, same as before this PR");
+  // Piece 0 (no zoom): still a plain asset-clip carrying the look directly, same as before.
+  // Piece 1 (zoom + look): a <ref-clip> with the keyframed zoom, referencing a <media> that
+  // holds the look on an inner asset-clip — one look (static) plus one zoom (keyframed) = 2
+  // adjust-transform for that piece, 3 total with piece 0's.
+  assert.match(xml, /<keyframeAnimation>/, "the zoom is no longer skipped");
+  assert.equal((xml.match(/<adjust-transform\b/g) ?? []).length, 3);
+  assert.match(xml, /<media id="comp-a1-2" name="[^"]*">/);
+  assert.match(xml, /<ref-clip ref="comp-a1-2"/);
+  // The media's own sequence carries the look on its inner asset-clip, not the zoom.
+  const [mediaXml] = xml.match(/<media id="comp-a1-2"[\s\S]*?<\/media>/) ?? [];
+  assert.ok(mediaXml);
+  assert.doesNotMatch(mediaXml!, /<keyframeAnimation>/, "the zoom stays on the outer ref-clip, not inside the compound");
+  assert.match(mediaXml!, /<adjust-transform scale="1\.2 1\.2"\/>/, "the look's own static transform is inside the compound");
+});
+
+test("the look-and-zoom compound project validates against the FCPXML 1.10 DTD", { skip: !hasXmllint }, () => {
+  const look = parseLook(sampleExport({ version: "1.10" }));
+  const xml = buildFcpxml({
+    eventName: "Raw",
+    clips: [{ ...clip(), captionWords: PAUSE_WORDS }],
+    project: { ...PROJECT, pauseSetting: "natural", look },
+  });
+  assert.equal(validate(xml), "");
 });
 
 test("negative control: with no sentence end in the kept range, the zoom holds to the piece's own end (no release keyframe)", () => {
