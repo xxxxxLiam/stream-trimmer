@@ -57,7 +57,7 @@ export function SwitchRow({ label, on, onFlip, divider, hint }: { label: string;
       aria-checked={on}
       aria-label={label}
       onClick={onFlip}
-      className={`flex items-center gap-[8px] bg-transparent text-left text-body leading-[normal] text-fg ${hint ? "min-h-target py-[8px]" : "h-target"} ${divider ? "border-b border-hairline" : ""}`}
+      className={`flex items-center gap-[8px] bg-transparent text-left text-body leading-[normal] text-fg ${hint ? "min-h-target w-full py-[8px]" : "h-target"} ${divider ? "border-b border-hairline" : ""}`}
     >
       {hint ? (
         <span className="flex flex-1 flex-col gap-[2px]">
