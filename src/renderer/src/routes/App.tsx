@@ -386,6 +386,7 @@ function Layout({ active }: { active: boolean }) {
       audioLanguage?: string,
       autoEdited?: boolean,
       downloadSegments?: Segment[],
+      vertical?: boolean,
     ): SessionClip | null => {
       const newest = getDownloads().find((d) => d.kind === "clip");
       const finishedVideoNow =
@@ -446,6 +447,7 @@ function Layout({ active }: { active: boolean }) {
               quality,
               ...(audioLanguage ? { audioLanguage } : {}),
               ...(downloadSegments ? { downloadSegments: downloadSegments.map((s) => ({ start: s.start, end: s.end })) } : {}),
+              ...(vertical ? { vertical: true } : {}),
             }
           : {}),
       };
@@ -526,7 +528,7 @@ function Layout({ active }: { active: boolean }) {
             if (moment) bankStore.markCut(cutCampaignId, videoId, moment.id);
           }
           madeAny = true;
-          const saved = recordSaved(fileName, undefined, segments, undefined, groupId, made[0]?.id, plan.language, Boolean(autoEdit), toCut);
+          const saved = recordSaved(fileName, undefined, segments, undefined, groupId, made[0]?.id, plan.language, Boolean(autoEdit), toCut, Boolean(autoEdit?.vertical));
           if (saved) made.push(saved);
         }
       } finally {
@@ -572,7 +574,7 @@ function Layout({ active }: { active: boolean }) {
           if (!ok) break;
           madeAny = true;
           // The Final Cut clip carries the clip's name, the file's, not the bank id.
-          const saved = recordSaved(nameForLanguage(baseId, plan), undefined, clip.segments, projectName, clip.id, made[0]?.id, plan.language, Boolean(autoEdit));
+          const saved = recordSaved(nameForLanguage(baseId, plan), undefined, clip.segments, projectName, clip.id, made[0]?.id, plan.language, Boolean(autoEdit), undefined, Boolean(autoEdit?.vertical));
           if (saved) made.push(saved);
         }
       } finally {

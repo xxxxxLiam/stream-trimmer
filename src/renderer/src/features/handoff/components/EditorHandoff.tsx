@@ -23,6 +23,7 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
   FRAME_RATE_CHOICES,
+  VERTICAL_SIZE,
   buildSessionFcpxml,
   libraryLocation,
   importLayout,
@@ -58,6 +59,12 @@ export interface EditorBridge {
   pathExists?: (target: string) => Promise<{ ok: boolean; exists?: boolean; isDirectory?: boolean; error?: string }>;
   reveal: (target: string) => Promise<Result>;
   copyFiles: (p: { dirPath: string; files: string[] }) => Promise<Result & { copied?: string[]; failed?: string[] }>;
+  /**
+   * Item 6: this clip's own vertical-crop keyframes, run engine-side against `file` (the plain
+   * rebuilt clip, so the crop matches what Final Cut will actually show). Absent bridge method,
+   * or a failure: the clip is still sent, just without a crop pan — never blocks the handoff.
+   */
+  faceTrack?: (p: { file: string; cropAspect: number }) => Promise<{ ok: true; keyframes: { t: number; x: number; y: number }[] } | { ok: false; error: string }>;
 }
 
 function bridge(): EditorBridge | undefined {
@@ -214,8 +221,15 @@ async function exportNamed(
       continue;
     }
     const rebuilt = await rebuildUncutClip(c, api, ctx.clipsDir as string);
-    if (rebuilt) clips.push({ ...c, path: rebuilt });
-    else rebuildSkipped.push({ id: c.id, reason: "Could not rebuild the uncut version to send to an editor." });
+    if (!rebuilt) {
+      rebuildSkipped.push({ id: c.id, reason: "Could not rebuild the uncut version to send to an editor." });
+      continue;
+    }
+    // Item 6: run against the just-rebuilt plain file, not the baked one, so the crop keyframes
+    // match the footage Final Cut actually opens. A detection failure never blocks the clip
+    // itself — it is still sent, just without the crop pan.
+    const track = c.vertical && api.faceTrack ? await api.faceTrack({ file: rebuilt, cropAspect: VERTICAL_SIZE.width / VERTICAL_SIZE.height }) : undefined;
+    clips.push({ ...c, path: rebuilt, ...(track?.ok ? { verticalCropKeyframes: track.keyframes } : {}) });
   }
   if (clips.length === 0) {
     return { ok: false, message: "No clips could be rebuilt to send to an editor.", skipped: rebuildSkipped };

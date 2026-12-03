@@ -13,8 +13,7 @@ import { probeDurationSec, probeVideoDimensions, runProcess, segmentFileName, ty
 import { publishProgress } from "../progressChannel";
 import { renderAutoEdit } from "./autoEditRender";
 import { renderVerticalCrop } from "./verticalCropRender";
-import { sampleFaceTrack } from "../faceDetect/frameSampler";
-import { smoothFaceTrack, type CropKeyframe } from "../faceDetect/faceCropSmoothing";
+import { faceTrackKeyframes } from "../faceDetect/faceTrack";
 import { DownloadCtx } from "./jobContext";
 import { Workspace } from "./workspace";
 
@@ -94,14 +93,7 @@ export async function applyAutoEdit(ctx: DownloadCtx, ws: Workspace): Promise<vo
         onStep("Cropping to vertical");
         const dims = probeVideoDimensions(resolvedFfmpeg as string, current);
         if (!dims) throw new Error("Could not read the finished clip's frame size to crop it to vertical.");
-        const samples = await sampleFaceTrack(resolvedFfmpeg as string, current, dims.width, dims.height);
-        // No face found anywhere (a screen-share, an empty room, a detector miss on every
-        // sample): fall back to a single centered keyframe rather than the crop filter's own
-        // top-left-pinned default.
-        const keyframes: CropKeyframe[] =
-          samples.length > 0
-            ? smoothFaceTrack(samples, { sourceWidth: dims.width, sourceHeight: dims.height, cropAspect: VERTICAL_WIDTH / VERTICAL_HEIGHT })
-            : [{ t: 0, x: 0.5, y: 0.5 }];
+        const keyframes = await faceTrackKeyframes(current, VERTICAL_WIDTH / VERTICAL_HEIGHT, { ffmpegBin: resolvedFfmpeg as string });
         await renderVerticalCrop(current, verticalPath, clipDir, keyframes, dims.width, dims.height, VERTICAL_WIDTH, VERTICAL_HEIGHT, { run });
         return verticalPath;
       }

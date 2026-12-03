@@ -199,6 +199,87 @@ test("5d: a clip that cannot be rebuilt is skipped with a reason, never sent as 
   }
 });
 
+test("item 6: a vertical auto-edited clip asks for its crop track against the REBUILT file, and it lands in the FCPXML", async () => {
+  const H = await import("./EditorHandoff");
+  const { DEFAULT_EDITOR_SETTINGS } = await import("../../../shared/utils/fcpxml");
+  H.resetSessionHandoff();
+  writes.length = 0;
+  const w = (globalThis as any).window.electronAPI.editor;
+  const realCopyFiles = w.copyFiles;
+  const realFetch = (globalThis as any).fetch;
+  (globalThis as any).fetch = async () => ({ ok: true, json: async () => ({ path: "/engine-temp/job/clip.mp4" }) });
+  w.copyFiles = async (p: { dirPath: string; files: string[] }) => ({ ok: true, copied: [`${p.dirPath}/rebuilt.mp4`] });
+  const seenFaceTrackArgs: unknown[] = [];
+  w.faceTrack = async (p: { file: string; cropAspect: number }) => {
+    seenFaceTrackArgs.push(p);
+    return { ok: true, keyframes: [{ t: 0, x: 0.7, y: 0.5 }] };
+  };
+  try {
+    const vertical = {
+      id: "A-30",
+      path: "/c/A-30-baked.mp4",
+      segments: [{ start: 0, end: 5 }],
+      sourceUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      autoEdited: true,
+      vertical: true,
+      format: "mp4",
+      quality: "1080",
+    };
+    const out = await H.runAfterCutting({ ...DEFAULT_EDITOR_SETTINGS, afterCutting: "finalcut" as const }, {
+      campaignId: "acme",
+      campaignName: "Acme",
+      clipsDir: "/c",
+      clips: [vertical],
+    });
+    assert.equal(out?.ok, true);
+    assert.equal(seenFaceTrackArgs.length, 1);
+    assert.equal((seenFaceTrackArgs[0] as { file: string }).file, "/c/rebuilt.mp4", "the crop track is run against the rebuilt file, not the baked one");
+    assert.match(writes[0].contents, /<param name="position">/, "the crop keyframe landed in the FCPXML");
+  } finally {
+    w.copyFiles = realCopyFiles;
+    delete w.faceTrack;
+    (globalThis as any).fetch = realFetch;
+  }
+});
+
+test("item 6: a vertical clip whose face track fails is still sent, just without a crop pan", async () => {
+  const H = await import("./EditorHandoff");
+  const { DEFAULT_EDITOR_SETTINGS } = await import("../../../shared/utils/fcpxml");
+  H.resetSessionHandoff();
+  writes.length = 0;
+  const w = (globalThis as any).window.electronAPI.editor;
+  const realCopyFiles = w.copyFiles;
+  const realFetch = (globalThis as any).fetch;
+  (globalThis as any).fetch = async () => ({ ok: true, json: async () => ({ path: "/engine-temp/job/clip.mp4" }) });
+  w.copyFiles = async (p: { dirPath: string; files: string[] }) => ({ ok: true, copied: [`${p.dirPath}/rebuilt.mp4`] });
+  w.faceTrack = async () => ({ ok: false, error: "ffmpeg could not be found" });
+  try {
+    const vertical = {
+      id: "A-31",
+      path: "/c/A-31-baked.mp4",
+      segments: [{ start: 0, end: 5 }],
+      sourceUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      autoEdited: true,
+      vertical: true,
+      format: "mp4",
+      quality: "1080",
+    };
+    const out = await H.runAfterCutting({ ...DEFAULT_EDITOR_SETTINGS, afterCutting: "finalcut" as const }, {
+      campaignId: "acme",
+      campaignName: "Acme",
+      clipsDir: "/c",
+      clips: [vertical],
+    });
+    assert.equal(out?.ok, true, "the clip is still sent");
+    assert.equal(out?.skipped?.length ?? 0, 0);
+    assert.doesNotMatch(writes[0].contents, /<param name="position">/);
+  } finally {
+    w.copyFiles = realCopyFiles;
+    delete w.faceTrack;
+    (globalThis as any).fetch = realFetch;
+  }
+});
+
 test("CD2-1: an automatic outcome is tagged with the campaign it ran for", async () => {
   const H = await import("./EditorHandoff");
   const { DEFAULT_EDITOR_SETTINGS } = await import("../../../shared/utils/fcpxml");

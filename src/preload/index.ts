@@ -103,6 +103,8 @@ try {
       reveal: (target: unknown) => ipcRenderer.invoke(IPC.editorReveal, target),
       copyFiles: (payload: unknown) => ipcRenderer.invoke(IPC.editorCopyFiles, payload),
       pathExists: (target: unknown) => ipcRenderer.invoke(IPC.editorPathExists, target),
+      // Auto-edit phase 1 item 5a: vertical-crop keyframes for the FCPXML handoff.
+      faceTrack: (payload: unknown) => ipcRenderer.invoke(IPC.editorFaceTrack, payload),
       // Per-library duplicate tracking for "Add to Final Cut" (assetsLibraryRecord.ts).
       assetsLibraryAdded: (payload: unknown) => ipcRenderer.invoke(IPC.editorAssetsLibraryAdded, payload),
       recordAssetsLibraryAdded: (payload: unknown) => ipcRenderer.invoke(IPC.editorAssetsLibraryRecordAdded, payload),
