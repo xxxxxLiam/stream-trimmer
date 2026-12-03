@@ -486,6 +486,7 @@ function Layout({ active }: { active: boolean }) {
         captionsOn: campaign.captionsOn,
         captionChars: campaign.captionChars,
         captionWords: campaign.captionWords,
+        verticalOn: campaign.verticalOn,
       });
     },
     [campaign, transcript],

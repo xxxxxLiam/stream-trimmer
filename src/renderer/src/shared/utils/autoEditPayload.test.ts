@@ -24,6 +24,18 @@ test("captions are re-timed through the cuts: nothing is said in the removed pau
   assert.ok(cut.length > 0 && cut.every((l) => !l.includes("0:00:03")), "general starts at 1.1s of the cut clip, not 3s");
 });
 
+test("vertical needs no word timing: it carries on its own, even with no transcript at all", () => {
+  const p = buildAutoEditPayload({ transcript: undefined, sections: [{ start: 0, end: 4 }], pauseSetting: "off", captionsOn: false, verticalOn: true });
+  assert.deepEqual(p, { vertical: true });
+});
+
+test("vertical sits alongside pause cuts and captions when all three are on", () => {
+  const p = buildAutoEditPayload({ transcript: lines, sections: [{ start: 0, end: 4 }], pauseSetting: "natural", captionsOn: true, verticalOn: true })!;
+  assert.equal(p.vertical, true);
+  assert.deepEqual(p.keptRanges, [{ start: 0, end: 1.1 }, { start: 2.9, end: 4 }]);
+  assert.match(p.captionsAss!, /Dialogue:/);
+});
+
 test("nothing to bake is no payload: today's download", () => {
   assert.equal(buildAutoEditPayload({ transcript: lines, sections: [{ start: 0, end: 4 }], pauseSetting: "off", captionsOn: false }), undefined);
   assert.equal(buildAutoEditPayload({ transcript: [{ start: 0, end: 4, text: "x" }], sections: [{ start: 0, end: 4 }], pauseSetting: "natural", captionsOn: true }), undefined);

@@ -92,6 +92,9 @@ export const downloadSchema = z.object({
         .min(1)
         .optional(),
       captionsAss: z.string().optional(),
+      // Item 6: crop to vertical. Runs engine-side (face detection + crop render) on the
+      // finished file; nothing to remap renderer-side, unlike keptRanges/captionsAss.
+      vertical: z.boolean().optional(),
     })
     .optional(),
 }).refine(

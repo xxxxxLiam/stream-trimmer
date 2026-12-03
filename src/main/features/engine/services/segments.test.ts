@@ -26,6 +26,7 @@ import {
   lowQualityWithoutSession,
   outPointFailure,
   parseDurationSec,
+  parseVideoDimensions,
   pruneWorkDir,
   resolveSegments,
   sectionArg,
@@ -124,6 +125,12 @@ test("durations read out of ffmpeg's banner and compare within half a second", (
   assert.ok(durationMatches(100.5, 100));
   assert.ok(!durationMatches(100.51, 100));
   assert.ok(!durationMatches(undefined, 100));
+});
+
+test("video dimensions read out of ffmpeg's banner", () => {
+  const text = `  Stream #0:0(und): Video: h264 (High), yuv420p(progressive), 1920x1080 [SAR 1:1 DAR 16:9], 30 fps, 30 tbr`;
+  assert.deepEqual(parseVideoDimensions(text), { width: 1920, height: 1080 });
+  assert.equal(parseVideoDimensions("no banner"), undefined);
 });
 
 function joinHarness(opts: {

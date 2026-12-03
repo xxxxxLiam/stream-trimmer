@@ -9,16 +9,23 @@
 import fs from "node:fs";
 import path from "node:path";
 import { childEnv, resolvedFfmpeg } from "../binaries";
-import { probeDurationSec, runProcess, segmentFileName, type Segment } from "../segments";
+import { probeDurationSec, probeVideoDimensions, runProcess, segmentFileName, type Segment } from "../segments";
 import { publishProgress } from "../progressChannel";
 import { renderAutoEdit } from "./autoEditRender";
+import { renderVerticalCrop } from "./verticalCropRender";
+import { sampleFaceTrack } from "../faceDetect/frameSampler";
+import { smoothFaceTrack, type CropKeyframe } from "../faceDetect/faceCropSmoothing";
 import { DownloadCtx } from "./jobContext";
 import { Workspace } from "./workspace";
+
+/** The brief's fixed vertical output size (item 4, briefs/engine-auto-edit-phase1.md). */
+const VERTICAL_WIDTH = 1080;
+const VERTICAL_HEIGHT = 1920;
 
 /** Whether this request's autoEdit data actually asks for anything (an empty/absent object does not). */
 export function hasAutoEditWork(autoEdit: DownloadCtx["autoEdit"]): boolean {
   if (!autoEdit) return false;
-  return (autoEdit.keptRanges?.length ?? 0) > 1 || Boolean(autoEdit.captionsAss);
+  return (autoEdit.keptRanges?.length ?? 0) > 1 || Boolean(autoEdit.captionsAss) || Boolean(autoEdit.vertical);
 }
 
 /**
@@ -35,8 +42,14 @@ export async function applyAutoEdit(ctx: DownloadCtx, ws: Workspace): Promise<vo
   const assPath = autoEdit!.captionsAss ? path.join(clipDir, "auto-edit-captions.ass") : undefined;
   if (assPath) fs.writeFileSync(assPath, autoEdit!.captionsAss!, "utf8");
   const bakedPath = path.join(clipDir, `auto-edit-output.${ext}`);
+  const verticalPath = path.join(clipDir, `auto-edit-vertical.${ext}`);
+  const sendCmdPath = path.join(clipDir, "vertical-crop.cmds");
 
-  const stepNames = [...(keptRanges.length > 1 ? ["Cutting pauses"] : []), ...(assPath ? ["Adding captions"] : [])];
+  const stepNames = [
+    ...(keptRanges.length > 1 ? ["Cutting pauses"] : []),
+    ...(assPath ? ["Adding captions"] : []),
+    ...(autoEdit!.vertical ? ["Cropping to vertical"] : []),
+  ];
   let stepIndex = 0;
 
   // Every intermediate renderAutoEdit may leave in `clipDir` (its own workDir): trimmed pieces,
@@ -46,6 +59,7 @@ export async function applyAutoEdit(ctx: DownloadCtx, ws: Workspace): Promise<vo
     path.join(clipDir, "auto-edit-cut.mp4"),
     path.join(clipDir, "auto-edit-list.txt"),
     ...(assPath ? [assPath] : []),
+    ...(autoEdit!.vertical ? [sendCmdPath] : []),
   ];
   const cleanup = () => {
     for (const f of intermediates) {
@@ -57,33 +71,48 @@ export async function applyAutoEdit(ctx: DownloadCtx, ws: Workspace): Promise<vo
     }
   };
 
+  const onStep = (label: string) => {
+    stepIndex += 1;
+    publishProgress(jobId, {
+      phase: "processing",
+      percent: 99,
+      message: label,
+      step: { name: label, index: stepIndex, total: stepNames.length },
+    });
+  };
+  const run = (args: string[]) =>
+    job.cancelled ? Promise.resolve({ code: -1, stderr: "cancelled" }) : runProcess(resolvedFfmpeg as string, args, childEnv(), trackChild);
+
+  let deliveredPath = bakedPath;
   try {
     await renderAutoEdit(
       { file: outputPath, keptRanges, assPath },
       bakedPath,
       clipDir,
-      {
-        run: (args) =>
-          job.cancelled
-            ? Promise.resolve({ code: -1, stderr: "cancelled" })
-            : runProcess(resolvedFfmpeg as string, args, childEnv(), trackChild),
-        probeDuration: (file) => probeDurationSec(resolvedFfmpeg as string, file),
-        log: (m) => console.log(`[server] /api/download job=${jobId} auto-edit ${m}`),
-      },
-      (label) => {
-        stepIndex += 1;
-        publishProgress(jobId, {
-          phase: "processing",
-          percent: 99,
-          message: label,
-          step: { name: label, index: stepIndex, total: stepNames.length },
-        });
-      },
+      { run, probeDuration: (file) => probeDurationSec(resolvedFfmpeg as string, file), log: (m) => console.log(`[server] /api/download job=${jobId} auto-edit ${m}`) },
+      onStep,
     );
+
+    if (autoEdit!.vertical) {
+      onStep("Cropping to vertical");
+      const dims = probeVideoDimensions(resolvedFfmpeg as string, bakedPath);
+      if (!dims) throw new Error("Could not read the finished clip's frame size to crop it to vertical.");
+      const samples = await sampleFaceTrack(resolvedFfmpeg as string, bakedPath, dims.width, dims.height);
+      // No face found anywhere (a screen-share, an empty room, a detector miss on every sample):
+      // fall back to a single centered keyframe rather than defaulting to the crop filter's own
+      // top-left-pinned starting position.
+      const keyframes: CropKeyframe[] =
+        samples.length > 0
+          ? smoothFaceTrack(samples, { sourceWidth: dims.width, sourceHeight: dims.height, cropAspect: VERTICAL_WIDTH / VERTICAL_HEIGHT })
+          : [{ t: 0, x: 0.5, y: 0.5 }];
+      await renderVerticalCrop(bakedPath, verticalPath, clipDir, keyframes, dims.width, dims.height, VERTICAL_WIDTH, VERTICAL_HEIGHT, { run });
+      deliveredPath = verticalPath;
+    }
   } finally {
     cleanup();
   }
 
   fs.rmSync(outputPath, { force: true });
-  fs.renameSync(bakedPath, outputPath);
+  fs.renameSync(deliveredPath, outputPath);
+  if (deliveredPath === verticalPath) fs.rmSync(bakedPath, { force: true });
 }
