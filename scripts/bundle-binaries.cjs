@@ -443,6 +443,26 @@ function keepVendoredPotProviderFile(absPath) {
   return true;
 }
 
+// onnxruntime-node ships every platform/arch's native binary under bin/napi-v6/<platform>/<arch>/
+// (567MB total as of 1.31.1: darwin/arm64 is ~87MB, the rest are other OSes/arches this app never
+// runs on). electron-builder packages whatever's on disk for a production dependency regardless of
+// the custom `files` list (same as electron-updater, youtube-dl-exec), so left alone every build
+// would ship all five. Deletes every platform/arch folder except the one this build is actually
+// for. `root` defaults to the real node_modules install; a test passes a fixture dir instead.
+function pruneOnnxRuntimeNode(root = path.join(__dirname, "..", "node_modules", "onnxruntime-node")) {
+  const napiDir = path.join(root, "bin", "napi-v6");
+  if (!fs.existsSync(napiDir)) return;
+  for (const plat of fs.readdirSync(napiDir)) {
+    const platDir = path.join(napiDir, plat);
+    if (!fs.statSync(platDir).isDirectory()) continue;
+    for (const a of fs.readdirSync(platDir)) {
+      if (plat === platform && a === arch) continue;
+      fs.rmSync(path.join(platDir, a), { recursive: true, force: true });
+    }
+    if (plat !== platform) fs.rmSync(platDir, { recursive: true, force: true });
+  }
+}
+
 /** Actually starts the vendored server and confirms it answers, rather than trusting the build to have worked. */
 async function smokeTestPotProvider(entry) {
   const deno = path.join(outDir, process.platform === "win32" ? "deno.exe" : "deno");
@@ -513,6 +533,7 @@ async function main() {
     // (ffmpeg is arch-verified inside bundleFfmpeg. yt-dlp on Linux is a
     // Python zipapp with a `#!` shebang — not an ELF — so we don't run the
     // native-executable check on it.)
+    pruneOnnxRuntimeNode();
     console.log("[bundle-binaries] done");
   } catch (err) {
     console.error("[bundle-binaries] failed:", err.message || err);
@@ -522,4 +543,4 @@ async function main() {
 
 if (require.main === module) main();
 
-module.exports = { removeDanglingBin, keepVendoredPotProviderFile };
+module.exports = { removeDanglingBin, keepVendoredPotProviderFile, pruneOnnxRuntimeNode };
