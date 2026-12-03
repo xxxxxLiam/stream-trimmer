@@ -1,0 +1,63 @@
+/**
+ * File: autoEditPayload.ts
+ * Path: src/renderer/src/shared/utils/autoEditPayload.ts
+ * Description: What the renderer sends with a download so the engine can bake the finished video
+ *   (Engine's `autoEdit { keptRanges, captionsAss }`): the pauses to cut, as ranges on the joined
+ *   clip's own 0-based timeline, and the captions already re-timed through those cuts as an ASS
+ *   document in Clipr's own Glow Caption look. Pure. Zooms and Vertical are not baked yet (the
+ *   engine's render does not take them), so they add nothing here. Nothing to do = no payload.
+ */
+import type { TranscriptLine } from "./clip";
+import { buildCaptionAss } from "./burnCaptionAss";
+import { GLOW_CAPTION_STYLE } from "./burnCaptionStyle";
+import { clampChars, clampWords } from "./captionStyles";
+import { splitCaptions } from "./captionSplit";
+import { applyPauseCuts, type PauseSetting } from "./pauseCuts";
+import { captionWordsInRanges, type TimeRange } from "./transcriptWords";
+
+export type AutoEditPayload = { keptRanges?: TimeRange[]; captionsAss?: string };
+
+/** The horizontal finished video's frame, which the ASS lays out against (libass scales it to the real size). */
+const CANVAS = { width: 1920, height: 1080 };
+
+/** Cut source ranges (in order, each inside one section) as ranges on the joined sections' own timeline. */
+export function toJoinedTimeline(sections: readonly TimeRange[], cuts: readonly TimeRange[]): TimeRange[] {
+  const out: TimeRange[] = [];
+  for (const c of cuts) {
+    let offset = 0;
+    for (const s of sections) {
+      if (c.start >= s.start - 1e-6 && c.end <= s.end + 1e-6) {
+        out.push({ start: offset + (c.start - s.start), end: offset + (c.end - s.start) });
+        break;
+      }
+      offset += Math.max(0, s.end - s.start);
+    }
+  }
+  return out;
+}
+
+export function buildAutoEditPayload(opts: {
+  transcript: readonly TranscriptLine[] | undefined;
+  /** The ranges the file is cut from, in order (the padded sections the download uses). */
+  sections: readonly TimeRange[];
+  pauseSetting: PauseSetting | undefined;
+  captionsOn: boolean | undefined;
+  captionChars?: number;
+  captionWords?: number;
+}): AutoEditPayload | undefined {
+  const lines = opts.transcript ?? [];
+  // Cuts and captions both need the words' own times; a transcript without them can do neither.
+  const timed = lines.some((l) => l.words && l.words.length > 0);
+  if (!timed) return undefined;
+  const setting = opts.pauseSetting ?? "off";
+  const cuts = applyPauseCuts(lines, opts.sections, setting);
+  const cutting = setting !== "off" && cuts.length > opts.sections.length;
+  const out: AutoEditPayload = {};
+  if (cutting) out.keptRanges = toJoinedTimeline(opts.sections, cuts);
+  if (opts.captionsOn) {
+    const words = captionWordsInRanges(lines, cutting ? cuts : opts.sections);
+    const captions = splitCaptions(words, { maxChars: clampChars(opts.captionChars), maxWords: clampWords(opts.captionWords) });
+    if (captions.length > 0) out.captionsAss = buildCaptionAss(captions, GLOW_CAPTION_STYLE, CANVAS);
+  }
+  return out.keptRanges || out.captionsAss ? out : undefined;
+}

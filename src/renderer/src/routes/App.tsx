@@ -49,6 +49,8 @@ import { clipNameFor } from "../features/clips/utils/cutNaming";
 import { createSerialQueue } from "../features/clips/utils/serialQueue";
 import { pickedRangeOf } from "../features/player/utils/pickedRange";
 import { clipSections, effectiveDestination } from "../features/player/utils/clipDestination";
+import { parseProbe, type RawProbe } from "../shared/utils/fcpxml";
+import { buildAutoEditPayload } from "../shared/utils/autoEditPayload";
 import { autoEditSummary } from "../features/settings/utils/autoEdit";
 import { matchingMoment } from "../features/clips/utils/finishBankedCut";
 import { CLIP_PADDING_SEC, padSections } from "../features/clips/utils/padSections";
@@ -376,6 +378,8 @@ function Layout({ active }: { active: boolean }) {
   const recordSaved = useCallback(
     (clipId: string, label: string | undefined, segments: Segment[], projectName?: string, groupId?: string, parentId?: string): SessionClip | null => {
       const newest = getDownloads().find((d) => d.kind === "clip");
+      const finishedVideoNow =
+        !!campaign && campaign.kind !== "location" && effectiveDestination(getClipDestination(), autoEditSummary(campaign) !== "Off") === "video";
       if (newest) {
         annotateDownload(newest.id, {
           campaign: campaign?.name,
@@ -389,12 +393,23 @@ function Layout({ active }: { active: boolean }) {
           videoTitle: info?.title,
           startSec: segments[0]?.start,
           // Auto-edit on with Finished video ticked: History says so. Plain clips keep today's rows.
-          finishedVideo:
-            campaign && campaign.kind !== "location" && effectiveDestination(getClipDestination(), autoEditSummary(campaign) !== "Off") === "video" ? true : undefined,
+          finishedVideo: finishedVideoNow ? true : undefined,
         });
       }
       const saved = getDownloads().find((d) => d.kind === "clip" && d.path);
       if (!saved) return null; // browser download: no file path to hand on
+      // A finished video's own length (after cuts) is read from the file itself, never worked out from the ranges.
+      if (newest?.id === saved.id && finishedVideoNow) {
+        const entryId = saved.id;
+        void window.electronAPI?.editor
+          ?.probe(saved.path)
+          .then((r) => {
+            if (!r.ok) return;
+            const sec = parseProbe(r as unknown as RawProbe).durationSec;
+            if (Number.isFinite(sec) && sec > 0) annotateDownload(entryId, { finishedSeconds: sec });
+          })
+          .catch(() => undefined);
+      }
       // Only when the open video's own transcript carries per-word times: a caption title built
       // from whole-line text would misplace every word's own timing, so there is no fallback.
       // `useTranscriptQueries` drops the fetch's `wordTimings` flag, so a line's own `words` is
@@ -439,6 +454,23 @@ function Layout({ active }: { active: boolean }) {
   // Cut: the clip's name (typed on the lane, else suggested) is the file's name, the row's name and
   // the editor project's name. Marked sections get 5 seconds at both ends; the
   // ranges recorded as used are the marked ones. A range that is a waiting moment marks it cut.
+  // Auto-edit on with Finished video ticked: what the engine bakes in. Never for a location, and never for a
+  // dub track (Liam, 3 Dec: dub clips are not pause-cut). Nothing to bake = undefined = today's download.
+  const autoEditFor = useCallback(
+    (sections: Segment[], language: string | undefined) => {
+      if (language || !campaign || campaign.kind === "location") return undefined;
+      if (effectiveDestination(getClipDestination(), autoEditSummary(campaign) !== "Off") !== "video") return undefined;
+      return buildAutoEditPayload({
+        transcript: transcript ?? undefined,
+        sections: sections.map((s) => ({ start: s.start, end: s.end })),
+        pauseSetting: campaign.pauseSetting,
+        captionsOn: campaign.captionsOn,
+        captionChars: campaign.captionChars,
+        captionWords: campaign.captionWords,
+      });
+    },
+    [campaign, transcript],
+  );
   const cutClip = useCallback(
     async (segments: Segment[], retryName?: string) => {
       if (!videoId || segments.length === 0) return;
@@ -466,7 +498,7 @@ function Layout({ active }: { active: boolean }) {
       try {
         for (const plan of languagePlansRef.current) {
           const fileName = nameForLanguage(name, plan);
-          const ok = await download({ segments: toCut, clipId: fileName, audioLanguage: plan.language });
+          const ok = await download({ segments: toCut, clipId: fileName, audioLanguage: plan.language, autoEdit: autoEditFor(toCut, plan.language) });
           if (!ok) break;
           if (!madeAny && cutCampaignId) {
             recordUse(videoId, segments, groupId, cutCampaignId);
@@ -483,7 +515,7 @@ function Layout({ active }: { active: boolean }) {
         setMakingClipId(null);
       }
     },
-    [videoId, campaign, info?.title, downloads, duration, download, recordUse, recordSaved, handOff],
+    [videoId, campaign, info?.title, downloads, duration, download, recordUse, recordSaved, handOff, autoEditFor],
   );
   // Clips are made one after another. Pressing Clip hands the marked sections over and clears them at
   // once, so the next clip can be marked while this one is making (a failed clip has its own Retry).
@@ -514,7 +546,7 @@ function Layout({ active }: { active: boolean }) {
       setMakingClipId(clip.id);
       try {
         for (const plan of languagePlansRef.current) {
-          const ok = await download({ segments: clip.segments, clipId: nameForLanguage(baseId, plan), audioLanguage: plan.language });
+          const ok = await download({ segments: clip.segments, clipId: nameForLanguage(baseId, plan), audioLanguage: plan.language, autoEdit: autoEditFor(clip.segments, plan.language) });
           if (!ok) break;
           madeAny = true;
           // The Final Cut clip carries the clip's name, the file's, not the bank id.
@@ -528,7 +560,7 @@ function Layout({ active }: { active: boolean }) {
       }
       return madeAny;
     },
-    [download, recordSaved, handOff, campaign?.kind],
+    [download, recordSaved, handOff, campaign?.kind, autoEditFor],
   );
   // The same line as Clip: a banked moment made while a clip is making waits its turn.
   const cutBanked = (clip: BankedClip, projectName?: string) => cutQueue.current.enqueue(() => cutBankedNow(clip, projectName));
