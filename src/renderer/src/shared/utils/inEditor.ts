@@ -5,7 +5,7 @@
  *   shows the file; with an editor chosen it sends that clip the way a new clip is sent.
  */
 import { sourceLinkFor } from "./videoSource";
-import { settingsWithDestination, type ClipDestination } from "../../features/player/utils/clipDestination";
+import { savesOnly, settingsWithDestination, type ClipDestination } from "../../features/player/utils/clipDestination";
 import type { HandoffContext } from "../../features/handoff/components/EditorHandoff";
 import type { DownloadEntry } from "./downloads";
 import { DEFAULT_EDITOR_SETTINGS, type EditorHandoffSettings } from "./fcpxml";
@@ -26,7 +26,7 @@ export function planInEditor(
   host: InEditorHost,
   destination: ClipDestination,
 ): { settings: EditorHandoffSettings; ctx: HandoffContext } | null {
-  if (!entry.path || destination === "folder") return null;
+  if (!entry.path || savesOnly(destination)) return null;
   // The clip's own campaign decides, never the active one: a Nova clip reopened while Acme is open goes
   // to Nova's library and event.
   const other = Boolean(entry.campaignId) && entry.campaignId !== host.campaignId;

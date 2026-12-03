@@ -15,7 +15,7 @@ import { CaretIcon } from "./TransportIcons";
 import { Check2, ChevronLeft, ChevronRight, Folder } from "react-bootstrap-icons";
 import { useNextClipName } from "../../../modules/layout/hooks/useNextClipName";
 import { audioButtonLabel, makesText, nameForLanguage, planLanguages, shortenPath, toggleLanguage, type AudioTrackInfo } from "../../../shared/utils/audioLanguages";
-import { destinationLabel } from "../utils/clipDestination";
+import { destinationLabel, whereClipsGo } from "../utils/clipDestination";
 
 /** What the Clip arrow's second pages need: the clips folder and the video's audio languages. Absent = the plain list. */
 export type ClipOptions = {
@@ -125,26 +125,50 @@ export default function ClipButton({ openUp = false, listenForKey = false, optio
           {(!paged && !c.savesTo) || (paged && page === "where") ? (
             <div className="max-h-[320px] overflow-y-auto">
               {!paged ? <MenuLabel>Where clips go</MenuLabel> : null}
-              {c.destinations.map((d) => (
-                <MenuItem
-                  key={d.id}
-                  checked={c.destination === d.id}
-                  leading={<Check2 width={14} height={14} aria-hidden="true" focusable="false" />}
-                  disabled={d.soon}
-                  aria-disabled={d.soon || undefined}
-                  trailing={d.soon ? "Coming soon" : d.id === "folder" && options ? shortenPath(options.folder) || undefined : undefined}
-                  className={d.soon ? "text-disabled hover:bg-transparent" : undefined}
-                  onClick={async () => {
-                    c.setDestination(d.id);
-                    if (d.id === "folder" && options?.onPickFolder) {
-                      const r = await options.onPickFolder();
-                      setProblem(typeof r === "string" ? r : "");
-                    }
-                  }}
-                >
-                  {d.id === "folder" && paged ? "Folder on this computer" : d.label}
-                </MenuItem>
-              ))}
+              {(() => {
+                const { first, editors } = whereClipsGo(c.destinations, c.autoEditOn);
+                const row = (d: (typeof first)[number]) => (
+                  <MenuItem
+                    key={d.id}
+                    checked={c.destination === d.id}
+                    leading={<Check2 width={14} height={14} aria-hidden="true" focusable="false" />}
+                    disabled={d.soon}
+                    aria-disabled={d.soon || undefined}
+                    trailing={d.soon ? "Coming soon" : d.id === "folder" && options ? shortenPath(options.folder) || undefined : undefined}
+                    className={d.soon ? "text-disabled hover:bg-transparent" : undefined}
+                    onClick={async () => {
+                      c.setDestination(d.id);
+                      if (d.id === "folder" && options?.onPickFolder) {
+                        const r = await options.onPickFolder();
+                        setProblem(typeof r === "string" ? r : "");
+                      }
+                    }}
+                  >
+                    {d.id === "video" ? (
+                      <span className="flex min-w-0 flex-col">
+                        <span>Finished video</span>
+                        {options ? <span className="truncate text-meta text-fg-dim">{shortenPath(options.folder) || "Choose a folder"}</span> : null}
+                      </span>
+                    ) : d.id === "capcut" && c.autoEditOn ? (
+                      <span className="flex min-w-0 flex-col">
+                        <span>CapCut</span>
+                        <span className="truncate text-meta text-fg-dim">Video and a captions file</span>
+                      </span>
+                    ) : d.id === "folder" && paged ? (
+                      "Folder on this computer"
+                    ) : (
+                      d.label
+                    )}
+                  </MenuItem>
+                );
+                return (
+                  <>
+                    {first.map(row)}
+                    {editors.length ? <MenuLabel>Send to an editor</MenuLabel> : null}
+                    {editors.map(row)}
+                  </>
+                );
+              })()}
               {problem ? (
                 <div role="alert" className="px-2.5 py-1.5 text-meta text-error">
                   {problem}
