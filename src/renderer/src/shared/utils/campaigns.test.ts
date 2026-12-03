@@ -201,6 +201,21 @@ test("a new campaign's id is not a function of its name, so a reused name never 
   assert.equal(c.id, "y");
 });
 
+test("pauseSetting: unset and \"off\" both load as unset (today's behaviour, byte for byte); a real setting round-trips", () => {
+  const [unset, off, natural, tight, bad] = normalizeCampaigns([
+    { id: "a", name: "A" },
+    { id: "b", name: "B", pauseSetting: "off" },
+    { id: "c", name: "C", pauseSetting: "natural" },
+    { id: "d", name: "D", pauseSetting: "tight" },
+    { id: "e", name: "E", pauseSetting: "loud" },
+  ]);
+  assert.equal("pauseSetting" in unset, false);
+  assert.equal("pauseSetting" in off, false, "a stored \"off\" normalizes the same as unset, not kept as its own value");
+  assert.equal(natural.pauseSetting, "natural");
+  assert.equal(tight.pauseSetting, "tight");
+  assert.equal("pauseSetting" in bad, false, "junk value is dropped, not stored");
+});
+
 test("ids already stored (slugs from older versions) load and update unchanged", () => {
   const old = normalizeCampaigns([{ id: "acme-q4", name: "Acme Q4", usedRanges: {} }]);
   assert.equal(old[0].id, "acme-q4");
