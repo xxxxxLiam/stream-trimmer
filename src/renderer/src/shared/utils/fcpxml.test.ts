@@ -976,6 +976,73 @@ test("the cut project validates against the FCPXML 1.10 DTD", { skip: !hasXmllin
   assert.equal(validate(xml), "");
 });
 
+// ---- auto-edit phase 1: punch-in zoom as a keyframed scale (item 4b) -------------------------
+
+test("the punch-in zoom becomes a keyframed scale on the piece after the cut: 1x up to the cut, a snap to 1.1x held through the sentence, released back to 1x a frame later", () => {
+  const xml = buildFcpxml({
+    eventName: "Raw",
+    clips: [{ ...clip(), captionWords: PAUSE_WORDS }],
+    project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural" },
+  });
+  const pieces = [...xml.matchAll(/<asset-clip ref="a1"[\s\S]*?<\/asset-clip>|<asset-clip ref="a1"[^>]*\/>/g)].slice(1);
+  assert.equal(pieces.length, 2);
+  assert.doesNotMatch(pieces[0][0], /<adjust-transform\b/, "the clip's first piece, right after no cut, gets no zoom");
+  const [transform] = pieces[1][0].match(/<adjust-transform\b[\s\S]*?<\/adjust-transform>/) ?? [];
+  assert.ok(transform, "the second piece carries the zoom");
+  assert.match(transform, /<param name="scale">/);
+  const fps = { num: 30, den: 1 }; // the project's own timeline rate (PROJECT.timeline.fps), not the asset's
+  const keyframes = [...transform!.matchAll(/<keyframe time="([^"]+)" value="([^"]+)"/g)].map((m) => [m[1], m[2]]);
+  assert.deepEqual(keyframes, [
+    [formatTime(secondsToFrames(1.0, fps), fps), "1 1"],
+    [formatTime(secondsToFrames(1.0, fps) + 1, fps), "1.1 1.1"],
+    [formatTime(secondsToFrames(2.0, fps), fps), "1.1 1.1"],
+    [formatTime(secondsToFrames(2.0, fps) + 1, fps), "1 1"],
+  ]);
+});
+
+test("negative control: without pauseSetting (off, no cut), there is no zoom at all", () => {
+  const xml = buildFcpxml({
+    eventName: "Raw",
+    clips: [{ ...clip(), captionWords: PAUSE_WORDS }],
+    project: { ...PROJECT, captionStyle: CAPTION_STYLE },
+  });
+  assert.doesNotMatch(xml, /<keyframeAnimation>/);
+});
+
+test("a look clip skips the zoom rather than emitting a second adjust-transform (DTD allows only one per asset-clip)", () => {
+  const look = parseLook(sampleExport());
+  const xml = buildFcpxml({
+    eventName: "Raw",
+    clips: [{ ...clip(), captionWords: PAUSE_WORDS }],
+    project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural", look },
+  });
+  assert.doesNotMatch(xml, /<keyframeAnimation>/, "the look's own, static adjust-transform wins; the zoom is skipped, not merged");
+  assert.equal((xml.match(/<adjust-transform\b/g) ?? []).length, 2, "still one look per piece, same as before this PR");
+});
+
+test("negative control: with no sentence end in the kept range, the zoom holds to the piece's own end (no release keyframe)", () => {
+  const words: CaptionWord[] = [w(0, 0.3, "Hello"), w(0.3, 0.6, "friend."), w(1.1, 1.4, "so"), w(1.4, 1.7, "today")]; // no . ? ! after the cut
+  const xml = buildFcpxml({
+    eventName: "Raw",
+    clips: [{ ...clip(), captionWords: words }],
+    project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural" },
+  });
+  const pieces = [...xml.matchAll(/<asset-clip ref="a1"[\s\S]*?<\/asset-clip>|<asset-clip ref="a1"[^>]*\/>/g)].slice(1);
+  const [transform] = pieces[1][0].match(/<adjust-transform\b[\s\S]*?<\/adjust-transform>/) ?? [];
+  const keyframes = [...transform!.matchAll(/<keyframe time="([^"]+)" value="([^"]+)"/g)];
+  assert.equal(keyframes.length, 3, "start, snap, and a hold to the piece's own end — no release, since nothing releases it early");
+  assert.equal(keyframes[2][2], "1.1 1.1");
+});
+
+test("the zoom-bearing project validates against the FCPXML 1.10 DTD", { skip: !hasXmllint }, () => {
+  const xml = buildFcpxml({
+    eventName: "Raw",
+    clips: [{ ...clip(), captionWords: PAUSE_WORDS }],
+    project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural" },
+  });
+  assert.equal(validate(xml), "");
+});
+
 // ---- layouts: where clips and projects land in the editor ------------------------------------
 
 const DAY1 = new Date(2026, 10, 25, 9).getTime();
