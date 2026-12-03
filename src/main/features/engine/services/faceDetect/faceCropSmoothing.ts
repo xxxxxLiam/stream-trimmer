@@ -1,12 +1,13 @@
 /**
  * File: faceCropSmoothing.ts
- * Path: src/renderer/src/shared/utils/faceCropSmoothing.ts
+ * Path: src/main/features/engine/services/faceDetect/faceCropSmoothing.ts
  * Description: Auto-edit phase 1 item 6: turns raw, per-frame face-position samples (from
- *   whatever local detector ends up wired in — the choice is still open, briefs/
- *   engine-auto-edit-phase1.md item 4) into a smoothed, clamped set of vertical-crop
- *   keyframes. Deliberately detector-agnostic: it only needs a face CENTER as a fraction
- *   of the source frame (0-1, not pixels), so it can be built and tested before that
- *   decision lands, and reused unchanged once a real detector feeds it.
+ *   frameSampler.ts, which runs the YuNet detector via onnxruntime-node) into a smoothed,
+ *   clamped set of vertical-crop keyframes. Deliberately detector-agnostic in its own math
+ *   (only needs a face CENTER as a fraction of the source frame, 0-1, not pixels) — it was
+ *   built and tested before the detector was picked, and lives in the main process (not
+ *   renderer, where it first landed in PR #360) because both frame-sampling and detection
+ *   only ever run there; the renderer only ever receives the finished CropKeyframe[].
  */
 
 export interface FaceSample {
