@@ -11,10 +11,10 @@ import PanelTabStrip from "./PanelTabStrip";
 import { forgetPanelLayoutForTest } from "../hooks/usePanelLayoutState";
 import { clearPanelsForTest, getPanel, listPanels, registerPanel } from "../utils/panelRegistry";
 
-test("the feature panels register themselves: Videos | Transcript | Markers, Export | History, Preview over Timeline", () => {
+test("the feature panels register themselves: Videos | Transcript | Markers, Export | Captions | History, Preview over Timeline", () => {
   assert.deepEqual(
     listPanels().map((p) => `${p.group}:${p.id}`),
-    ["left:videos", "left:transcript", "left:markers", "right:export", "right:history", "centre:preview", "centre:timeline"],
+    ["left:videos", "left:transcript", "left:markers", "right:export", "right:captions", "right:history", "centre:preview", "centre:timeline"],
   );
   assert.equal(getPanel("export")?.title, "Export", "the right panel is called Export, not Clips");
 });

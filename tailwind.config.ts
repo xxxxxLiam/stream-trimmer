@@ -140,6 +140,8 @@ export default {
         sans: ['"Inter Variable"', "Inter", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "system-ui", "sans-serif"],
         // There is no monospace in the app: the old class resolves to Inter's tabular figures.
         mono: ['"Inter Variable"', "Inter", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "system-ui", "sans-serif"],
+        // The starter caption card previews Glow Caption in its own condensed face (a Mac font; Arial Narrow elsewhere).
+        caption: ["\"Avenir Next Condensed\"", "\"Arial Narrow\"", "sans-serif"],
         arabic: [
           "Geeza Pro",
           "Al Bayan",

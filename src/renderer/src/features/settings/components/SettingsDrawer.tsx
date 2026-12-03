@@ -23,8 +23,7 @@ import { useSettingsController } from "../hooks/useSettingsController";
 import { useFinalCutLayout } from "../hooks/useFinalCutLayout";
 import SettingsAutoEdit from "./SettingsAutoEdit";
 import { autoEditSummary, lookSummary } from "../utils/autoEdit";
-import { loadCaptionStyles } from "../../../shared/utils/captionStyles";
-import { useFinalCutCaptions } from "../hooks/useFinalCutCaptions";
+import { captionStyleName, loadCaptionStyles } from "../../../shared/utils/captionStyles";
 import { useFinalCutLook } from "../hooks/useFinalCutLook";
 import { useClipDestination } from "../../player/hooks/useClipDestination";
 import { campaignClipsDir, campaignNameProblems, type Campaign } from "../../../shared/utils/campaigns";
@@ -54,11 +53,13 @@ export type SettingsDrawerProps = {
   tracks?: AudioTrack[];
   /** Title of the open video, used as the sample in the layout preview. */
   videoTitle?: string;
+  /** Show the Captions tab (the Look line on the Auto-edit page goes there). */
+  onOpenCaptions?: () => void;
   /** Any campaign's Final Cut settings, and writing them. */
   editor: { settingsFor: (campaignId: string) => EditorHandoffSettings; onChange: (campaignId: string, s: EditorHandoffSettings) => void };
 };
 
-export default function SettingsDrawer({ open, onClose, startAt, tracks, editor, videoTitle }: SettingsDrawerProps) {
+export default function SettingsDrawer({ open, onClose, startAt, tracks, editor, videoTitle, onOpenCaptions }: SettingsDrawerProps) {
   const c = useSettingsController({ open, onClose, startAt });
   const cookies = useCookieDropMutations();
   const connection = useYouTubeConnection();
@@ -75,7 +76,6 @@ export default function SettingsDrawer({ open, onClose, startAt, tracks, editor,
   const look = useFinalCutLook(activeCampaign, c.campaigns, () => {
     if (activeCampaign && activeFcp) editor.onChange(activeCampaign.id, { ...activeFcp, timelineFormat: { ...activeFcp.timelineFormat, kind: "look" } });
   });
-  const captions = useFinalCutCaptions(activeCampaign, c.campaigns);
   const layout = useFinalCutLayout(
     activeCampaign,
     {
@@ -153,7 +153,7 @@ export default function SettingsDrawer({ open, onClose, startAt, tracks, editor,
       />
     );
   } else if (view.kind === "autoedit" && campaign) {
-    const styleName = loadCaptionStyles().find((x) => x.id === campaign.captionStyleId)?.name ?? null;
+    const styleName = captionStyleName(campaign.captionStyleId, loadCaptionStyles());
     body = (
       <SettingsAutoEdit
         campaignName={campaign.name}
@@ -162,6 +162,7 @@ export default function SettingsDrawer({ open, onClose, startAt, tracks, editor,
         zooms={campaign.zoomsOn === true}
         vertical={campaign.verticalOn === true}
         look={lookSummary(styleName, campaign.captionChars, campaign.captionWords)}
+        onOpenLook={onOpenCaptions}
         onPause={(pause) => c.campaigns.update(campaign.id, { pauseSetting: pause === "off" ? undefined : pause })}
         onCaptions={() => c.campaigns.update(campaign.id, { captionsOn: campaign.captionsOn === true ? undefined : true })}
         onZooms={() => c.campaigns.update(campaign.id, { zoomsOn: campaign.zoomsOn === true ? undefined : true })}

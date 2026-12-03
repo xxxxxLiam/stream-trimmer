@@ -8,12 +8,29 @@
  */
 import { parseCaptionStyle, type CaptionStyle } from "../../../../common/utils/captionLook";
 import { FCP_LOOK_MAX_BYTES } from "../../../../common/types/fcpLook";
+import { GLOW_CAPTION_STYLE } from "./burnCaptionStyle";
 import { splitCaptionText } from "./captionSplit";
 import { readSetting, writeSetting } from "./persist";
 
 export type SavedCaptionStyle = { id: string; name: string; style: CaptionStyle; addedAt: number };
 
 export const KEY_CAPTION_STYLES = "clipper.captionStyles";
+
+/** Clipr's own starter look (the finished video burns it in). A campaign that picks it stores this id as captionStyleId. */
+export const GLOW_STYLE_ID = GLOW_CAPTION_STYLE.id;
+
+export type CaptionCard = { id: string; name: string };
+
+/** The cards in the Captions tab: Glow Caption first, then every style the user has uploaded. */
+export function captionCards(saved: readonly Pick<SavedCaptionStyle, "id" | "name">[]): CaptionCard[] {
+  return [{ id: GLOW_STYLE_ID, name: GLOW_CAPTION_STYLE.name }, ...saved.map((s) => ({ id: s.id, name: s.name }))];
+}
+
+/** The name of the chosen style, or null when none is chosen (or the saved one is gone). */
+export function captionStyleName(id: string | undefined, saved: readonly Pick<SavedCaptionStyle, "id" | "name">[]): string | null {
+  if (!id) return null;
+  return captionCards(saved).find((c) => c.id === id)?.name ?? null;
+}
 
 export const CAPTION_CHARS = { min: 6, max: 40, def: 16 } as const;
 export const CAPTION_WORDS = { min: 1, max: 6, def: 3 } as const;
