@@ -35,8 +35,8 @@ test("App sends the payload only for the original track of a non-location campai
   const app = readFileSync("src/renderer/src/routes/App.tsx", "utf8");
   assert.match(app, /if \(language \|\| !campaign \|\| campaign\.kind === "location"\) return undefined;/);
   assert.match(app, /effectiveDestination\(getClipDestination\(\), autoEditSummary\(campaign\) !== "Off"\) !== "video"\) return undefined/);
-  assert.match(app, /autoEdit: autoEditFor\(toCut, plan\.language\)/);
-  assert.match(app, /autoEdit: autoEditFor\(clip\.segments, plan\.language\)/);
+  assert.match(app, /const autoEdit = autoEditFor\(toCut, plan\.language\)/);
+  assert.match(app, /const autoEdit = autoEditFor\(clip\.segments, plan\.language\)/);
   const dl = readFileSync("src/renderer/src/modules/clipper/hooks/useClipDownloadMutations.ts", "utf8");
   assert.match(dl, /opts\?\.autoEdit \? \{ autoEdit: opts\.autoEdit \} : \{\}/);
 });

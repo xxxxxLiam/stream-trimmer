@@ -35,6 +35,7 @@ import {
   type SessionClip,
 } from "../../../shared/utils/fcpxml";
 import { writeClipboard } from "../../../shared/utils/handoff";
+import { rebuildUncutClip } from "../../../shared/utils/handoffRebuild";
 import { parseLook } from "../../../../../common/utils/fcpLook";
 import { normalizeCampaigns } from "../../../shared/utils/campaigns";
 import { KEY_LOOK_MIGRATED, loadSavedLooks, lookForCampaign } from "../../../shared/utils/fcpLooks";
@@ -198,10 +199,27 @@ async function exportNamed(
   const campaignEvent = layout ? structured?.mediaEvent ?? "" : eventName;
   // Without a layout, each clip carries the keyword the old layout gives its source video.
   const keyword = layout ? "" : importLayout(structured ?? {}, ctx).keyword;
-  const clips = ctx.clips.map((c) => {
+  const named = ctx.clips.map((c) => {
     const withTitle = layout ? { ...c, sourceTitle: c.sourceTitle ?? ctx.sourceTitle } : { ...c, keyword: c.keyword ?? keyword };
     return typedProjectNames.has(c.id) ? { ...withTitle, projectName: typedProjectNames.get(c.id) } : withTitle;
   });
+  // Auto-edit phase 1 item 5d: an auto-edited clip's `path` is the BAKED file. Final Cut needs the
+  // plain joined clip, which was never saved (Liam's decision), so it is rebuilt fresh here. A
+  // clip that cannot be rebuilt is skipped, never sent as the baked file pretending to be raw media.
+  const rebuildSkipped: { id: string; reason: string }[] = [];
+  const clips: SessionClip[] = [];
+  for (const c of named) {
+    if (!c.autoEdited) {
+      clips.push(c);
+      continue;
+    }
+    const rebuilt = await rebuildUncutClip(c, api, ctx.clipsDir as string);
+    if (rebuilt) clips.push({ ...c, path: rebuilt });
+    else rebuildSkipped.push({ id: c.id, reason: "Could not rebuild the uncut version to send to an editor." });
+  }
+  if (clips.length === 0) {
+    return { ok: false, message: "No clips could be rebuilt to send to an editor.", skipped: rebuildSkipped };
+  }
   let built;
   try {
     const library = structured?.fcpLibrary.trim() || undefined;
@@ -222,15 +240,16 @@ async function exportNamed(
       { library, libraryExists, layout, project: structured ? projectOptions(structured, ctx) : undefined },
     );
   } catch (err) {
-    return { ok: false, message: err instanceof Error ? err.message : String(err) };
+    return { ok: false, message: err instanceof Error ? err.message : String(err), skipped: rebuildSkipped };
   }
+  const skipped = [...rebuildSkipped, ...built.skipped];
   const written = await api.writeFcpxml({
     dirPath: ctx.clipsDir as string,
     filename: built.filename,
     contents: built.xml,
   });
   if (!written.ok || !written.path) {
-    return { ok: false, message: written.error ?? "The editor file could not be saved.", skipped: built.skipped };
+    return { ok: false, message: written.error ?? "The editor file could not be saved.", skipped };
   }
   const count = `${built.included} ${built.included === 1 ? "clip" : "clips"}`;
   const projects =
@@ -238,16 +257,16 @@ async function exportNamed(
       ? ` and ${built.projectNames.length} ${built.projectNames.length === 1 ? "project" : "projects"}`
       : "";
   if (!openWith) {
-    return { ok: true, message: `Saved ${written.path.split(/[\\/]/).pop() ?? built.filename} with ${count}${projects}.`, skipped: built.skipped, path: written.path };
+    return { ok: true, message: `Saved ${written.path.split(/[\\/]/).pop() ?? built.filename} with ${count}${projects}.`, skipped, path: written.path };
   }
   const opened = await api.openWith({ app: openWith, file: written.path });
   if (!opened.ok) {
-    return { ok: false, message: opened.error ?? "The editor would not open.", skipped: built.skipped, path: written.path };
+    return { ok: false, message: opened.error ?? "The editor would not open.", skipped, path: written.path };
   }
   return {
     ok: true,
     message: `Saved ${built.filename} with ${count}${projects} and sent it to Final Cut Pro.`,
-    skipped: built.skipped,
+    skipped,
     path: written.path,
   };
 }
