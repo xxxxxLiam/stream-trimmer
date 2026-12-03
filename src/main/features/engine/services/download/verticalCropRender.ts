@@ -46,7 +46,10 @@ export function cropSendCmdScript(keyframes: readonly CropKeyframe[], box: CropB
     .map((k) => {
       const { x, y } = clampedTopLeft(k, box, sourceWidth, sourceHeight);
       const t = k.t.toFixed(3);
-      return `${t} mycrop x '${x}';\n${t} mycrop y '${y}';`;
+      // sendcmd's target is the FILTER NAME (as it appears in the graph, "crop@mycrop"), not the
+      // bare instance label after the "@" — "mycrop" alone never matches, so the crop silently
+      // never receives a command and stays at its initial position the whole render.
+      return `${t} crop@mycrop x '${x}';\n${t} crop@mycrop y '${y}';`;
     })
     .join("\n");
 }

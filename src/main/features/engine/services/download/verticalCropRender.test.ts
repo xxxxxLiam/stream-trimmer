@@ -33,8 +33,8 @@ test("the sendcmd script has one x/y pair per keyframe, clamped inside the sourc
   const script = cropSendCmdScript(keyframes, box, 1000, 1000);
   const lines = script.split("\n");
   assert.equal(lines.length, 4);
-  assert.match(lines[0], /^0\.000 mycrop x '0';$/);
-  assert.match(lines[2], /^1\.000 mycrop x '800';$/); // 1000 - 200
+  assert.match(lines[0], /^0\.000 crop@mycrop x '0';$/);
+  assert.match(lines[2], /^1\.000 crop@mycrop x '800';$/); // 1000 - 200
 });
 
 test("verticalCropArgs builds a crop-then-scale filter and never mutates the source path in place", () => {

@@ -271,7 +271,12 @@ function reportYtDlpVersion(binPath, channel) {
 // package uses). Assets are gzip'd single binaries named
 // `ffmpeg-<platform>-<arch>[.exe].gz`.
 async function bundleFfmpeg() {
-  const tag = "b6.0"; // pinned static build
+  // b6.0's libavfilter (9.3.100) doesn't implement the crop filter's x/y as a runtime sendcmd
+  // command at all (confirmed: it replies "Function not implemented" and the vertical crop,
+  // item 6, never moves) — b6.1.1's libavfilter (9.12.100) does. b6.1.1 is also what the
+  // upstream ffmpeg-static npm package itself now pins (its own binary-release-tag), so this
+  // isn't jumping ahead of it.
+  const tag = "b6.1.1"; // pinned static build
   let assetPlatform;
   if (platform === "darwin") assetPlatform = "darwin";
   else if (platform === "win32") assetPlatform = "win32";
