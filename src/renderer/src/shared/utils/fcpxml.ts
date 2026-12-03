@@ -19,6 +19,7 @@
 import type { Look } from "../../../../common/utils/fcpLook";
 import type { CaptionStyle } from "../../../../common/utils/captionLook";
 import { splitCaptions, type Caption, type CaptionWord } from "./captionSplit";
+import { pauseCutRanges, type PauseSetting } from "./pauseCuts";
 
 /**
  * The FCPXML version this generator writes. When a project carries the user's
@@ -529,16 +530,6 @@ function captionTitleXml(style: CaptionStyle, caption: Caption, fps: Rational, u
   );
 }
 
-/** Every caption title for one clip, split from its words with the project's own limits. */
-function captionTitlesFor(clip: Pick<FcpClip, "captionWords">, project: FcpxmlProject, fps: Rational, idSeed: string): string[] {
-  if (!project.captionStyle || !clip.captionWords || clip.captionWords.length === 0) return [];
-  const captions = splitCaptions(clip.captionWords, {
-    maxChars: project.captionMaxChars,
-    maxWords: project.captionMaxWords,
-  });
-  return captions.map((c, i) => captionTitleXml(project.captionStyle as CaptionStyle, c, fps, `cts-${idSeed}-${i + 1}`));
-}
-
 /** Newlines inside an attribute would be normalised away by XML; use a space. */
 function attrText(text: string): string {
   return xmlEscape(noEmDash(text).replace(/\s+/g, " ").trim());
@@ -661,6 +652,15 @@ export interface FcpxmlProject {
   /** Caption limits; defaults match captionStyles.ts's (16 chars, 3 words). */
   captionMaxChars?: number;
   captionMaxWords?: number;
+  /**
+   * Auto-edit phase 1 (briefs/engine-auto-edit-phase1.md item 1): "off" (the default, and the
+   * only setting on a clip with no captionWords) emits one asset-clip spanning the whole file,
+   * byte for byte as before pause cutting existed. Natural/Tight split it into several
+   * back-to-back asset-clips of the SAME file — a non-destructive ripple cut Final Cut shows
+   * as real, editable clips — whenever pauseCutRanges actually finds a gap to cut; dub lines
+   * are only ever attached when there is no cut (see auto-edit-phase1 memory).
+   */
+  pauseSetting?: PauseSetting;
   /** Event that will hold the projects. */
   eventName: string;
   namePattern: string;
@@ -1002,10 +1002,29 @@ export function buildFcpxml(input: FcpxmlInput): string {
       if (tlFrames < 1) throw new Error(`${clip.id}: the file is shorter than one timeline frame`);
       const tlDuration = formatTime(tlFrames, tl.fps);
       const lookClip = input.project.look?.clip;
-      const captionLines = captionTitlesFor(clip, input.project, tl.fps, assetId);
-      if (captionLines.length > 0) captionStyleUsed = true;
-      // Every other language of this clip, parked on lanes under the picture and switched off: enable the
-      // one wanted and mute the other, all inside this one project.
+      // A dub's own timing was never built against pause cuts (a different language's speech
+      // doesn't share the same gaps), so a clip with a dub never gets cut at all: Liam's own
+      // decision (plans/decisions-current.md, 3 Dec) is to keep it whole and in sync, with a
+      // short note saying why, rather than cut the picture and risk the dub drifting.
+      const hasDub = input.clips.some((d) => d.parentId === clip.id);
+      const pauseOn = input.project.pauseSetting && input.project.pauseSetting !== "off";
+      const dubSkipNote = hasDub && pauseOn ? "Pause cuts skipped: this clip has a dubbed language track, kept whole so the dub stays in sync." : "";
+      // Every piece of the asset's own 0-based timeline to keep, once pauses are cut: one piece
+      // (the whole clip, unchanged) when the setting is off, there are no words to cut by, or a
+      // dub makes a cut unsafe.
+      const kept =
+        pauseOn && !hasDub && clip.captionWords?.length
+          ? pauseCutRanges(clip.captionWords, input.project.pauseSetting as PauseSetting, { start: 0, end: assetSec })
+          : [{ start: 0, end: assetSec }];
+      const cutting = kept.length > 1;
+      const allCaptions =
+        input.project.captionStyle && clip.captionWords && clip.captionWords.length > 0
+          ? splitCaptions(clip.captionWords, {
+              maxChars: input.project.captionMaxChars,
+              maxWords: input.project.captionMaxWords,
+            })
+          : [];
+      if (allCaptions.length > 0) captionStyleUsed = true;
       const dubLines = input.clips.flatMap((d, di) => {
         if (d.parentId !== clip.id) return [];
         const dubFrames = Math.min(tlFrames, secondsToFrames(d.media.durationSec, tl.fps));
@@ -1015,6 +1034,51 @@ export function buildFcpxml(input: FcpxmlInput): string {
             `duration="${formatTime(dubFrames, tl.fps)}" enabled="0" tcFormat="NDF"/>`,
         ];
       });
+
+      const projectNotes = [notes, dubSkipNote].filter(Boolean).join("\n");
+      let spineClips: string;
+      let sequenceDuration: string;
+      if (!cutting) {
+        const captionLines = allCaptions.map((c, i) =>
+          captionTitleXml(input.project!.captionStyle as CaptionStyle, c, tl.fps, `cts-${assetId}-${i + 1}`),
+        );
+        sequenceDuration = tlDuration;
+        spineClips =
+          `            <asset-clip ref="${assetId}" offset="0s" name="${name}" start="0s" ` +
+          `duration="${tlDuration}" tcFormat="NDF"` +
+          (lookClip || dubLines.length > 0 || captionLines.length > 0 || projectNotes
+            ? `>${projectNotes ? `\n              <note>${xmlEscape(noEmDash(projectNotes))}</note>` : ""}${lookClip ? `\n${lookClip}` : ""}\n${[...dubLines, ...captionLines].join("\n")}${dubLines.length || captionLines.length ? "\n" : ""}            </asset-clip>`
+            : note("            "));
+      } else {
+        let offsetFrames = 0;
+        const pieces = kept.map((r, i) => {
+          const segFrames = secondsToFrames(r.end - r.start, tl.fps);
+          const segOffset = formatTime(offsetFrames, tl.fps);
+          const segStart = formatTime(secondsToFrames(r.start, tl.fps), tl.fps);
+          const segDuration = formatTime(segFrames, tl.fps);
+          offsetFrames += segFrames;
+          const segCaptionLines = allCaptions
+            .filter((c) => c.start >= r.start && c.start < r.end)
+            .map((c, ci) =>
+              captionTitleXml(
+                input.project!.captionStyle as CaptionStyle,
+                { start: c.start - r.start, end: c.end - r.start, text: c.text },
+                tl.fps,
+                `cts-${assetId}-${i + 1}-${ci + 1}`,
+              ),
+            );
+          const noteLine = i === 0 && projectNotes ? `\n              <note>${xmlEscape(noEmDash(projectNotes))}</note>` : "";
+          const body = `${noteLine}${lookClip ? `\n${lookClip}` : ""}${segCaptionLines.length ? `\n${segCaptionLines.join("\n")}` : ""}`;
+          return (
+            `            <asset-clip ref="${assetId}" offset="${segOffset}" name="${name}" start="${segStart}" ` +
+            `duration="${segDuration}" tcFormat="NDF"` +
+            (body ? `>${body}\n            </asset-clip>` : "/>")
+          );
+        });
+        sequenceDuration = formatTime(offsetFrames, tl.fps);
+        spineClips = pieces.join("\n");
+      }
+
       const seq =
         ` tcStart="0s" tcFormat="NDF"` +
         (m.audioChannels ? ` audioLayout="${m.audioChannels === 1 ? "mono" : "stereo"}"` : "") +
@@ -1022,15 +1086,11 @@ export function buildFcpxml(input: FcpxmlInput): string {
       projectItems.push(
         [
           `      <project name="${attrText(projectNames[index])}">`,
-          `        <sequence format="${tlFormat}" duration="${tlDuration}"${seq}>`,
+          `        <sequence format="${tlFormat}" duration="${sequenceDuration}"${seq}>`,
           // The video's name, so the video's smart collection finds this project (layouts A and C).
           ...(folders && videoOf.has(index) ? [`          <note>${xmlEscape(keywordText(videoOf.get(index) as string))}</note>`] : []),
           `          <spine>`,
-          `            <asset-clip ref="${assetId}" offset="0s" name="${name}" start="0s" ` +
-            `duration="${tlDuration}" tcFormat="NDF"` +
-            (lookClip || dubLines.length > 0 || captionLines.length > 0
-              ? `>${notes ? `\n              <note>${xmlEscape(noEmDash(notes))}</note>` : ""}${lookClip ? `\n${lookClip}` : ""}\n${[...dubLines, ...captionLines].join("\n")}${dubLines.length || captionLines.length ? "\n" : ""}            </asset-clip>`
-              : note("            ")),
+          spineClips,
           `          </spine>`,
           `        </sequence>`,
           `      </project>`,
