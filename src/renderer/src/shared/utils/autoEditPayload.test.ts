@@ -36,6 +36,15 @@ test("vertical sits alongside pause cuts and captions when all three are on", ()
   assert.match(p.captionsAss!, /Dialogue:/);
 });
 
+test("vertical captions are built against the 1080x1920 canvas the crop leaves, not the original 16:9 — a caption built for the wrong canvas is exactly what could land outside the cropped frame", () => {
+  const horizontal = buildAutoEditPayload({ transcript: lines, sections: [{ start: 0, end: 4 }], pauseSetting: "off", captionsOn: true, verticalOn: false })!;
+  const vertical = buildAutoEditPayload({ transcript: lines, sections: [{ start: 0, end: 4 }], pauseSetting: "off", captionsOn: true, verticalOn: true })!;
+  assert.match(horizontal.captionsAss!, /PlayResX: 1920/);
+  assert.match(horizontal.captionsAss!, /PlayResY: 1080/);
+  assert.match(vertical.captionsAss!, /PlayResX: 1080/);
+  assert.match(vertical.captionsAss!, /PlayResY: 1920/);
+});
+
 test("nothing to bake is no payload: today's download", () => {
   assert.equal(buildAutoEditPayload({ transcript: lines, sections: [{ start: 0, end: 4 }], pauseSetting: "off", captionsOn: false }), undefined);
   assert.equal(buildAutoEditPayload({ transcript: [{ start: 0, end: 4, text: "x" }], sections: [{ start: 0, end: 4 }], pauseSetting: "natural", captionsOn: true }), undefined);

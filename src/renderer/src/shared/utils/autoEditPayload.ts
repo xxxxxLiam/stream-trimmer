@@ -19,8 +19,16 @@ import { captionWordsInRanges, type TimeRange } from "./transcriptWords";
 
 export type AutoEditPayload = { keptRanges?: TimeRange[]; captionsAss?: string; vertical?: boolean };
 
-/** The horizontal finished video's frame, which the ASS lays out against (libass scales it to the real size). */
+/** The finished video's frame, which the ASS lays out against (libass scales it to the real size). */
 const CANVAS = { width: 1920, height: 1080 };
+/**
+ * Item 6: when vertical is on, the engine crops to this BEFORE burning captions in (so a caption
+ * never ends up outside a crop centered on an off-center face) — so the caption ASS has to be
+ * built against this canvas instead, not the source's own 16:9. Glow Caption's own numbers
+ * (burnCaptionStyle.ts) were already sized for exactly this: "the project's own 1080x1920
+ * timeline, not part of the style."
+ */
+const VERTICAL_CANVAS = { width: 1080, height: 1920 };
 
 /** Cut source ranges (in order, each inside one section) as ranges on the joined sections' own timeline. */
 export function toJoinedTimeline(sections: readonly TimeRange[], cuts: readonly TimeRange[]): TimeRange[] {
@@ -61,7 +69,7 @@ export function buildAutoEditPayload(opts: {
   if (timed && opts.captionsOn) {
     const words = captionWordsInRanges(lines, cutting ? cuts : opts.sections);
     const captions = splitCaptions(words, { maxChars: clampChars(opts.captionChars), maxWords: clampWords(opts.captionWords) });
-    if (captions.length > 0) out.captionsAss = buildCaptionAss(captions, GLOW_CAPTION_STYLE, CANVAS);
+    if (captions.length > 0) out.captionsAss = buildCaptionAss(captions, GLOW_CAPTION_STYLE, opts.verticalOn ? VERTICAL_CANVAS : CANVAS);
   }
   if (opts.verticalOn) out.vertical = true;
   return out.keptRanges || out.captionsAss || out.vertical ? out : undefined;

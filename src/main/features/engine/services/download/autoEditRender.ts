@@ -55,6 +55,14 @@ export async function renderAutoEdit(
   deps: JoinDeps,
   /** Fired right as each named stage starts, for the Export row's `step` field. */
   onStep?: (label: string) => void,
+  /**
+   * Runs after cutting, before captions are burned in — item 6's vertical crop needs this slot:
+   * a caption baked onto the ORIGINAL 16:9 frame could sit outside a crop centered on an
+   * off-center face, so the crop has to happen first and the caption (already built for
+   * whichever frame size the renderer knows the final one will be) burns onto the cropped file.
+   * Returns the path captions should burn onto; defaults to the just-cut (or original) file.
+   */
+  beforeCaptions?: (current: string) => Promise<string>,
 ): Promise<AutoEditRenderResult> {
   const cutting = input.keptRanges.length > 1;
   let current = input.file;
@@ -71,6 +79,8 @@ export async function renderAutoEdit(
     await joinSegments(pieces, cutOutput, path.join(workDir, "auto-edit-list.txt"), expectedSec, { isAudio: false }, deps);
     current = cutOutput;
   }
+
+  if (beforeCaptions) current = await beforeCaptions(current);
 
   if (input.assPath) {
     onStep?.("Adding captions");

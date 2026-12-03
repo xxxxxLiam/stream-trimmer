@@ -47,19 +47,20 @@ export async function applyAutoEdit(ctx: DownloadCtx, ws: Workspace): Promise<vo
 
   const stepNames = [
     ...(keptRanges.length > 1 ? ["Cutting pauses"] : []),
-    ...(assPath ? ["Adding captions"] : []),
     ...(autoEdit!.vertical ? ["Cropping to vertical"] : []),
+    ...(assPath ? ["Adding captions"] : []),
   ];
   let stepIndex = 0;
 
   // Every intermediate renderAutoEdit may leave in `clipDir` (its own workDir): trimmed pieces,
-  // its concat list, and the cut-but-not-yet-captioned file. Removed whether it succeeds or fails.
+  // its concat list, the cut-but-not-yet-cropped-or-captioned file, and (vertical) the cropped
+  // file before captions and its sendcmd script. Removed whether it succeeds or fails.
   const intermediates = [
     ...keptRanges.map((_, i) => path.join(clipDir, segmentFileName(i, "mp4"))),
     path.join(clipDir, "auto-edit-cut.mp4"),
     path.join(clipDir, "auto-edit-list.txt"),
     ...(assPath ? [assPath] : []),
-    ...(autoEdit!.vertical ? [sendCmdPath] : []),
+    ...(autoEdit!.vertical ? [verticalPath, sendCmdPath] : []),
   ];
   const cleanup = () => {
     for (const f of intermediates) {
@@ -83,7 +84,29 @@ export async function applyAutoEdit(ctx: DownloadCtx, ws: Workspace): Promise<vo
   const run = (args: string[]) =>
     job.cancelled ? Promise.resolve({ code: -1, stderr: "cancelled" }) : runProcess(resolvedFfmpeg as string, args, childEnv(), trackChild);
 
-  let deliveredPath = bakedPath;
+  // Crop to vertical BEFORE any caption burns in: a caption positioned for the original 16:9
+  // frame could sit outside a crop centered on an off-center face. The caption ASS the renderer
+  // sent is already built for whichever frame size this will leave (autoEditPayload.ts picks the
+  // canvas by the same verticalOn flag), so by the time renderAutoEdit gets to burning it in, the
+  // file it's burning onto is already the right shape.
+  const beforeCaptions = autoEdit!.vertical
+    ? async (current: string) => {
+        onStep("Cropping to vertical");
+        const dims = probeVideoDimensions(resolvedFfmpeg as string, current);
+        if (!dims) throw new Error("Could not read the finished clip's frame size to crop it to vertical.");
+        const samples = await sampleFaceTrack(resolvedFfmpeg as string, current, dims.width, dims.height);
+        // No face found anywhere (a screen-share, an empty room, a detector miss on every
+        // sample): fall back to a single centered keyframe rather than the crop filter's own
+        // top-left-pinned default.
+        const keyframes: CropKeyframe[] =
+          samples.length > 0
+            ? smoothFaceTrack(samples, { sourceWidth: dims.width, sourceHeight: dims.height, cropAspect: VERTICAL_WIDTH / VERTICAL_HEIGHT })
+            : [{ t: 0, x: 0.5, y: 0.5 }];
+        await renderVerticalCrop(current, verticalPath, clipDir, keyframes, dims.width, dims.height, VERTICAL_WIDTH, VERTICAL_HEIGHT, { run });
+        return verticalPath;
+      }
+    : undefined;
+
   try {
     await renderAutoEdit(
       { file: outputPath, keptRanges, assPath },
@@ -91,28 +114,12 @@ export async function applyAutoEdit(ctx: DownloadCtx, ws: Workspace): Promise<vo
       clipDir,
       { run, probeDuration: (file) => probeDurationSec(resolvedFfmpeg as string, file), log: (m) => console.log(`[server] /api/download job=${jobId} auto-edit ${m}`) },
       onStep,
+      beforeCaptions,
     );
-
-    if (autoEdit!.vertical) {
-      onStep("Cropping to vertical");
-      const dims = probeVideoDimensions(resolvedFfmpeg as string, bakedPath);
-      if (!dims) throw new Error("Could not read the finished clip's frame size to crop it to vertical.");
-      const samples = await sampleFaceTrack(resolvedFfmpeg as string, bakedPath, dims.width, dims.height);
-      // No face found anywhere (a screen-share, an empty room, a detector miss on every sample):
-      // fall back to a single centered keyframe rather than defaulting to the crop filter's own
-      // top-left-pinned starting position.
-      const keyframes: CropKeyframe[] =
-        samples.length > 0
-          ? smoothFaceTrack(samples, { sourceWidth: dims.width, sourceHeight: dims.height, cropAspect: VERTICAL_WIDTH / VERTICAL_HEIGHT })
-          : [{ t: 0, x: 0.5, y: 0.5 }];
-      await renderVerticalCrop(bakedPath, verticalPath, clipDir, keyframes, dims.width, dims.height, VERTICAL_WIDTH, VERTICAL_HEIGHT, { run });
-      deliveredPath = verticalPath;
-    }
   } finally {
     cleanup();
   }
 
   fs.rmSync(outputPath, { force: true });
-  fs.renameSync(deliveredPath, outputPath);
-  if (deliveredPath === verticalPath) fs.rmSync(bakedPath, { force: true });
+  fs.renameSync(bakedPath, outputPath);
 }

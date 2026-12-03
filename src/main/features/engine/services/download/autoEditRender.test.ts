@@ -146,6 +146,50 @@ test("onStep is never called when there is nothing to do (no cut, no captions)",
   fs.rmSync(h.dir, { recursive: true, force: true });
 });
 
+test("beforeCaptions runs after any cut but before captions burn, and its return value is what gets captioned", async () => {
+  const h = harness();
+  const output = path.join(h.dir, "out.mp4");
+  const assPath = path.join(h.dir, "captions.ass");
+  fs.writeFileSync(assPath, "[Script Info]\n");
+  const transformed = path.join(h.dir, "transformed.mp4");
+  const seen: string[] = [];
+  const beforeCaptions = async (current: string) => {
+    seen.push(`beforeCaptions:${path.basename(current)}`);
+    fs.writeFileSync(transformed, "transformed");
+    return transformed;
+  };
+  const spyRun = h.deps.run.bind(h.deps);
+  const spiedArgs: string[][] = [];
+  const spyDeps: JoinDeps = { ...h.deps, async run(args) { spiedArgs.push(args); return spyRun(args); } };
+  await renderAutoEdit(
+    { file: h.input, keptRanges: [{ start: 0, end: 1 }, { start: 1.5, end: 4 }], assPath },
+    output,
+    h.dir,
+    spyDeps,
+    (label) => seen.push(`step:${label}`),
+    beforeCaptions,
+  );
+  // The hook fired after the join (it saw the just-joined file), before the burn step started.
+  assert.deepEqual(seen, ["step:Cutting pauses", "beforeCaptions:auto-edit-cut.mp4", "step:Adding captions"]);
+  const burnCall = spiedArgs.find((a) => a.includes("-vf"))!;
+  assert.equal(burnCall[burnCall.indexOf("-i") + 1], transformed, "captions burned onto the hook's output, not the joined file");
+  fs.rmSync(h.dir, { recursive: true, force: true });
+});
+
+test("negative control for beforeCaptions: with no hook given, captions burn straight onto the cut file as before", async () => {
+  const h = harness();
+  const output = path.join(h.dir, "out.mp4");
+  const assPath = path.join(h.dir, "captions.ass");
+  fs.writeFileSync(assPath, "[Script Info]\n");
+  const spiedArgs: string[][] = [];
+  const spyRun = h.deps.run.bind(h.deps);
+  const spyDeps: JoinDeps = { ...h.deps, async run(args) { spiedArgs.push(args); return spyRun(args); } };
+  await renderAutoEdit({ file: h.input, keptRanges: [{ start: 0, end: 1 }, { start: 1.5, end: 4 }], assPath }, output, h.dir, spyDeps);
+  const burnCall = spiedArgs.find((a) => a.includes("-vf"))!;
+  assert.equal(burnCall[burnCall.indexOf("-i") + 1], path.join(h.dir, "auto-edit-cut.mp4"));
+  fs.rmSync(h.dir, { recursive: true, force: true });
+});
+
 test("a Windows-style path with a drive letter is escaped for the ass filter (colon doubled, backslashes forward)", async () => {
   const h = harness();
   const output = path.join(h.dir, "out.mp4");
