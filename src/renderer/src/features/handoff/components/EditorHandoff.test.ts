@@ -125,6 +125,80 @@ test("D-3: a rejected handoff is published with the engine's reason and the clip
   }
 });
 
+test("5d: an auto-edited clip is rebuilt (no autoEdit, same segments) and the rebuilt path is what gets sent, never the baked one", async () => {
+  const H = await import("./EditorHandoff");
+  const { DEFAULT_EDITOR_SETTINGS } = await import("../../../shared/utils/fcpxml");
+  H.resetSessionHandoff();
+  writes.length = 0;
+  const w = (globalThis as any).window.electronAPI.editor;
+  const realCopyFiles = w.copyFiles;
+  const realFetch = (globalThis as any).fetch;
+  const requests: any[] = [];
+  (globalThis as any).fetch = async (_url: string, init: any) => {
+    requests.push(JSON.parse(init.body));
+    return { ok: true, json: async () => ({ path: "/engine-temp/job/clip.mp4" }) };
+  };
+  w.copyFiles = async (p: { dirPath: string; files: string[] }) => ({ ok: true, copied: [`${p.dirPath}/rebuilt.mp4`] });
+  try {
+    const autoEdited = {
+      id: "A-20",
+      path: "/c/A-20-baked.mp4",
+      segments: [{ start: 0, end: 5 }],
+      sourceUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      autoEdited: true,
+      format: "mp4",
+      quality: "1080",
+    };
+    const out = await H.runAfterCutting({ ...DEFAULT_EDITOR_SETTINGS, afterCutting: "finalcut" as const }, {
+      campaignId: "acme",
+      campaignName: "Acme",
+      clipsDir: "/c",
+      clips: [autoEdited],
+    });
+    assert.equal(out?.ok, true);
+    assert.equal(requests.length, 1, "rebuilds the clip once");
+    assert.equal(requests[0].autoEdit, undefined, "the rebuild never re-bakes itself");
+    assert.deepEqual(requests[0].segments, [{ start: 0, end: 5 }]);
+    assert.ok(writes[0].contents.includes("/c/rebuilt.mp4"), "the FCPXML asset is the rebuilt file, not the baked one");
+    assert.doesNotMatch(writes[0].contents, /A-20-baked\.mp4/);
+  } finally {
+    w.copyFiles = realCopyFiles;
+    (globalThis as any).fetch = realFetch;
+  }
+});
+
+test("5d: a clip that cannot be rebuilt is skipped with a reason, never sent as the baked file", async () => {
+  const H = await import("./EditorHandoff");
+  const { DEFAULT_EDITOR_SETTINGS } = await import("../../../shared/utils/fcpxml");
+  H.resetSessionHandoff();
+  writes.length = 0;
+  const realFetch = (globalThis as any).fetch;
+  (globalThis as any).fetch = async () => ({ ok: false });
+  try {
+    const autoEdited = {
+      id: "A-21",
+      path: "/c/A-21-baked.mp4",
+      segments: [{ start: 0, end: 5 }],
+      sourceUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      autoEdited: true,
+    };
+    const plain = { id: "A-22", path: "/c/A-22.mp4", segments: [{ start: 0, end: 5 }] };
+    const out = await H.runAfterCutting({ ...DEFAULT_EDITOR_SETTINGS, afterCutting: "finalcut" as const }, {
+      campaignId: "acme",
+      campaignName: "Acme",
+      clipsDir: "/c",
+      clips: [autoEdited, plain],
+    });
+    assert.equal(out?.ok, true, "the plain clip still goes out");
+    assert.deepEqual(idsIn(writes[0].contents), ["A-22"]);
+    assert.equal(out?.skipped?.length, 1);
+    assert.equal(out?.skipped?.[0].id, "A-21");
+    assert.match(out?.skipped?.[0].reason ?? "", /rebuild/);
+  } finally {
+    (globalThis as any).fetch = realFetch;
+  }
+});
+
 test("CD2-1: an automatic outcome is tagged with the campaign it ran for", async () => {
   const H = await import("./EditorHandoff");
   const { DEFAULT_EDITOR_SETTINGS } = await import("../../../shared/utils/fcpxml");

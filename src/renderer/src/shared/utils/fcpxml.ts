@@ -1228,6 +1228,26 @@ export interface SessionClip {
   parentId?: string;
   /** See `FcpClip.captionWords`: this clip's own words, timed from its own finished-file start. */
   captionWords?: CaptionWord[];
+  /**
+   * Auto-edit phase 1 item 5d: true when `path` is a BAKED file (pauses cut and/or captions
+   * burned into the bytes) rather than the plain joined clip. "Send to an editor" must never
+   * hand Final Cut a baked file as if it were raw media — it rebuilds the uncut version fresh
+   * from `sourceUrl`/`segments`/`format`/`quality`/`audioLanguage` instead (handoffRebuild.ts).
+   * Liam's decision (2 Dec): only the baked file is ever saved, so there is no "original" to
+   * reuse — a rebuild is the only way to get FCPXML-editable pieces for this clip.
+   */
+  autoEdited?: boolean;
+  /** Needed only to rebuild an auto-edited clip's uncut version (see `autoEdited`). */
+  format?: string;
+  quality?: string;
+  audioLanguage?: string;
+  /**
+   * The exact ranges the delivered file was actually joined from (`segments` may be the
+   * unpadded marked ranges instead — see `cutClip`'s own padding). Rebuilding from anything
+   * else would hand the editor different footage than what was clipped. Falls back to
+   * `segments` when absent (true for a banked clip, which pads nothing).
+   */
+  downloadSegments?: FcpSegment[];
 }
 
 export interface SessionResult {

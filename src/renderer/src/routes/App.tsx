@@ -376,7 +376,17 @@ function Layout({ active }: { active: boolean }) {
   // `settings` are the ones in force when the cut STARTED: a switch while it runs must not apply
   // the new campaign's "After cutting" choice to this campaign's clip.
   const recordSaved = useCallback(
-    (clipId: string, label: string | undefined, segments: Segment[], projectName?: string, groupId?: string, parentId?: string): SessionClip | null => {
+    (
+      clipId: string,
+      label: string | undefined,
+      segments: Segment[],
+      projectName?: string,
+      groupId?: string,
+      parentId?: string,
+      audioLanguage?: string,
+      autoEdited?: boolean,
+      downloadSegments?: Segment[],
+    ): SessionClip | null => {
       const newest = getDownloads().find((d) => d.kind === "clip");
       const finishedVideoNow =
         !!campaign && campaign.kind !== "location" && effectiveDestination(getClipDestination(), autoEditSummary(campaign) !== "Off") === "video";
@@ -429,11 +439,20 @@ function Layout({ active }: { active: boolean }) {
         cutAt: Date.now(),
         ...(parentId ? { parentId } : {}),
         ...(captionWords && captionWords.length > 0 ? { captionWords } : {}),
+        ...(autoEdited
+          ? {
+              autoEdited: true,
+              format,
+              quality,
+              ...(audioLanguage ? { audioLanguage } : {}),
+              ...(downloadSegments ? { downloadSegments: downloadSegments.map((s) => ({ start: s.start, end: s.end })) } : {}),
+            }
+          : {}),
       };
       setSessionByCampaign((prev) => addSessionClip(prev, campaign?.id ?? null, clip));
       return clip;
     },
-    [videoId, sourceUrl, campaign?.id, campaign?.name, info?.title, transcript],
+    [videoId, sourceUrl, campaign?.id, campaign?.name, info?.title, transcript, format, quality],
   );
 
   // One hand-off per clip: the original and every language copy go to the editor together, as one export.
@@ -498,14 +517,15 @@ function Layout({ active }: { active: boolean }) {
       try {
         for (const plan of languagePlansRef.current) {
           const fileName = nameForLanguage(name, plan);
-          const ok = await download({ segments: toCut, clipId: fileName, audioLanguage: plan.language, autoEdit: autoEditFor(toCut, plan.language) });
+          const autoEdit = autoEditFor(toCut, plan.language);
+          const ok = await download({ segments: toCut, clipId: fileName, audioLanguage: plan.language, autoEdit });
           if (!ok) break;
           if (!madeAny && cutCampaignId) {
             recordUse(videoId, segments, groupId, cutCampaignId);
             if (moment) bankStore.markCut(cutCampaignId, videoId, moment.id);
           }
           madeAny = true;
-          const saved = recordSaved(fileName, undefined, segments, undefined, groupId, made[0]?.id);
+          const saved = recordSaved(fileName, undefined, segments, undefined, groupId, made[0]?.id, plan.language, Boolean(autoEdit), toCut);
           if (saved) made.push(saved);
         }
       } finally {
@@ -546,11 +566,12 @@ function Layout({ active }: { active: boolean }) {
       setMakingClipId(clip.id);
       try {
         for (const plan of languagePlansRef.current) {
-          const ok = await download({ segments: clip.segments, clipId: nameForLanguage(baseId, plan), audioLanguage: plan.language, autoEdit: autoEditFor(clip.segments, plan.language) });
+          const autoEdit = autoEditFor(clip.segments, plan.language);
+          const ok = await download({ segments: clip.segments, clipId: nameForLanguage(baseId, plan), audioLanguage: plan.language, autoEdit });
           if (!ok) break;
           madeAny = true;
           // The Final Cut clip carries the clip's name, the file's, not the bank id.
-          const saved = recordSaved(nameForLanguage(baseId, plan), undefined, clip.segments, projectName, clip.id, made[0]?.id);
+          const saved = recordSaved(nameForLanguage(baseId, plan), undefined, clip.segments, projectName, clip.id, made[0]?.id, plan.language, Boolean(autoEdit));
           if (saved) made.push(saved);
         }
       } finally {
