@@ -118,6 +118,7 @@ export function useClipperController() {
     downloadProgress: clipDownload.downloadProgress,
     downloadPhase: clipDownload.downloadPhase,
     downloadNote: clipDownload.downloadNote,
+    downloadStep: clipDownload.downloadStep,
     error,
     failure: clipDownload.failure,
     videoId,

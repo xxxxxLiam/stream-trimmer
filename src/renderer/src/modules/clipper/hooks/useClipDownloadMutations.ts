@@ -14,6 +14,7 @@ import { FOLDER_FAILURE, folderProblem } from "../../../shared/utils/folderCheck
 import { ROOM_REASON, roomProblem } from "../../../shared/utils/freeSpace";
 import { type DownloadFailureInfo, type DownloadOptions } from "../utils/clipperTypes";
 import { DownloadCancelledError, DownloadFailureError, isCancelledResponse, isQuietCancel, requestEngineCancel, saveFailure, videoUrlProblem } from "../utils/downloadErrors";
+import { readStep, type AutoEditStepInfo } from "../../../shared/utils/autoEditStep";
 import { shouldResetProgress } from "../utils/downloadErrors";
 import { type SavedFiles } from "./useSavedFilesState";
 
@@ -54,6 +55,8 @@ export function useClipDownloadMutations({
   // Set when the engine reports it is continuing a previously interrupted
   // download, so the status bar can say so instead of looking like a restart.
   const [downloadNote, setDownloadNote] = useState("");
+  // Auto-edit: which named step the engine is on ("Cutting pauses", index 2 of 4). Undefined for a plain clip.
+  const [downloadStep, setDownloadStep] = useState<AutoEditStepInfo | undefined>(undefined);
   const downloadAbortRef = useRef<AbortController | null>(null);
   const downloadJobRef = useRef<string | null>(null);
   // Which download is the latest, so a finished one's delayed reset can't wipe the next one's progress.
@@ -109,6 +112,7 @@ export function useClipDownloadMutations({
     setDownloadProgress(0);
     setDownloadPhase("downloading");
     setDownloadNote("");
+    setDownloadStep(undefined);
     setSavedNotice(null);
     setFailure(null);
     // Stop works from this moment, including while the clip waits for the launch sign-in check (up to 20 s).
@@ -177,8 +181,10 @@ export function useClipDownloadMutations({
             phase: "downloading" | "processing" | "done" | "error";
             percent: number;
             message?: string;
+            step?: unknown;
           };
           setDownloadPhase(data.phase);
+          setDownloadStep(readStep(data.step));
           if (data.phase === "downloading" && data.message)
             setDownloadNote(data.message);
           if (typeof data.percent === "number") {
@@ -404,6 +410,7 @@ export function useClipDownloadMutations({
     downloadProgress,
     downloadPhase,
     downloadNote,
+    downloadStep,
     failure,
     download,
     cancelDownload,

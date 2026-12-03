@@ -42,7 +42,7 @@ export function useExportController() {
     actions.retry();
   }, [actions.retry]);
   useSignInRetry(kind === "age" || kind === "members" || kind === "signin" || kind === "expired" || kind === "format", connected, retryAfterSignIn);
-  const { downloading, downloadProgress, downloadPhase, downloads, failure, downloadNote } = useClipperContext();
+  const { downloading, downloadProgress, downloadPhase, downloads, failure, downloadNote, downloadStep } = useClipperContext();
   // The "Trying again" line lasts until that cut ends.
   const wasMaking = useRef(false);
   useEffect(() => {
@@ -103,7 +103,7 @@ export function useExportController() {
     // A failed clip has its own row; the generic "was not made" line would say it twice.
     notice: (state.failed || state.offline) && !downloading ? "" : state.notice,
     making: downloading
-      ? { name: makingName ?? "New clip", percent: downloadProgress, phase: downloadPhase, retrying: isRetryingNote(downloadNote), signedInRetry: justSignedIn }
+      ? { name: makingName ?? "New clip", percent: downloadProgress, phase: downloadPhase, retrying: isRetryingNote(downloadNote), signedInRetry: justSignedIn, step: downloadStep }
       : null,
     finished,
     failed: state.failed && !downloading ? state.failed : null,
