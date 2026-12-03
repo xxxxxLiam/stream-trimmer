@@ -51,3 +51,10 @@ test("the row line is length, campaign, time", () => {
   assert.equal(countText(12), "12 clips");
   assert.equal(countText(1), "1 clip");
 });
+
+test("an auto-edited clip's History row reads 'Finished video · 0:36', and never borrows the source length", () => {
+  const e = entry("a", at(2026, 11, 24, 9, 12), { seconds: 50, campaign: "Acme", finishedVideo: true, finishedSeconds: 36 });
+  assert.equal(rowMeta(e), "Finished video · 0:36");
+  assert.equal(rowMeta(entry("a", at(2026, 11, 24, 9, 12), { seconds: 50, finishedVideo: true })), "Finished video");
+  assert.equal(rowMeta(entry("a", at(2026, 11, 24, 9, 12), { seconds: 50, campaign: "Acme" })), "0:50 · Acme · 09:12");
+});

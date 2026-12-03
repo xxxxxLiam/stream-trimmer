@@ -44,4 +44,6 @@ export type DownloadOptions = {
   clipId?: string;
   /** Audio language to cut ("es"). Omitted means the original track. One clip per language. */
   audioLanguage?: string;
+  /** Auto-edit: pauses to cut and captions to burn in, for the engine to bake into the finished video. */
+  autoEdit?: { keptRanges?: Array<{ start: number; end: number }>; captionsAss?: string };
 };

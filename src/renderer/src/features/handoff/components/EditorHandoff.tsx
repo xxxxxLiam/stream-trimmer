@@ -23,6 +23,7 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
   FRAME_RATE_CHOICES,
+  VERTICAL_SIZE,
   buildSessionFcpxml,
   libraryLocation,
   importLayout,
@@ -35,9 +36,11 @@ import {
   type SessionClip,
 } from "../../../shared/utils/fcpxml";
 import { writeClipboard } from "../../../shared/utils/handoff";
+import { rebuildUncutClip } from "../../../shared/utils/handoffRebuild";
 import { parseLook } from "../../../../../common/utils/fcpLook";
 import { normalizeCampaigns } from "../../../shared/utils/campaigns";
 import { KEY_LOOK_MIGRATED, loadSavedLooks, lookForCampaign } from "../../../shared/utils/fcpLooks";
+import { loadCaptionStyles } from "../../../shared/utils/captionStyles";
 import { readSetting } from "../../../shared/utils/persist";
 
 type Result = { ok: boolean; error?: string; missing?: string; path?: string };
@@ -56,6 +59,12 @@ export interface EditorBridge {
   pathExists?: (target: string) => Promise<{ ok: boolean; exists?: boolean; isDirectory?: boolean; error?: string }>;
   reveal: (target: string) => Promise<Result>;
   copyFiles: (p: { dirPath: string; files: string[] }) => Promise<Result & { copied?: string[]; failed?: string[] }>;
+  /**
+   * Item 6: this clip's own vertical-crop keyframes, run engine-side against `file` (the plain
+   * rebuilt clip, so the crop matches what Final Cut will actually show). Absent bridge method,
+   * or a failure: the clip is still sent, just without a crop pan — never blocks the handoff.
+   */
+  faceTrack?: (p: { file: string; cropAspect: number }) => Promise<{ ok: true; keyframes: { t: number; x: number; y: number }[] } | { ok: false; error: string }>;
 }
 
 function bridge(): EditorBridge | undefined {
@@ -108,6 +117,7 @@ export function projectOptions(
     // The campaign's saved look (see fcpLooks.ts). The caller's try/catch turns a plain-words
     // error into a failed outcome.
     ...(lookForCampaignId(ctx.campaignId, settings) ? { look: lookForCampaignId(ctx.campaignId, settings) } : {}),
+    ...captionOptionsForCampaignId(ctx.campaignId),
   };
 }
 
@@ -120,6 +130,24 @@ function lookForCampaignId(campaignId: string | null | undefined, settings: Edit
     return settings.applyLook && settings.lookXml ? parseLook(settings.lookXml) : undefined;
   }
   return lookForCampaign(campaign, loadSavedLooks());
+}
+
+/**
+ * The campaign's own caption style and limits (see captionStyles.ts / the Captions tab), or
+ * nothing when the campaign has the Captions switch off or has not chosen a style yet.
+ */
+function captionOptionsForCampaignId(
+  campaignId: string | null | undefined,
+): Pick<FcpxmlProject, "captionStyle" | "captionMaxChars" | "captionMaxWords"> {
+  const campaign = normalizeCampaigns(readSetting<unknown>("clipper.campaigns", [])).find((c) => c.id === campaignId);
+  if (!campaign?.captionsOn || !campaign.captionStyleId) return {};
+  const saved = loadCaptionStyles().find((s) => s.id === campaign.captionStyleId);
+  if (!saved) return {};
+  return {
+    captionStyle: saved.style,
+    ...(campaign.captionChars !== undefined ? { captionMaxChars: campaign.captionChars } : {}),
+    ...(campaign.captionWords !== undefined ? { captionMaxWords: campaign.captionWords } : {}),
+  };
 }
 
 export interface HandoffContext {
@@ -178,10 +206,34 @@ async function exportNamed(
   const campaignEvent = layout ? structured?.mediaEvent ?? "" : eventName;
   // Without a layout, each clip carries the keyword the old layout gives its source video.
   const keyword = layout ? "" : importLayout(structured ?? {}, ctx).keyword;
-  const clips = ctx.clips.map((c) => {
+  const named = ctx.clips.map((c) => {
     const withTitle = layout ? { ...c, sourceTitle: c.sourceTitle ?? ctx.sourceTitle } : { ...c, keyword: c.keyword ?? keyword };
     return typedProjectNames.has(c.id) ? { ...withTitle, projectName: typedProjectNames.get(c.id) } : withTitle;
   });
+  // Auto-edit phase 1 item 5d: an auto-edited clip's `path` is the BAKED file. Final Cut needs the
+  // plain joined clip, which was never saved (Liam's decision), so it is rebuilt fresh here. A
+  // clip that cannot be rebuilt is skipped, never sent as the baked file pretending to be raw media.
+  const rebuildSkipped: { id: string; reason: string }[] = [];
+  const clips: SessionClip[] = [];
+  for (const c of named) {
+    if (!c.autoEdited) {
+      clips.push(c);
+      continue;
+    }
+    const rebuilt = await rebuildUncutClip(c, api, ctx.clipsDir as string);
+    if (!rebuilt) {
+      rebuildSkipped.push({ id: c.id, reason: "Could not rebuild the uncut version to send to an editor." });
+      continue;
+    }
+    // Item 6: run against the just-rebuilt plain file, not the baked one, so the crop keyframes
+    // match the footage Final Cut actually opens. A detection failure never blocks the clip
+    // itself — it is still sent, just without the crop pan.
+    const track = c.vertical && api.faceTrack ? await api.faceTrack({ file: rebuilt, cropAspect: VERTICAL_SIZE.width / VERTICAL_SIZE.height }) : undefined;
+    clips.push({ ...c, path: rebuilt, ...(track?.ok ? { verticalCropKeyframes: track.keyframes } : {}) });
+  }
+  if (clips.length === 0) {
+    return { ok: false, message: "No clips could be rebuilt to send to an editor.", skipped: rebuildSkipped };
+  }
   let built;
   try {
     const library = structured?.fcpLibrary.trim() || undefined;
@@ -202,15 +254,16 @@ async function exportNamed(
       { library, libraryExists, layout, project: structured ? projectOptions(structured, ctx) : undefined },
     );
   } catch (err) {
-    return { ok: false, message: err instanceof Error ? err.message : String(err) };
+    return { ok: false, message: err instanceof Error ? err.message : String(err), skipped: rebuildSkipped };
   }
+  const skipped = [...rebuildSkipped, ...built.skipped];
   const written = await api.writeFcpxml({
     dirPath: ctx.clipsDir as string,
     filename: built.filename,
     contents: built.xml,
   });
   if (!written.ok || !written.path) {
-    return { ok: false, message: written.error ?? "The editor file could not be saved.", skipped: built.skipped };
+    return { ok: false, message: written.error ?? "The editor file could not be saved.", skipped };
   }
   const count = `${built.included} ${built.included === 1 ? "clip" : "clips"}`;
   const projects =
@@ -218,16 +271,16 @@ async function exportNamed(
       ? ` and ${built.projectNames.length} ${built.projectNames.length === 1 ? "project" : "projects"}`
       : "";
   if (!openWith) {
-    return { ok: true, message: `Saved ${written.path.split(/[\\/]/).pop() ?? built.filename} with ${count}${projects}.`, skipped: built.skipped, path: written.path };
+    return { ok: true, message: `Saved ${written.path.split(/[\\/]/).pop() ?? built.filename} with ${count}${projects}.`, skipped, path: written.path };
   }
   const opened = await api.openWith({ app: openWith, file: written.path });
   if (!opened.ok) {
-    return { ok: false, message: opened.error ?? "The editor would not open.", skipped: built.skipped, path: written.path };
+    return { ok: false, message: opened.error ?? "The editor would not open.", skipped, path: written.path };
   }
   return {
     ok: true,
     message: `Saved ${built.filename} with ${count}${projects} and sent it to Final Cut Pro.`,
-    skipped: built.skipped,
+    skipped,
     path: written.path,
   };
 }

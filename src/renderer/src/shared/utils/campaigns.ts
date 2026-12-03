@@ -50,6 +50,16 @@ export type Campaign = {
   kind?: CampaignKind;
   /** Save the sound only (M4A) instead of the video. Meant for locations such as Sound effects; any destination may turn it on. */
   soundOnly?: boolean;
+  /**
+   * Auto-edit phase 1 (briefs/engine-auto-edit-phase1.md item 1/6): cuts long pauses out of a
+   * clip's own delivered video, not just the Final Cut project. Unset or "off" (the default)
+   * is today's behaviour, byte for byte.
+   */
+  pauseSetting?: PauseSetting;
+  /** Auto-edit: a punch-in at the start of a sentence. Off unless true (stored only when true). */
+  zoomsOn?: boolean;
+  /** Auto-edit: the 9:16 crop that follows the speaker. Off unless true (stored only when true). */
+  verticalOn?: boolean;
 };
 
 export type CampaignInput = Partial<Omit<Campaign, "id" | "usedRanges">> & {
@@ -119,6 +129,7 @@ export function normalizeBand<T extends Pick<Campaign, "targetMinSec" | "targetM
 }
 
 import { clampChars, clampWords } from "./captionStyles";
+import { PAUSE_SETTINGS, type PauseSetting } from "./pauseCuts";
 import { CHANNEL_DATA_BUILT } from "./ownerGate";
 import { siblingDir } from "../../../../common/utils/siblingDir";
 import { INVISIBLE_CHARS as INVISIBLE, isBrandedName, safeFolderName, type CampaignKind } from "../../../../common/utils/brandedFolder";
@@ -547,6 +558,11 @@ export function normalizeCampaigns(raw: unknown): Campaign[] {
         // Records saved before locations have neither field and stay campaigns with their folder untouched.
         ...(r.kind === "location" ? { kind: "location" as const } : {}),
         ...(r.soundOnly === true ? { soundOnly: true } : {}),
+        ...(typeof r.pauseSetting === "string" && (PAUSE_SETTINGS as readonly string[]).includes(r.pauseSetting) && r.pauseSetting !== "off"
+          ? { pauseSetting: r.pauseSetting as PauseSetting }
+          : {}),
+        ...(r.zoomsOn === true ? { zoomsOn: true } : {}),
+        ...(r.verticalOn === true ? { verticalOn: true } : {}),
       }),
     );
   }

@@ -14,7 +14,15 @@ import test from "node:test";
 import { minimatch } from "minimatch";
 
 const require = createRequire(import.meta.url);
-const { removeDanglingBin }: { removeDanglingBin: (serverDir: string) => void } = require("./bundle-binaries.cjs");
+const {
+  removeDanglingBin,
+  keepVendoredPotProviderFile,
+  pruneOnnxRuntimeNode,
+}: {
+  removeDanglingBin: (serverDir: string) => void;
+  keepVendoredPotProviderFile: (absPath: string) => boolean;
+  pruneOnnxRuntimeNode: (root?: string) => void;
+} = require("./bundle-binaries.cjs");
 
 const root = process.cwd();
 
@@ -66,5 +74,56 @@ test("removeDanglingBin deletes node_modules/.bin so a dangling shim never ships
     assert.equal(existsSync(binDir), false, ".bin must be gone after removeDanglingBin");
   } finally {
     rmSync(serverDir, { recursive: true, force: true });
+  }
+});
+
+test("keepVendoredPotProviderFile drops youtubei.js/bundle, .map, .d.ts and .md, keeps everything else including canvas", () => {
+  const nm = path.join(root, "node_modules"); // a real, stable prefix; these paths need not exist
+  assert.equal(keepVendoredPotProviderFile(path.join(nm, "youtubei.js", "bundle", "browser.js")), false);
+  assert.equal(keepVendoredPotProviderFile(path.join(nm, "youtubei.js", "bundle")), false, "the bundle directory itself is dropped, so cpSync skips its whole subtree");
+  assert.equal(keepVendoredPotProviderFile(path.join(nm, "undici", "lib", "api.js.map")), false);
+  assert.equal(keepVendoredPotProviderFile(path.join(nm, "undici", "types", "api.d.ts")), false);
+  assert.equal(keepVendoredPotProviderFile(path.join(nm, "tldts-core", "README.md")), false);
+  // Kept: the plain Node build youtubei.js's own code actually imports, canvas (left in until a
+  // Mac check clears it), and any other ordinary runtime file.
+  assert.equal(keepVendoredPotProviderFile(path.join(nm, "youtubei.js", "dist", "index.js")), true);
+  assert.equal(keepVendoredPotProviderFile(path.join(nm, "canvas", "build", "Release", "canvas.node")), true);
+  assert.equal(keepVendoredPotProviderFile(path.join(nm, "canvas", "package.json")), true);
+  assert.equal(keepVendoredPotProviderFile(path.join(nm, "tldts-core", "dist", "index.js")), true);
+});
+
+test("pruneOnnxRuntimeNode keeps only this build's own platform/arch binary, deleting the rest", () => {
+  const fixtureRoot = mkdtempSync(path.join(tmpdir(), "onnxruntime-node-fixture-"));
+  const napiDir = path.join(fixtureRoot, "bin", "napi-v6");
+  const combos = [
+    ["darwin", "arm64"],
+    ["linux", "arm64"],
+    ["linux", "x64"],
+    ["win32", "arm64"],
+    ["win32", "x64"],
+  ];
+  for (const [plat, a] of combos) {
+    const dir = path.join(napiDir, plat, a);
+    mkdirSync(dir, { recursive: true });
+    require("node:fs").writeFileSync(path.join(dir, "onnxruntime_binding.node"), "fake binary");
+  }
+  try {
+    pruneOnnxRuntimeNode(fixtureRoot);
+    for (const [plat, a] of combos) {
+      const stillThere = existsSync(path.join(napiDir, plat, a));
+      const isCurrent = plat === process.platform && a === process.arch;
+      assert.equal(stillThere, isCurrent, `${plat}/${a} should ${isCurrent ? "survive" : "be pruned"}`);
+    }
+  } finally {
+    rmSync(fixtureRoot, { recursive: true, force: true });
+  }
+});
+
+test("pruneOnnxRuntimeNode does nothing (no throw) when the napi-v6 dir doesn't exist", () => {
+  const fixtureRoot = mkdtempSync(path.join(tmpdir(), "onnxruntime-node-missing-"));
+  try {
+    assert.doesNotThrow(() => pruneOnnxRuntimeNode(fixtureRoot));
+  } finally {
+    rmSync(fixtureRoot, { recursive: true, force: true });
   }
 });

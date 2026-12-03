@@ -16,6 +16,8 @@ export interface StartFreshStore {
   set: (key: string, value: unknown) => boolean;
   removeMany: (keys: string[]) => boolean;
   startFreshPending: () => boolean;
+  /** Writes land on disk only at the next coalesced flush unless forced now (settingsStore.ts) — this choice is rare and user-facing, so it is never left pending. */
+  persist: () => boolean;
 }
 
 export type StartFreshResult = { ok: true; backupDir?: string } | { ok: false; error: string };
@@ -45,7 +47,9 @@ export function answerStartFresh(
 ): StartFreshResult {
   if (!store || (choice !== "fresh" && choice !== "keep")) return { ok: false, error: "Not a choice." };
   if (choice === "keep") {
-    return store.set(START_FRESH_KEY, "keep") ? { ok: true } : { ok: false, error: "Clipr couldn't save your choice." };
+    const ok = store.set(START_FRESH_KEY, "keep");
+    store.persist();
+    return ok ? { ok: true } : { ok: false, error: "Clipr couldn't save your choice." };
   }
   // Back up first, and check the copy before anything is cleared.
   const snapshot = store.all();
@@ -63,5 +67,6 @@ export function answerStartFresh(
   const keys = Object.keys(snapshot).filter((k) => PAGE_KEYS.has(k));
   if (!store.removeMany(keys)) return { ok: false, error: "Clipr couldn't clear your data, so nothing was changed." };
   store.set(START_FRESH_KEY, "fresh");
+  store.persist();
   return { ok: true, backupDir: dir };
 }

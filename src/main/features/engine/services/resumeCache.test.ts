@@ -17,6 +17,7 @@ import {
   jobDir,
   markInUse,
   partialBytes,
+  sweepStaleCache,
   tryClaim,
   readJson,
   readJsonl,
@@ -158,5 +159,25 @@ test("item 11 / G2-7: usage reports all the bytes on disk and says which part Cl
     assert.ok(fs.existsSync(path.join(finished, "clip.mp4")), "the finished clip survived");
     assert.ok(fs.existsSync(path.join(busy, "b.part")), "the running job's partial survived");
     release();
+  });
+});
+
+test("storage-efficiency item 2: sweepStaleCache drops folders unused for a day (not a week), but never one in use", () => {
+  inPrivateTmp(() => {
+    const old = workDir(CLIP_PREFIX, ["day-old"]);
+    const recent = workDir(CLIP_PREFIX, ["recent"]);
+    const busy = workDir(CLIP_PREFIX, ["busy-sweep"]);
+    const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+    fs.utimesSync(old, twoDaysAgo, twoDaysAgo);
+    fs.utimesSync(busy, twoDaysAgo, twoDaysAgo);
+    const release = markInUse(busy);
+    try {
+      assert.equal(sweepStaleCache(), 1);
+      assert.ok(!fs.existsSync(old), "unused for over a day: swept");
+      assert.ok(fs.existsSync(recent), "touched just now: kept");
+      assert.ok(fs.existsSync(busy), "in use, even though a day old: kept");
+    } finally {
+      release();
+    }
   });
 });

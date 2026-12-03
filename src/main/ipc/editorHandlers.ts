@@ -21,6 +21,8 @@ import {
   reveal,
   writeFcpxml,
 } from "../features/editor/services/editorOpen";
+import { resolvedFfmpeg } from "../features/engine/services/binaries";
+import { faceTrackKeyframes } from "../features/engine/services/faceDetect/faceTrack";
 
 const { ipcMain, shell } = electron;
 
@@ -34,6 +36,20 @@ export function registerEditorHandlers() {
   };
   ipcMain.handle(IPC.editorInstalled, guard(async () => ({ ok: true, apps: installedApps(), offered: offeredEditors() })));
   ipcMain.handle(IPC.editorProbe, guard((file: unknown) => probeMedia(file)));
+  // Auto-edit phase 1 item 5a: "Send to an editor"'s own vertical-crop keyframes, run against
+  // the plain rebuilt clip (handoffRebuild.ts) so the FCPXML's crop matches what Final Cut will
+  // actually show. No save-root check (like editorProbe): read-only, and the file is whatever
+  // the renderer already rebuilt/copied for this same handoff.
+  ipcMain.handle(
+    IPC.editorFaceTrack,
+    guard(async (p: unknown) => {
+      const { file, cropAspect } = (p ?? {}) as { file?: unknown; cropAspect?: unknown };
+      if (typeof file !== "string" || !file) return { ok: false, error: "No clip file given." };
+      const aspect = typeof cropAspect === "number" && cropAspect > 0 ? cropAspect : 1080 / 1920;
+      const keyframes = await faceTrackKeyframes(file, aspect, { ffmpegBin: resolvedFfmpeg as string });
+      return { ok: true, keyframes };
+    }),
+  );
   const checked = (kind: EditorRequest, run: (payload: unknown) => unknown) =>
     guard((payload: unknown) => {
       const verdict = checkEditorRequest(kind, payload, saveRoots());

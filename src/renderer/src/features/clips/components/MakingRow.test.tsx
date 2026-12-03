@@ -16,11 +16,22 @@ test("Liam 27 Nov: the Undo row and the Making row never shrink inside the scrol
   const src = readFileSync("src/renderer/src/features/clips/components/MakingRow.tsx", "utf8");
   const finished = src.match(/<div className="relative[^"]*overflow-hidden[^"]*border-hairlineStrong[^"]*">/)![0];
   assert.match(finished, /\bflex-none\b/);
-  const making = src.match(/aria-label=\{`\$\{props\.name\}, \$\{preparing[\s\S]*?className="([^"]*)"/)![1];
+  const making = src.match(/aria-label=\{`\$\{props\.name\}, \$\{preparing[\s\S]*?className=\{?`?"?([^"`]*)["`]/)![1];
   assert.match(making, /\bflex-none\b/);
 });
 
 test("the waiting-for-connection row has the same protection", () => {
   const src = readFileSync("src/renderer/src/features/clips/components/OfflineRow.tsx", "utf8");
   assert.match(src, /flex-none overflow-hidden/);
+});
+
+test("Board 03.8.5: an auto-edited clip's row names the step with the glow; a plain clip keeps today's row", () => {
+  const step = { name: "Cutting pauses", index: 2, total: 4 };
+  const auto = renderToStaticMarkup(<MakingRow kind="making" name="Cold Open" percent={0} phase="downloading" step={step} />);
+  assert.match(auto, /Cutting pauses · 2 of 4 steps/);
+  assert.match(auto, /shadow-row/);
+  assert.doesNotMatch(auto, /Preparing|Making ·|\d%</);
+  const plain = renderToStaticMarkup(<MakingRow kind="making" name="Cold Open" percent={58} phase="downloading" />);
+  assert.match(plain, /Making · 58%/);
+  assert.doesNotMatch(plain, /shadow-row|steps/);
 });

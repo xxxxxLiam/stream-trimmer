@@ -10,10 +10,11 @@ import { usePanelHost } from "../../../modules/layout/hooks/PanelHostContext";
 import { useSegmentsState } from "../../../shared/hooks/useSegmentsState";
 import { useCampaign } from "../../campaigns/hooks/CampaignContext";
 import { useIsTabActive } from "../../workspace/hooks/WorkspaceContext";
-import { availableDestinations, clipReason, clipSections, sectionsLength } from "../utils/clipDestination";
+import { availableDestinations, clipReason, clipSections, effectiveDestination, sectionsLength } from "../utils/clipDestination";
 import { dialogOpen } from "../../../shared/utils/dialogOpen";
 import { usePanelLayoutState } from "../../../modules/layout/hooks/usePanelLayoutState";
 import { usePickedRange } from "./usePickedRange";
+import { autoEditSummary } from "../../settings/utils/autoEdit";
 import { useClipDestination } from "./useClipDestination";
 import { brandedLocationName } from "../../../shared/utils/campaigns";
 import { bankStore, clipsFor } from "../../../shared/utils/bank";
@@ -30,6 +31,7 @@ export function useClipController(opts: { listenForKey?: boolean } = {}) {
   const { active: activeCampaign } = useCampaign();
   const [destination, setDestination] = useClipDestination();
   const [menuOpen, setMenuOpen] = useState(false);
+  const autoEditOn = activeCampaign?.kind !== "location" && !!activeCampaign && autoEditSummary(activeCampaign) !== "Off";
 
   // Which editors this system offers (Final Cut is not offered on Windows). Until it answers, all.
   const [offered, setOffered] = useState<string[] | undefined>(undefined);
@@ -100,7 +102,8 @@ export function useClipController(opts: { listenForKey?: boolean } = {}) {
     reasonShown,
     clip,
     hasRange,
-    destination: activeCampaign?.kind === "location" ? ("folder" as const) : destination,
+    destination: activeCampaign?.kind === "location" ? ("folder" as const) : effectiveDestination(destination, autoEditOn),
+    autoEditOn,
     /** While a location is active Clip saves to its folder only; the menu says so in place of the editors. */
     savesTo: activeCampaign?.kind === "location" ? brandedLocationName(activeCampaign.name) : null,
     setDestination: (d: Parameters<typeof setDestination>[0]) => {

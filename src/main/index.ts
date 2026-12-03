@@ -10,7 +10,7 @@ import electron from "electron";
 import * as logger from "./modules/logger/logger";
 import { registerHandlers } from "./ipc/registerHandlers";
 import { flushPendingReports } from "./features/reports/services/reportService";
-import { loadSettings } from "./features/settings/services/settingsService";
+import { getSettings, loadSettings } from "./features/settings/services/settingsService";
 import { migrateLegacyUserData } from "./modules/userData/migrateLegacyUserData";
 import { startBackend, stopBackend } from "./modules/engineHost/engineHost";
 import { closeSplash, createSplash, createWindow, getMainWindow } from "./modules/windows/windows";
@@ -18,7 +18,7 @@ import { startSignInSignal } from "./features/youtube/services/signInService";
 import { setupAutoUpdater } from "./modules/updater/autoUpdater";
 import { startCookieChecks, stopCookieChecks } from "./modules/maintenance/cookieChecks";
 import { startToolChecks, stopToolChecks } from "./modules/maintenance/toolChecks";
-import { sweepStaleClips } from "./modules/maintenance/staleClips";
+import { clearStaleRendererCache } from "./modules/maintenance/rendererCache";
 
 const { app } = electron;
 
@@ -49,10 +49,11 @@ app.whenReady().then(async () => {
     loadSettings();
     registerHandlers();
     createSplash();
-    const port = await startBackend();
+    // Clearing runs alongside the backend starting, not after it, so it adds no launch latency —
+    // it only has to finish before createWindow's loadURL, which Promise.all guarantees here.
+    const [port] = await Promise.all([startBackend(), clearStaleRendererCache()]);
     await createWindow(port);
     logger.watchWindow("main", getMainWindow());
-    sweepStaleClips();
     startCookieChecks();
     startToolChecks();
     flushPendingReports();
@@ -83,4 +84,7 @@ app.on("before-quit", () => {
   stopCookieChecks();
   stopToolChecks();
   stopBackend();
+  // Settings writes are coalesced (settingsStore.ts); this forces anything still pending out to
+  // disk now, rather than losing it to whatever is left of the debounce window.
+  getSettings()?.persist();
 });

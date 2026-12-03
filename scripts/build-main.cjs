@@ -7,6 +7,9 @@
 //
 // "electron" and "electron-updater" stay external: the first is the runtime
 // itself and the second is shipped in the packaged app's node_modules.
+// "onnxruntime-node" too (editorHandlers.ts reaches the engine's face detector for the FCPXML
+// handoff's own crop track): a native addon (a .node binding + platform dylib), which esbuild
+// can't bundle, so it resolves at runtime against the packaged app's own node_modules.
 const path = require("node:path");
 const esbuild = require("esbuild");
 const { esbuildMaps } = require("./sourcemaps.cjs");
@@ -38,7 +41,7 @@ const common = {
   format: "cjs",
   target: "node20",
   loader: { ".ts": "ts" },
-  external: ["electron", "electron-updater"],
+  external: ["electron", "electron-updater", "onnxruntime-node"],
   ...esbuildMaps(),
   logLevel: "info",
   ...esbuildHardeningOptions(hardened),

@@ -10,6 +10,7 @@ import test from "node:test";
 type Write = { dirPath: string; filename: string; contents: string };
 const writes: Write[] = [];
 let libraryPresent = true;
+const localStore = new Map<string, string>();
 (globalThis as any).window = {
   electronAPI: {
     editor: {
@@ -21,6 +22,11 @@ let libraryPresent = true;
       copyFiles: async () => ({ ok: true }),
       installed: async () => ({ ok: true }),
     },
+  },
+  localStorage: {
+    getItem: (k: string) => (localStore.has(k) ? localStore.get(k)! : null),
+    setItem: (k: string, v: string) => void localStore.set(k, v),
+    removeItem: (k: string) => void localStore.delete(k),
   },
 };
 
@@ -119,6 +125,161 @@ test("D-3: a rejected handoff is published with the engine's reason and the clip
   }
 });
 
+test("5d: an auto-edited clip is rebuilt (no autoEdit, same segments) and the rebuilt path is what gets sent, never the baked one", async () => {
+  const H = await import("./EditorHandoff");
+  const { DEFAULT_EDITOR_SETTINGS } = await import("../../../shared/utils/fcpxml");
+  H.resetSessionHandoff();
+  writes.length = 0;
+  const w = (globalThis as any).window.electronAPI.editor;
+  const realCopyFiles = w.copyFiles;
+  const realFetch = (globalThis as any).fetch;
+  const requests: any[] = [];
+  (globalThis as any).fetch = async (_url: string, init: any) => {
+    requests.push(JSON.parse(init.body));
+    return { ok: true, json: async () => ({ path: "/engine-temp/job/clip.mp4" }) };
+  };
+  w.copyFiles = async (p: { dirPath: string; files: string[] }) => ({ ok: true, copied: [`${p.dirPath}/rebuilt.mp4`] });
+  try {
+    const autoEdited = {
+      id: "A-20",
+      path: "/c/A-20-baked.mp4",
+      segments: [{ start: 0, end: 5 }],
+      sourceUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      autoEdited: true,
+      format: "mp4",
+      quality: "1080",
+    };
+    const out = await H.runAfterCutting({ ...DEFAULT_EDITOR_SETTINGS, afterCutting: "finalcut" as const }, {
+      campaignId: "acme",
+      campaignName: "Acme",
+      clipsDir: "/c",
+      clips: [autoEdited],
+    });
+    assert.equal(out?.ok, true);
+    assert.equal(requests.length, 1, "rebuilds the clip once");
+    assert.equal(requests[0].autoEdit, undefined, "the rebuild never re-bakes itself");
+    assert.deepEqual(requests[0].segments, [{ start: 0, end: 5 }]);
+    assert.ok(writes[0].contents.includes("/c/rebuilt.mp4"), "the FCPXML asset is the rebuilt file, not the baked one");
+    assert.doesNotMatch(writes[0].contents, /A-20-baked\.mp4/);
+  } finally {
+    w.copyFiles = realCopyFiles;
+    (globalThis as any).fetch = realFetch;
+  }
+});
+
+test("5d: a clip that cannot be rebuilt is skipped with a reason, never sent as the baked file", async () => {
+  const H = await import("./EditorHandoff");
+  const { DEFAULT_EDITOR_SETTINGS } = await import("../../../shared/utils/fcpxml");
+  H.resetSessionHandoff();
+  writes.length = 0;
+  const realFetch = (globalThis as any).fetch;
+  (globalThis as any).fetch = async () => ({ ok: false });
+  try {
+    const autoEdited = {
+      id: "A-21",
+      path: "/c/A-21-baked.mp4",
+      segments: [{ start: 0, end: 5 }],
+      sourceUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      autoEdited: true,
+    };
+    const plain = { id: "A-22", path: "/c/A-22.mp4", segments: [{ start: 0, end: 5 }] };
+    const out = await H.runAfterCutting({ ...DEFAULT_EDITOR_SETTINGS, afterCutting: "finalcut" as const }, {
+      campaignId: "acme",
+      campaignName: "Acme",
+      clipsDir: "/c",
+      clips: [autoEdited, plain],
+    });
+    assert.equal(out?.ok, true, "the plain clip still goes out");
+    assert.deepEqual(idsIn(writes[0].contents), ["A-22"]);
+    assert.equal(out?.skipped?.length, 1);
+    assert.equal(out?.skipped?.[0].id, "A-21");
+    assert.match(out?.skipped?.[0].reason ?? "", /rebuild/);
+  } finally {
+    (globalThis as any).fetch = realFetch;
+  }
+});
+
+test("item 6: a vertical auto-edited clip asks for its crop track against the REBUILT file, and it lands in the FCPXML", async () => {
+  const H = await import("./EditorHandoff");
+  const { DEFAULT_EDITOR_SETTINGS } = await import("../../../shared/utils/fcpxml");
+  H.resetSessionHandoff();
+  writes.length = 0;
+  const w = (globalThis as any).window.electronAPI.editor;
+  const realCopyFiles = w.copyFiles;
+  const realFetch = (globalThis as any).fetch;
+  (globalThis as any).fetch = async () => ({ ok: true, json: async () => ({ path: "/engine-temp/job/clip.mp4" }) });
+  w.copyFiles = async (p: { dirPath: string; files: string[] }) => ({ ok: true, copied: [`${p.dirPath}/rebuilt.mp4`] });
+  const seenFaceTrackArgs: unknown[] = [];
+  w.faceTrack = async (p: { file: string; cropAspect: number }) => {
+    seenFaceTrackArgs.push(p);
+    return { ok: true, keyframes: [{ t: 0, x: 0.7, y: 0.5 }] };
+  };
+  try {
+    const vertical = {
+      id: "A-30",
+      path: "/c/A-30-baked.mp4",
+      segments: [{ start: 0, end: 5 }],
+      sourceUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      autoEdited: true,
+      vertical: true,
+      format: "mp4",
+      quality: "1080",
+    };
+    const out = await H.runAfterCutting({ ...DEFAULT_EDITOR_SETTINGS, afterCutting: "finalcut" as const }, {
+      campaignId: "acme",
+      campaignName: "Acme",
+      clipsDir: "/c",
+      clips: [vertical],
+    });
+    assert.equal(out?.ok, true);
+    assert.equal(seenFaceTrackArgs.length, 1);
+    assert.equal((seenFaceTrackArgs[0] as { file: string }).file, "/c/rebuilt.mp4", "the crop track is run against the rebuilt file, not the baked one");
+    assert.match(writes[0].contents, /<param name="position">/, "the crop keyframe landed in the FCPXML");
+  } finally {
+    w.copyFiles = realCopyFiles;
+    delete w.faceTrack;
+    (globalThis as any).fetch = realFetch;
+  }
+});
+
+test("item 6: a vertical clip whose face track fails is still sent, just without a crop pan", async () => {
+  const H = await import("./EditorHandoff");
+  const { DEFAULT_EDITOR_SETTINGS } = await import("../../../shared/utils/fcpxml");
+  H.resetSessionHandoff();
+  writes.length = 0;
+  const w = (globalThis as any).window.electronAPI.editor;
+  const realCopyFiles = w.copyFiles;
+  const realFetch = (globalThis as any).fetch;
+  (globalThis as any).fetch = async () => ({ ok: true, json: async () => ({ path: "/engine-temp/job/clip.mp4" }) });
+  w.copyFiles = async (p: { dirPath: string; files: string[] }) => ({ ok: true, copied: [`${p.dirPath}/rebuilt.mp4`] });
+  w.faceTrack = async () => ({ ok: false, error: "ffmpeg could not be found" });
+  try {
+    const vertical = {
+      id: "A-31",
+      path: "/c/A-31-baked.mp4",
+      segments: [{ start: 0, end: 5 }],
+      sourceUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      autoEdited: true,
+      vertical: true,
+      format: "mp4",
+      quality: "1080",
+    };
+    const out = await H.runAfterCutting({ ...DEFAULT_EDITOR_SETTINGS, afterCutting: "finalcut" as const }, {
+      campaignId: "acme",
+      campaignName: "Acme",
+      clipsDir: "/c",
+      clips: [vertical],
+    });
+    assert.equal(out?.ok, true, "the clip is still sent");
+    assert.equal(out?.skipped?.length ?? 0, 0);
+    assert.doesNotMatch(writes[0].contents, /<param name="position">/);
+  } finally {
+    w.copyFiles = realCopyFiles;
+    delete w.faceTrack;
+    (globalThis as any).fetch = realFetch;
+  }
+});
+
 test("CD2-1: an automatic outcome is tagged with the campaign it ran for", async () => {
   const H = await import("./EditorHandoff");
   const { DEFAULT_EDITOR_SETTINGS } = await import("../../../shared/utils/fcpxml");
@@ -165,4 +326,57 @@ test("Resolve: Clip writes one timeline file with the clip and its languages, op
   assert.equal(opened[0].app, "resolve");
   assert.match(opened[0].file, /\.fcpxml$/, "Resolve is given the timeline file, not the mp4");
   assert.match(out!.message, /File > Import > Timeline/);
+});
+
+// ---- projectOptions: the campaign's own caption style and limits ----
+
+async function captionStyleFixture() {
+  const { parseCaptionStyle } = await import("../../../../../common/utils/captionLook");
+  const { captionSampleExport } = await import("../../../../../common/utils/captionLook.fixture");
+  const parsed = parseCaptionStyle(captionSampleExport());
+  if (!parsed.ok) throw new Error(parsed.message);
+  return parsed.style;
+}
+
+test("projectOptions: a campaign with Captions on and a style chosen gets the style and limits", async () => {
+  const { projectOptions } = await import("./EditorHandoff");
+  const { DEFAULT_EDITOR_SETTINGS } = await import("../../../shared/utils/fcpxml");
+  const style = await captionStyleFixture();
+  localStore.set("clipper.campaigns", JSON.stringify([{ id: "acme", name: "Acme", captionsOn: true, captionStyleId: "c-1", captionChars: 20, captionWords: 2 }]));
+  localStore.set("clipper.captionStyles", JSON.stringify([{ id: "c-1", name: "Glow", style, addedAt: 1 }]));
+  const project = projectOptions(DEFAULT_EDITOR_SETTINGS, { campaignId: "acme", campaignName: "Acme" });
+  assert.deepEqual(project?.captionStyle, style);
+  assert.equal(project?.captionMaxChars, 20);
+  assert.equal(project?.captionMaxWords, 2);
+  localStore.delete("clipper.campaigns");
+  localStore.delete("clipper.captionStyles");
+});
+
+test("projectOptions: Captions off leaves the caption fields unset even with a style chosen", async () => {
+  const { projectOptions } = await import("./EditorHandoff");
+  const { DEFAULT_EDITOR_SETTINGS } = await import("../../../shared/utils/fcpxml");
+  const style = await captionStyleFixture();
+  localStore.set("clipper.campaigns", JSON.stringify([{ id: "acme", name: "Acme", captionsOn: false, captionStyleId: "c-1" }]));
+  localStore.set("clipper.captionStyles", JSON.stringify([{ id: "c-1", name: "Glow", style, addedAt: 1 }]));
+  const project = projectOptions(DEFAULT_EDITOR_SETTINGS, { campaignId: "acme", campaignName: "Acme" });
+  assert.equal(project?.captionStyle, undefined);
+  assert.equal(project?.captionMaxChars, undefined);
+  assert.equal(project?.captionMaxWords, undefined);
+  localStore.delete("clipper.campaigns");
+  localStore.delete("clipper.captionStyles");
+});
+
+test("projectOptions: Captions on but no style chosen yet (or a removed style) leaves the caption fields unset", async () => {
+  const { projectOptions } = await import("./EditorHandoff");
+  const { DEFAULT_EDITOR_SETTINGS } = await import("../../../shared/utils/fcpxml");
+  localStore.set("clipper.campaigns", JSON.stringify([{ id: "acme", name: "Acme", captionsOn: true }]));
+  localStore.set("clipper.captionStyles", JSON.stringify([]));
+  let project = projectOptions(DEFAULT_EDITOR_SETTINGS, { campaignId: "acme", campaignName: "Acme" });
+  assert.equal(project?.captionStyle, undefined);
+
+  localStore.set("clipper.campaigns", JSON.stringify([{ id: "acme", name: "Acme", captionsOn: true, captionStyleId: "gone" }]));
+  project = projectOptions(DEFAULT_EDITOR_SETTINGS, { campaignId: "acme", campaignName: "Acme" });
+  assert.equal(project?.captionStyle, undefined, "a style id that no longer exists is treated the same as none chosen");
+  localStore.delete("clipper.campaigns");
+  localStore.delete("clipper.captionStyles");
 });

@@ -77,6 +77,7 @@ test("a person who removed everything on purpose is not 'restored' or 'lost' on 
   a.load();
   a.set("clipper.bank", null);
   a.set("clipper.clipsDir", null);
+  a.persist();
   const b = createSettingsStore(f);
   b.load();
   assert.equal(b.all()["clipper.bank"], undefined);

@@ -30,6 +30,7 @@ test("a BOM-prefixed file loads with its data and survives the first write", () 
   s.load();
   assert.equal(s.all()["clipper.bank"].length, 2);
   s.set("clipper.dataDirConfirmed", true);
+  s.persist();
   const after = JSON.parse(fs.readFileSync(f, "utf8"));
   assert.equal(after["clipper.bank"].length, 2);
   assert.equal(after["clipper.clipsDir"], "/x/clips");
@@ -50,6 +51,7 @@ test("an unparseable file is preserved byte-for-byte before it is replaced", () 
   const s = createSettingsStore(f, { log: (m: string) => logged.push(m) });
   s.load();
   s.set("clipper.dataDirConfirmed", true);
+  s.persist();
   const kept = backups(dir);
   assert.equal(kept.length, 1);
   assert.equal(fs.readFileSync(path.join(dir, kept[0]), "utf8"), broken);
@@ -64,6 +66,7 @@ test("a JSON array and trailing junk are preserved too", () => {
     const s = createSettingsStore(f);
     s.load();
     s.set("k", 1);
+    s.persist();
     const kept = backups(dir);
     assert.equal(kept.length, 1, content);
     assert.equal(fs.readFileSync(path.join(dir, kept[0]), "utf8"), content);
@@ -75,8 +78,10 @@ test("two different broken files keep two different backups", () => {
   const s = createSettingsStore(f);
   s.load();
   s.set("k", 1);
+  s.persist();
   fs.writeFileSync(f, "{broken two");
   s.set("k", 2);
+  s.persist();
   assert.equal(backups(dir).length, 2);
 });
 
@@ -86,5 +91,6 @@ test("an empty or missing file needs no backup", () => {
   const s = createSettingsStore(path.join(dir, "nope.json"));
   s.load();
   s.set("k", 1);
+  s.persist();
   assert.deepEqual(backups(dir), []);
 });

@@ -5,12 +5,12 @@
  */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { openInFor, DESTINATIONS, availableDestinations, clipReason, clipSections, normalizeDestination, sectionsLength, toAfterCutting } from "./clipDestination";
+import { effectiveDestination, savesOnly, whereClipsGo, openInFor, DESTINATIONS, availableDestinations, clipReason, clipSections, normalizeDestination, sectionsLength, toAfterCutting } from "./clipDestination";
 
 test("the menu lists folder first, then the four editors, with no default editor", () => {
   assert.deepEqual(
     DESTINATIONS.map((d) => d.label),
-    ["Save to folder", "Premiere Pro", "Final Cut Pro", "DaVinci Resolve", "CapCut"],
+    ["Save to folder", "Finished video", "Premiere Pro", "Final Cut Pro", "DaVinci Resolve", "CapCut"],
   );
   assert.equal(normalizeDestination(undefined), "folder");
   assert.equal(normalizeDestination("nonsense"), "folder");
@@ -19,8 +19,8 @@ test("the menu lists folder first, then the four editors, with no default editor
 
 test("Final Cut is not offered where the system doesn't list it", () => {
   const win = availableDestinations(["premiere", "resolve", "capcut"]).map((d) => d.id);
-  assert.deepEqual(win, ["folder", "premiere", "resolve", "capcut"]);
-  assert.equal(availableDestinations(undefined).length, 5);
+  assert.deepEqual(win, ["folder", "video", "premiere", "resolve", "capcut"]);
+  assert.equal(availableDestinations(undefined).length, 6);
 });
 
 test("a stored choice that is no longer offered falls back to folder", () => {
@@ -99,4 +99,35 @@ test("the footer's middle sentence and its two pickers are gone; the Clip arrow 
   assert.match(menu, /setPage\("root"\)/);
   assert.match(menu, /\{hasDubs \? \(/, "the Audio row is absent when the video has no dubs");
   assert.match(menu, /"Folder on this computer"/);
+});
+
+test("Auto-edit off: the page is exactly as before, Folder first and no Finished video", () => {
+  const r = whereClipsGo(DESTINATIONS, false);
+  assert.deepEqual(r.first.map((d) => d.id), ["folder", "premiere", "finalcut", "resolve", "capcut"]);
+  assert.equal(r.editors.length, 0);
+});
+
+test("Auto-edit on: Finished video first, then Final Cut, CapCut, Premiere (soon), Resolve under the editors heading, no plain folder", () => {
+  const r = whereClipsGo(DESTINATIONS, true);
+  assert.deepEqual(r.first.map((d) => d.id), ["video"]);
+  assert.deepEqual(r.editors.map((d) => d.id), ["finalcut", "capcut", "premiere", "resolve"]);
+  assert.equal(r.editors[2].soon, true);
+});
+
+test("the finished video is ticked by default with Auto-edit on, an editor choice sticks, and off falls back to the folder", () => {
+  assert.equal(effectiveDestination("folder", true), "video");
+  assert.equal(effectiveDestination("capcut", true), "capcut");
+  assert.equal(effectiveDestination("video", false), "folder");
+  assert.equal(effectiveDestination("finalcut", false), "finalcut");
+  assert.equal(effectiveDestination("folder", false), "folder");
+  assert.ok(savesOnly("video") && savesOnly("folder") && !savesOnly("capcut"));
+  assert.equal(toAfterCutting("video"), "nothing");
+  assert.equal(openInFor("video"), undefined);
+});
+
+test("the menu shows the sublines and the heading only with Auto-edit on", () => {
+  const menu = readFileSync(new URL("../components/ClipButton.tsx", import.meta.url), "utf8");
+  assert.match(menu, /Send to an editor/);
+  assert.match(menu, /Video and a captions file/);
+  assert.match(menu, /c\.autoEditOn/);
 });

@@ -14,6 +14,9 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { parseLook } from "../../../../common/utils/fcpLook";
 import { sampleExport } from "../../../../common/utils/fcpLook.fixture";
+import { parseCaptionStyle } from "../../../../common/utils/captionLook";
+import { captionSampleExport } from "../../../../common/utils/captionLook.fixture";
+import type { CaptionWord } from "./captionSplit";
 import {
   AFTER_CUTTING_VALUES,
   DEFAULT_EDITOR_SETTINGS,
@@ -727,6 +730,435 @@ for (const [what, o] of Object.entries(BUSY_EXPORTS)) {
     });
   }
 }
+
+// ---- the user's own caption style -------------------------------------------
+
+const CAPTION_STYLE = (() => {
+  const parsed = parseCaptionStyle(captionSampleExport());
+  if (!parsed.ok) throw new Error(parsed.message);
+  return parsed.style;
+})();
+
+/** "a b c" at 0.3s per word, back to back, from `startAt`. */
+function words(text: string, startAt = 0): CaptionWord[] {
+  let t = startAt;
+  return text.split(" ").map((w) => {
+    const start = t;
+    t += 0.3;
+    return { start, end: t, text: w };
+  });
+}
+
+test("a project with a caption style gets a connected title per split caption, in the style's effect, lane and role", () => {
+  const xml = buildFcpxml({
+    eventName: "Raw",
+    clips: [{ ...clip(), captionWords: words("hello there friend how are you") }],
+    project: { ...PROJECT, captionStyle: CAPTION_STYLE },
+  });
+  assert.match(xml, /<effect id="cfx1" name="Glow Caption"/);
+  const titles = [...xml.matchAll(/<title\b[^>]*\/?>(?:[\s\S]*?<\/title>)?/g)].map((m) => m[0]);
+  assert.ok(titles.length >= 2, "the example line splits into more than one caption");
+  for (const t of titles) {
+    assert.match(t, /ref="cfx1"/);
+    assert.match(t, /lane="1"/);
+    assert.match(t, /role="subtitles\.en-ZA"/);
+    assert.match(t, /<param name="Position"/, "the style's own params are kept");
+    assert.match(t, /<text-style ref="[^"]+">[^<]+<\/text-style>/, "the caption's own words, not the sample's");
+    assert.doesNotMatch(t, /\sid="ts127"/, "the saved style's own text-style-def id is never reused across titles");
+  }
+  assert.doesNotMatch(xml, /What are things/, "the sample title's own words are never carried");
+});
+
+test("captions are ordered param*, text*, text-style-def* (the DTD's required order) and validate", { skip: !hasXmllint }, () => {
+  const xml = buildFcpxml({
+    eventName: "Raw",
+    clips: [{ ...clip(), captionWords: words("a short caption line here") }],
+    project: { ...PROJECT, captionStyle: CAPTION_STYLE },
+  });
+  const title = /<title\b[\s\S]*?<\/title>/.exec(xml)?.[0] ?? "";
+  const order = [...title.matchAll(/<(param|text-style-def|text-style|text)\b/g)].map((m) => m[1]).filter((t) => t !== "text-style");
+  const lastParam = order.lastIndexOf("param");
+  const firstText = order.indexOf("text");
+  const firstDef = order.indexOf("text-style-def");
+  assert.ok(lastParam < firstText && firstText < firstDef, `wrong order: ${order.join(",")}`);
+  assert.equal(validate(xml), "");
+});
+
+test("every caption's text-style-def gets its own id, even across captions and across clips (no duplicate DTD ids)", { skip: !hasXmllint }, () => {
+  const xml = buildFcpxml({
+    eventName: "Raw",
+    clips: [
+      { ...clip(), captionWords: words("a short caption line here") },
+      { ...clip({ id: "B", path: "/x/b.mp4" }), captionWords: words("another different caption line") },
+    ],
+    project: { ...PROJECT, captionStyle: CAPTION_STYLE },
+  });
+  const ids = [...xml.matchAll(/<text-style-def\b[^>]*\sid="([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(ids.length >= 2, "more than one caption title was emitted");
+  assert.equal(new Set(ids).size, ids.length, `duplicate text-style-def ids: ${ids.join(",")}`);
+  assert.equal(validate(xml), "");
+});
+
+test("a clip with no captionWords gets no titles, even with a caption style set", () => {
+  const xml = buildFcpxml({ eventName: "Raw", clips: [clip()], project: { ...PROJECT, captionStyle: CAPTION_STYLE } });
+  assert.doesNotMatch(xml, /<title\b/);
+  assert.doesNotMatch(xml, /effect id="cfx1"/);
+});
+
+test("no caption style on the project leaves captionWords unused", () => {
+  const xml = buildFcpxml({ eventName: "Raw", clips: [{ ...clip(), captionWords: words("hi there") }], project: PROJECT });
+  assert.doesNotMatch(xml, /<title\b/);
+});
+
+test("the characters and words limits are passed through to the real splitter", () => {
+  const long = words("a b c d e f g h");
+  const tight = buildFcpxml({
+    eventName: "Raw",
+    clips: [{ ...clip(), captionWords: long }],
+    project: { ...PROJECT, captionStyle: CAPTION_STYLE, captionMaxWords: 1 },
+  });
+  const loose = buildFcpxml({
+    eventName: "Raw",
+    clips: [{ ...clip({ id: "B", path: "/x/b.mp4" }), captionWords: long }],
+    project: { ...PROJECT, captionStyle: CAPTION_STYLE, captionMaxWords: 6 },
+  });
+  const count = (xml: string) => (xml.match(/<title\b/g) ?? []).length;
+  assert.ok(count(tight) > count(loose), `expected more, shorter captions at maxWords 1 (${count(tight)} vs ${count(loose)})`);
+});
+
+test("each caption title's offset and duration follow the clip's own words, not the source segments", () => {
+  const xml = buildFcpxml({
+    eventName: "Raw",
+    clips: [{ ...clip(), captionWords: words("hello there", 2) }],
+    project: { ...PROJECT, captionStyle: CAPTION_STYLE, captionMaxWords: 6 },
+  });
+  const title = /<title\b[^>]*offset="([^"]+)"[^>]*duration="([^"]+)"/.exec(xml);
+  assert.ok(title, xml);
+  // PROJECT's timeline is an explicit 30fps, not the clip's own NTSC media rate: captions follow
+  // the TIMELINE's frame rate, same as the asset-clip they are connected to.
+  const tlFps = { num: 30, den: 1 };
+  assert.equal(title?.[1], formatTime(secondsToFrames(2, tlFps), tlFps));
+  // The caption's own end (2.6s) plus the splitter's 0.2s trailing gap for the last caption in the list.
+  assert.equal(title?.[2], formatTime(secondsToFrames(0.8, tlFps), tlFps));
+});
+
+// ---- auto-edit phase 1: pause cuts (item 4) --------------------------------------------------
+
+const w = (start: number, end: number, text: string): CaptionWord => ({ start, end, text });
+// A 0.5s pause (>= Natural's 0.35s) falls exactly where the sentence already breaks ("friend."),
+// so caption 1 ("Hello friend.") and caption 2 ("There you are.") land one per kept segment.
+const PAUSE_WORDS: CaptionWord[] = [
+  w(0, 0.3, "Hello"),
+  w(0.3, 0.6, "friend."),
+  w(1.1, 1.4, "There"),
+  w(1.4, 1.7, "you"),
+  w(1.7, 2.0, "are."),
+];
+
+test("pauseSetting off (the default) is the single whole-clip asset-clip, unchanged", () => {
+  const withOff = buildFcpxml({
+    eventName: "Raw",
+    clips: [{ ...clip(), captionWords: PAUSE_WORDS }],
+    project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "off" },
+  });
+  const noSetting = buildFcpxml({
+    eventName: "Raw",
+    clips: [{ ...clip(), captionWords: PAUSE_WORDS }],
+    project: { ...PROJECT, captionStyle: CAPTION_STYLE },
+  });
+  assert.equal(withOff, noSetting, "off and unset give byte-for-byte the same document");
+  assert.equal((withOff.match(/<asset-clip\b/g) ?? []).length, 2, "one in the event, one in the project");
+});
+
+test("Natural cuts the pause into two back-to-back asset-clips of the same asset", () => {
+  const xml = buildFcpxml({
+    eventName: "Raw",
+    clips: [{ ...clip(), captionWords: PAUSE_WORDS }],
+    project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural" },
+  });
+  // One asset-clip in the event (the whole file), two in the project's own spine (the cut).
+  assert.equal((xml.match(/<asset-clip\b/g) ?? []).length, 3);
+  const tlFps = { num: 30, den: 1 };
+  const pieces = [...xml.matchAll(/<asset-clip ref="a1" offset="([^"]+)"[^>]*start="([^"]+)"[^>]*duration="([^"]+)"/g)];
+  assert.equal(pieces.length, 2, "two pieces in the project's own spine");
+  assert.equal(pieces[0][1], "0s", "the first piece starts the timeline at 0");
+  assert.equal(pieces[0][2], "0s", "the first piece's in-point is the asset's own start");
+  assert.equal(pieces[0][3], formatTime(secondsToFrames(0.7, tlFps), tlFps), "kept up to 0.1s after \"friend.\"");
+  assert.equal(pieces[1][1], pieces[0][3], "the second piece's offset picks up right where the first ends");
+  assert.equal(pieces[1][2], formatTime(secondsToFrames(1.0, tlFps), tlFps), "in-point resumes 0.1s before \"There\"");
+});
+
+test("negative control: Tight's own threshold (0.2s) does not reach this 0.5s gap any differently, but a gap just under Natural's is left alone", () => {
+  const words: CaptionWord[] = [w(0, 0.3, "Hello"), w(0.6, 0.9, "there")]; // 0.3s gap: under Natural (0.35s)
+  const xml = buildFcpxml({
+    eventName: "Raw",
+    clips: [{ ...clip(), captionWords: words }],
+    project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural" },
+  });
+  assert.equal((xml.match(/<asset-clip ref="a1"/g) ?? []).length, 2, "no cut: one in the event, one in the project's spine");
+});
+
+test("each caption lands on the piece that holds its words, offset to that piece's own start", () => {
+  const xml = buildFcpxml({
+    eventName: "Raw",
+    clips: [{ ...clip(), captionWords: PAUSE_WORDS }],
+    project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural" },
+  });
+  const titles = [...xml.matchAll(/<title\b[^>]*offset="([^"]+)"[\s\S]*?<\/title>/g)];
+  assert.equal(titles.length, 2);
+  const tlFps = { num: 30, den: 1 };
+  assert.equal(titles[0][1], "0s", "\"Hello friend.\" offset from its own piece's start (0), not the clip's");
+  // "There" starts at 1.1s in the clip, but its piece starts at 1.0s: offset is local (0.1s in).
+  assert.equal(titles[1][1], formatTime(secondsToFrames(0.1, tlFps), tlFps));
+  assert.match(xml, /Hello friend\./);
+  assert.match(xml, /There you are\./);
+});
+
+test("decisions-current (3 Dec): a clip with a dub never gets cut at all, kept whole with a note saying why", () => {
+  const dub: FcpClip = { ...clip({ id: "B", path: "/x/b.mp4", parentId: "M-abc-01" }), captionWords: undefined };
+  const cutXml = buildFcpxml({
+    eventName: "Raw",
+    clips: [{ ...clip(), captionWords: PAUSE_WORDS }, dub],
+    project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural" },
+  });
+  assert.match(cutXml, /lane="-2"/, "the dub line is kept");
+  assert.equal((cutXml.match(/<asset-clip ref="a1"/g) ?? []).length, 2, "no cut: one in the event, one in the project");
+  assert.match(cutXml, /Pause cuts skipped: this clip has a dubbed language track/);
+
+  const offXml = buildFcpxml({
+    eventName: "Raw",
+    clips: [{ ...clip(), captionWords: PAUSE_WORDS }, dub],
+    project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "off" },
+  });
+  assert.match(offXml, /lane="-2"/, "off: the dub line is kept exactly as before");
+  assert.doesNotMatch(offXml, /Pause cuts skipped/, "off: nothing was skipped, so no note");
+});
+
+test("negative control: without a dub, the same words and setting do cut", () => {
+  const xml = buildFcpxml({
+    eventName: "Raw",
+    clips: [{ ...clip(), captionWords: PAUSE_WORDS }],
+    project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural" },
+  });
+  assert.equal((xml.match(/<asset-clip ref="a1"/g) ?? []).length, 3, "cut: one in the event, two in the project");
+  assert.doesNotMatch(xml, /Pause cuts skipped/);
+});
+
+test("the look clip is copied onto every piece, same as it already is onto the one piece", () => {
+  const look = parseLook(sampleExport());
+  const xml = buildFcpxml({
+    eventName: "Raw",
+    clips: [{ ...clip(), captionWords: PAUSE_WORDS }],
+    project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural", look },
+  });
+  // Piece 0 (no zoom) carries the look inline; piece 1 (zoom + look, see the compound-clip
+  // test below) carries it inside the compound's own media instead — either way, the look's
+  // own static transform appears once per piece.
+  assert.equal((xml.match(/<adjust-transform scale="1\.2 1\.2"\/>/g) ?? []).length, 2, "each piece carries the look");
+});
+
+test("negative control: without pauseSetting (off by default), the look clip appears only once, on the one piece", () => {
+  const look = parseLook(sampleExport());
+  const xml = buildFcpxml({
+    eventName: "Raw",
+    clips: [{ ...clip(), captionWords: PAUSE_WORDS }],
+    project: { ...PROJECT, captionStyle: CAPTION_STYLE, look },
+  });
+  assert.equal((xml.match(/<adjust-transform\b/g) ?? []).length, 1, "the look clip is inserted only once, on the one piece");
+});
+
+test("the cut project validates against the FCPXML 1.10 DTD", { skip: !hasXmllint }, () => {
+  const xml = buildFcpxml({
+    eventName: "Raw",
+    clips: [{ ...clip(), captionWords: PAUSE_WORDS }],
+    project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural" },
+  });
+  assert.equal(validate(xml), "");
+});
+
+// ---- auto-edit phase 1: punch-in zoom as a keyframed scale (item 4b) -------------------------
+
+test("the punch-in zoom becomes a keyframed scale on the piece after the cut: 1x up to the cut, a snap to 1.1x held through the sentence, released back to 1x a frame later", () => {
+  const xml = buildFcpxml({
+    eventName: "Raw",
+    clips: [{ ...clip(), captionWords: PAUSE_WORDS }],
+    project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural" },
+  });
+  const pieces = [...xml.matchAll(/<asset-clip ref="a1"[\s\S]*?<\/asset-clip>|<asset-clip ref="a1"[^>]*\/>/g)].slice(1);
+  assert.equal(pieces.length, 2);
+  assert.doesNotMatch(pieces[0][0], /<adjust-transform\b/, "the clip's first piece, right after no cut, gets no zoom");
+  const [transform] = pieces[1][0].match(/<adjust-transform\b[\s\S]*?<\/adjust-transform>/) ?? [];
+  assert.ok(transform, "the second piece carries the zoom");
+  assert.match(transform, /<param name="scale">/);
+  const fps = { num: 30, den: 1 }; // the project's own timeline rate (PROJECT.timeline.fps), not the asset's
+  const keyframes = [...transform!.matchAll(/<keyframe time="([^"]+)" value="([^"]+)"/g)].map((m) => [m[1], m[2]]);
+  assert.deepEqual(keyframes, [
+    [formatTime(secondsToFrames(1.0, fps), fps), "1 1"],
+    [formatTime(secondsToFrames(1.0, fps) + 1, fps), "1.1 1.1"],
+    [formatTime(secondsToFrames(2.0, fps), fps), "1.1 1.1"],
+    [formatTime(secondsToFrames(2.0, fps) + 1, fps), "1 1"],
+  ]);
+});
+
+test("negative control: without pauseSetting (off, no cut), there is no zoom at all", () => {
+  const xml = buildFcpxml({
+    eventName: "Raw",
+    clips: [{ ...clip(), captionWords: PAUSE_WORDS }],
+    project: { ...PROJECT, captionStyle: CAPTION_STYLE },
+  });
+  assert.doesNotMatch(xml, /<keyframeAnimation>/);
+});
+
+test("a look clip and a zoom on the same piece both survive: the look moves into a compound clip, the zoom sits on the outer ref-clip", () => {
+  const look = parseLook(sampleExport());
+  const xml = buildFcpxml({
+    eventName: "Raw",
+    clips: [{ ...clip(), captionWords: PAUSE_WORDS }],
+    project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural", look },
+  });
+  // Piece 0 (no zoom): still a plain asset-clip carrying the look directly, same as before.
+  // Piece 1 (zoom + look): a <ref-clip> with the keyframed zoom, referencing a <media> that
+  // holds the look on an inner asset-clip — one look (static) plus one zoom (keyframed) = 2
+  // adjust-transform for that piece, 3 total with piece 0's.
+  assert.match(xml, /<keyframeAnimation>/, "the zoom is no longer skipped");
+  assert.equal((xml.match(/<adjust-transform\b/g) ?? []).length, 3);
+  assert.match(xml, /<media id="comp-a1-2" name="[^"]*">/);
+  assert.match(xml, /<ref-clip ref="comp-a1-2"/);
+  // The media's own sequence carries the look on its inner asset-clip, not the zoom.
+  const [mediaXml] = xml.match(/<media id="comp-a1-2"[\s\S]*?<\/media>/) ?? [];
+  assert.ok(mediaXml);
+  assert.doesNotMatch(mediaXml!, /<keyframeAnimation>/, "the zoom stays on the outer ref-clip, not inside the compound");
+  assert.match(mediaXml!, /<adjust-transform scale="1\.2 1\.2"\/>/, "the look's own static transform is inside the compound");
+});
+
+test("the look-and-zoom compound project validates against the FCPXML 1.10 DTD", { skip: !hasXmllint }, () => {
+  const look = parseLook(sampleExport({ version: "1.10" }));
+  const xml = buildFcpxml({
+    eventName: "Raw",
+    clips: [{ ...clip(), captionWords: PAUSE_WORDS }],
+    project: { ...PROJECT, pauseSetting: "natural", look },
+  });
+  assert.equal(validate(xml), "");
+});
+
+test("negative control: with no sentence end in the kept range, the zoom holds to the piece's own end (no release keyframe)", () => {
+  const words: CaptionWord[] = [w(0, 0.3, "Hello"), w(0.3, 0.6, "friend."), w(1.1, 1.4, "so"), w(1.4, 1.7, "today")]; // no . ? ! after the cut
+  const xml = buildFcpxml({
+    eventName: "Raw",
+    clips: [{ ...clip(), captionWords: words }],
+    project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural" },
+  });
+  const pieces = [...xml.matchAll(/<asset-clip ref="a1"[\s\S]*?<\/asset-clip>|<asset-clip ref="a1"[^>]*\/>/g)].slice(1);
+  const [transform] = pieces[1][0].match(/<adjust-transform\b[\s\S]*?<\/adjust-transform>/) ?? [];
+  const keyframes = [...transform!.matchAll(/<keyframe time="([^"]+)" value="([^"]+)"/g)];
+  assert.equal(keyframes.length, 3, "start, snap, and a hold to the piece's own end — no release, since nothing releases it early");
+  assert.equal(keyframes[2][2], "1.1 1.1");
+});
+
+test("the zoom-bearing project validates against the FCPXML 1.10 DTD", { skip: !hasXmllint }, () => {
+  const xml = buildFcpxml({
+    eventName: "Raw",
+    clips: [{ ...clip(), captionWords: PAUSE_WORDS }],
+    project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural" },
+  });
+  assert.equal(validate(xml), "");
+});
+
+// ---- auto-edit phase 1 item 6: vertical crop keyframes in the FCPXML handoff -----------------
+// PROJECT's timeline is 1080x1920; clip()'s media is 1920x1080, so fillScale = max(1080/1920,
+// 1920/1080) = 1920/1080 ≈ 1.77778 throughout (the standard widescreen-into-vertical case).
+
+test("a centered crop keyframe (no cut) writes adjust-conform fill plus a position of 0 0", () => {
+  const xml = buildFcpxml({
+    eventName: "Raw",
+    clips: [{ ...clip(), verticalCropKeyframes: [{ t: 0, x: 0.5, y: 0.5 }] }],
+    project: PROJECT,
+  });
+  assert.match(xml, /<adjust-conform type="fill"\/>/);
+  const [transform] = xml.match(/<adjust-transform\b[\s\S]*?<\/adjust-transform>/) ?? [];
+  assert.ok(transform, "the one piece carries the crop transform");
+  assert.match(transform!, /<param name="position">/);
+  assert.match(transform!, /<keyframe time="0s" value="0 0"\/>/);
+});
+
+test("an off-center crop keyframe becomes a position offset scaled by the fill factor", () => {
+  const xml = buildFcpxml({
+    eventName: "Raw",
+    clips: [{ ...clip(), verticalCropKeyframes: [{ t: 0, x: 0.7, y: 0.5 }] }],
+    project: PROJECT,
+  });
+  // px = (0.5 - 0.7) * 1920 * (1920/1080) = -682.67; py = (0.5 - 0.5) * ... = 0.
+  assert.match(xml, /<keyframe time="0s" value="-682\.67 0"\/>/);
+});
+
+test("negative control: with no verticalCropKeyframes, there is no adjust-conform and no position param", () => {
+  const xml = buildFcpxml({ eventName: "Raw", clips: [clip()], project: PROJECT });
+  assert.doesNotMatch(xml, /<adjust-conform/);
+  assert.doesNotMatch(xml, /<adjust-transform/);
+  assert.doesNotMatch(xml, /name="position"/);
+});
+
+test("crop keyframes are split per cut piece and re-timed to each piece's own local start", () => {
+  const xml = buildFcpxml({
+    eventName: "Raw",
+    clips: [
+      {
+        ...clip(),
+        captionWords: PAUSE_WORDS,
+        // One sample before the cut (t=0.2), one just after it (t=1.2) — PAUSE_WORDS cuts at 1.0s.
+        verticalCropKeyframes: [{ t: 0.2, x: 0.5, y: 0.5 }, { t: 1.2, x: 0.7, y: 0.5 }],
+      },
+    ],
+    project: { ...PROJECT, pauseSetting: "natural" },
+  });
+  const pieces = [...xml.matchAll(/<asset-clip ref="a1"[\s\S]*?<\/asset-clip>|<asset-clip ref="a1"[^>]*\/>/g)].slice(1);
+  assert.equal(pieces.length, 2);
+  const fps = { num: 30, den: 1 };
+  const [p0Transform] = pieces[0][0].match(/<adjust-transform\b[\s\S]*?<\/adjust-transform>/) ?? [];
+  assert.ok(p0Transform, "the first piece carries its own sample (t=0.2, inside [0,1.0))");
+  assert.match(p0Transform!, /<keyframe time="[^"]+" value="0 0"\/>/);
+  const [p1Transform] = pieces[1][0].match(/<adjust-transform\b[\s\S]*?<\/adjust-transform>/) ?? [];
+  assert.ok(p1Transform, "the second piece carries its own sample (t=1.2), re-timed from the piece's own start");
+  const localFrame = secondsToFrames(1.2 - 1.0, fps); // piece 1 starts at the cut point, 1.0s
+  assert.match(p1Transform!, new RegExp(`<keyframe time="${formatTime(localFrame, fps).replace(/\//, "\\/")}" value="-682\\.67 0"\\/>`));
+});
+
+test("a look clip and a crop on the same (uncut) piece both survive: the look moves into a compound clip", () => {
+  const look = parseLook(sampleExport());
+  const xml = buildFcpxml({
+    eventName: "Raw",
+    clips: [{ ...clip(), verticalCropKeyframes: [{ t: 0, x: 0.7, y: 0.5 }] }],
+    project: { ...PROJECT, look },
+  });
+  assert.match(xml, /<media id="comp-a1-0" name="[^"]*">/);
+  assert.match(xml, /<ref-clip ref="comp-a1-0"/);
+  const [mediaXml] = xml.match(/<media id="comp-a1-0"[\s\S]*?<\/media>/) ?? [];
+  assert.ok(mediaXml);
+  assert.doesNotMatch(mediaXml!, /<keyframeAnimation>/, "the crop stays on the outer ref-clip, not inside the compound");
+  assert.match(mediaXml!, /<adjust-transform scale="1\.2 1\.2"\/>/, "the look's own static transform is inside the compound");
+});
+
+test("the crop-bearing project (with and without a cut) validates against the FCPXML 1.10 DTD", { skip: !hasXmllint }, () => {
+  const noCut = buildFcpxml({
+    eventName: "Raw",
+    clips: [{ ...clip(), verticalCropKeyframes: [{ t: 0, x: 0.7, y: 0.5 }] }],
+    project: PROJECT,
+  });
+  assert.equal(validate(noCut), "");
+  const cut = buildFcpxml({
+    eventName: "Raw",
+    clips: [{ ...clip(), captionWords: PAUSE_WORDS, verticalCropKeyframes: [{ t: 0.2, x: 0.5, y: 0.5 }, { t: 1.2, x: 0.7, y: 0.5 }] }],
+    project: { ...PROJECT, pauseSetting: "natural" },
+  });
+  assert.equal(validate(cut), "");
+  const look = parseLook(sampleExport({ version: "1.10" }));
+  const withLook = buildFcpxml({
+    eventName: "Raw",
+    clips: [{ ...clip(), verticalCropKeyframes: [{ t: 0, x: 0.7, y: 0.5 }] }],
+    project: { ...PROJECT, look },
+  });
+  assert.equal(validate(withLook), "");
+});
 
 // ---- layouts: where clips and projects land in the editor ------------------------------------
 

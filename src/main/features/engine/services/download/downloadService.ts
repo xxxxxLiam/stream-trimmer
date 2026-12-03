@@ -18,6 +18,7 @@ import { handleFailure } from "./failureResponse";
 import { createDownloadCtx } from "./jobContext";
 import { probeSource } from "./probePhase";
 import { createRunner } from "./progressRunner";
+import { applyAutoEdit } from "./autoEditPass";
 import { checkDelivery } from "./qualityCheck";
 import { parseDownloadRequest } from "./requestInput";
 import { setDeliveryHeaders } from "./responseHeaders";
@@ -128,6 +129,7 @@ export async function runDownload(req: Request, res: Response) {
     publishProgress(jobId, { phase: "processing", percent: 99 });
 
     const report = await checkDelivery(ctx, ws, buildClip);
+    await applyAutoEdit(ctx, ws);
     setDeliveryHeaders(ctx, report);
     return sendClip(ctx, ws, report.lowQuality);
   } catch (e) {

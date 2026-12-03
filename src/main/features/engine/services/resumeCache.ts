@@ -12,7 +12,9 @@ import path from "node:path";
 
 export const CLIP_PREFIX = "ytclip-";
 export const EXPORT_PREFIX = "ytchan-";
-const STALE_MS = 7 * 24 * 60 * 60 * 1000;
+// storage-efficiency-plan.md item 2 (Liam, 29 Nov): a retry after a day just re-downloads, so
+// there is no reason to keep an unused partial longer than that, and no size cap is needed either.
+const STALE_MS = 24 * 60 * 60 * 1000;
 
 function keyHash(parts: unknown[]): string {
   return crypto
@@ -231,7 +233,8 @@ export function clearCache(): { removed: number; skipped: number } {
   return { removed, skipped };
 }
 
-/** Drop work folders untouched for a week. Runs once at server start. */
+/** Drop work folders untouched for a day. Runs once at server start, and hourly while the app
+ *  is open (src/main/modules/maintenance/staleCacheSweep.ts). */
 export function sweepStaleCache(): number {
   const cutoff = Date.now() - STALE_MS;
   let removed = 0;

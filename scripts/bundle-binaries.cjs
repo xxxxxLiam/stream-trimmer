@@ -271,7 +271,12 @@ function reportYtDlpVersion(binPath, channel) {
 // package uses). Assets are gzip'd single binaries named
 // `ffmpeg-<platform>-<arch>[.exe].gz`.
 async function bundleFfmpeg() {
-  const tag = "b6.0"; // pinned static build
+  // b6.0's libavfilter (9.3.100) doesn't implement the crop filter's x/y as a runtime sendcmd
+  // command at all (confirmed: it replies "Function not implemented" and the vertical crop,
+  // item 6, never moves) — b6.1.1's libavfilter (9.12.100) does. b6.1.1 is also what the
+  // upstream ffmpeg-static npm package itself now pins (its own binary-release-tag), so this
+  // isn't jumping ahead of it.
+  const tag = "b6.1.1"; // pinned static build
   let assetPlatform;
   if (platform === "darwin") assetPlatform = "darwin";
   else if (platform === "win32") assetPlatform = "win32";
@@ -410,7 +415,10 @@ async function bundlePotProvider() {
     // .map files point back at this build host's absolute paths and are never read at runtime.
     filter: (src) => !src.endsWith(".map"),
   });
-  fs.cpSync(path.join(serverDir, "node_modules"), path.join(vendorDir, "node_modules"), { recursive: true });
+  fs.cpSync(path.join(serverDir, "node_modules"), path.join(vendorDir, "node_modules"), {
+    recursive: true,
+    filter: keepVendoredPotProviderFile,
+  });
   fs.writeFileSync(path.join(vendorDir, "pot-provider.version"), `${POT_PROVIDER_REF}\n`);
   console.log(`[bundle-binaries] PO token provider ${POT_PROVIDER_REF} -> ${vendorDir}`);
   await smokeTestPotProvider(path.join(vendorDir, "build", "main.js"));
@@ -426,6 +434,38 @@ async function bundlePotProvider() {
 // test can exercise it on a small fixture without running the real clone/npm ci/tsc pipeline.
 function removeDanglingBin(serverDir) {
   fs.rmSync(path.join(serverDir, "node_modules", ".bin"), { recursive: true, force: true });
+}
+
+// fs.cpSync filter for the vendored pot-provider's node_modules (storage-efficiency-plan.md item
+// 3, ~22MB): `main.js` and its sibling build/ files only ever run under Deno, which never loads a
+// .map, .d.ts or .md file, and bgutil's own code never imports youtubei.js's browser/worker bundle
+// (it uses the plain Node build beside it). `canvas` (a native, optional peer of jsdom) is left in
+// untouched — pruning it needs a Mac check that a token still mints without it (mac-test-list.md).
+// Exported separately so a unit test can exercise it on a small fixture.
+function keepVendoredPotProviderFile(absPath) {
+  if (/\.(map|md)$/i.test(absPath) || /\.d\.ts$/i.test(absPath)) return false;
+  if (/node_modules[\\/]youtubei\.js[\\/]bundle(?:[\\/]|$)/.test(absPath)) return false;
+  return true;
+}
+
+// onnxruntime-node ships every platform/arch's native binary under bin/napi-v6/<platform>/<arch>/
+// (567MB total as of 1.31.1: darwin/arm64 is ~87MB, the rest are other OSes/arches this app never
+// runs on). electron-builder packages whatever's on disk for a production dependency regardless of
+// the custom `files` list (same as electron-updater, youtube-dl-exec), so left alone every build
+// would ship all five. Deletes every platform/arch folder except the one this build is actually
+// for. `root` defaults to the real node_modules install; a test passes a fixture dir instead.
+function pruneOnnxRuntimeNode(root = path.join(__dirname, "..", "node_modules", "onnxruntime-node")) {
+  const napiDir = path.join(root, "bin", "napi-v6");
+  if (!fs.existsSync(napiDir)) return;
+  for (const plat of fs.readdirSync(napiDir)) {
+    const platDir = path.join(napiDir, plat);
+    if (!fs.statSync(platDir).isDirectory()) continue;
+    for (const a of fs.readdirSync(platDir)) {
+      if (plat === platform && a === arch) continue;
+      fs.rmSync(path.join(platDir, a), { recursive: true, force: true });
+    }
+    if (plat !== platform) fs.rmSync(platDir, { recursive: true, force: true });
+  }
 }
 
 /** Actually starts the vendored server and confirms it answers, rather than trusting the build to have worked. */
@@ -498,6 +538,7 @@ async function main() {
     // (ffmpeg is arch-verified inside bundleFfmpeg. yt-dlp on Linux is a
     // Python zipapp with a `#!` shebang — not an ELF — so we don't run the
     // native-executable check on it.)
+    pruneOnnxRuntimeNode();
     console.log("[bundle-binaries] done");
   } catch (err) {
     console.error("[bundle-binaries] failed:", err.message || err);
@@ -507,4 +548,4 @@ async function main() {
 
 if (require.main === module) main();
 
-module.exports = { removeDanglingBin };
+module.exports = { removeDanglingBin, keepVendoredPotProviderFile, pruneOnnxRuntimeNode };

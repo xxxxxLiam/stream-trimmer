@@ -4,11 +4,36 @@
  * Description: The words said inside time ranges (Transcript copy menu, and the bank's copy with
  *   transcript). Shared because two features read it. Pure.
  */
-import type { TranscriptLine } from "./clip";
+import type { TranscriptLine, TranscriptWord } from "./clip";
 
 type Line = TranscriptLine;
 
 export type TimeRange = { start: number; end: number };
+
+/**
+ * The timed words said inside a clip's own source ranges, re-based to the clip's own timeline
+ * (0s at the first range's start, ranges joined back to back in the given order, exactly as the
+ * finished file joins them) — not `wordsInRanges`' merged, flattened text. For `fcpxml.ts`'s
+ * caption titles. Ranges are NOT merged or reordered: a clip's segments already carry the exact
+ * order they were cut and joined in, which a word's own time cannot recover.
+ */
+export function captionWordsInRanges(lines: readonly Line[], ranges: readonly TimeRange[]): TranscriptWord[] {
+  const out: TranscriptWord[] = [];
+  let offset = 0;
+  for (const r of ranges) {
+    const inRange: TranscriptWord[] = [];
+    for (const l of lines) {
+      for (const w of l.words ?? []) {
+        const mid = (w.start + w.end) / 2;
+        if (mid >= r.start && mid < r.end) inRange.push(w);
+      }
+    }
+    inRange.sort((a, b) => a.start - b.start);
+    for (const w of inRange) out.push({ start: offset + (w.start - r.start), end: offset + (w.end - r.start), text: w.text });
+    offset += Math.max(0, r.end - r.start);
+  }
+  return out;
+}
 
 /** Does a caption line overlap a used range? Zero-length lines count when their instant is inside. */
 export function lineOverlaps(line: Line, r: TimeRange): boolean {

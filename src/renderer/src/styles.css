@@ -92,6 +92,8 @@
   --glow-mark: 0 0 8px rgb(var(--frost-rgb) / 0.3);
   --glow-mark-mid: 0 0 26px rgb(var(--frost-rgb) / 0.16);
   --glow-mark-far: 0 0 70px rgb(var(--ice-rgb) / 0.1);
+  /* The preview of Glow Caption on its style card: white text with a soft glow. Not a state glow. */
+  --caption-glow: 0 0 8px color-mix(in srgb, var(--c-fg) 70%, transparent);
   --flash-saved: 0 0 12px rgb(var(--frost-rgb) / 0.45);
   /* Component-board glows: the Clip button on hover, the open video row, the just-made row. */
   --glow-clip-hover: 0 0 14px rgb(var(--ice-rgb) / 0.35);
