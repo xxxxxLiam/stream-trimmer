@@ -36,3 +36,28 @@ test("the download format accepts m4a for sound only and still refuses others", 
   assert.equal(downloadSchema.safeParse({ url: V, format: "m4a" }).success, true);
   assert.equal(downloadSchema.safeParse({ url: V, format: "wav" }).success, false);
 });
+
+test("auto-edit phase 1 item 5: autoEdit is optional, and absent means today's plain build", () => {
+  const plain = downloadSchema.safeParse({ url: V, start: 0, end: 3 });
+  assert.equal(plain.success, true);
+  if (plain.success) assert.equal(plain.data.autoEdit, undefined);
+});
+
+test("autoEdit accepts kept ranges and/or an ASS string, in the joined clip's own 0-based timeline", () => {
+  assert.equal(
+    downloadSchema.safeParse({ url: V, start: 0, end: 10, autoEdit: { keptRanges: [{ start: 0, end: 2 }, { start: 3, end: 10 }] } }).success,
+    true,
+  );
+  assert.equal(downloadSchema.safeParse({ url: V, start: 0, end: 10, autoEdit: { captionsAss: "[Script Info]\n" } }).success, true);
+  assert.equal(
+    downloadSchema.safeParse({ url: V, start: 0, end: 10, autoEdit: { keptRanges: [{ start: 0, end: 2 }], captionsAss: "[Script Info]\n" } }).success,
+    true,
+  );
+  assert.equal(downloadSchema.safeParse({ url: V, start: 0, end: 10, autoEdit: {} }).success, true);
+});
+
+test("a malformed autoEdit (not an object, or a range missing a bound) is refused", () => {
+  assert.equal(downloadSchema.safeParse({ url: V, start: 0, end: 10, autoEdit: "on" }).success, false);
+  assert.equal(downloadSchema.safeParse({ url: V, start: 0, end: 10, autoEdit: { keptRanges: [{ start: 0 }] } }).success, false);
+  assert.equal(downloadSchema.safeParse({ url: V, start: 0, end: 10, autoEdit: { keptRanges: [] } }).success, false);
+});

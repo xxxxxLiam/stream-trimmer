@@ -7,6 +7,7 @@ import { type Response } from "express";
 
 // Progress channel — Server-Sent Events keyed by jobId.
 import type { ClipRowState } from "../../../../common/types/clipRowState";
+import type { AutoEditStep } from "../../../../common/types/autoEditStep";
 
 interface ProgressEvent {
   phase: "downloading" | "processing" | "done" | "error";
@@ -18,6 +19,8 @@ interface ProgressEvent {
   segments?: number;
   /** What the clip's Export row says when it failed (or is being retried). */
   row?: ClipRowState;
+  /** Auto-edit phase 1 item 5: which named pipeline step is running. Absent when auto-edit is off. */
+  step?: AutoEditStep;
 }
 
 interface JobChannel {
