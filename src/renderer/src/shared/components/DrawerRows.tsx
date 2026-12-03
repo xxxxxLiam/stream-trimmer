@@ -49,7 +49,7 @@ export function ChevronRow({ label, value, onOpen, divider, listItem }: { label:
   );
 }
 
-export function SwitchRow({ label, on, onFlip, divider }: { label: string; on: boolean; onFlip: () => void; divider?: boolean }) {
+export function SwitchRow({ label, on, onFlip, divider, hint }: { label: string; on: boolean; onFlip: () => void; divider?: boolean; /** A line of what it does, under the label. */ hint?: string }) {
   return (
     <button
       type="button"
@@ -57,9 +57,16 @@ export function SwitchRow({ label, on, onFlip, divider }: { label: string; on: b
       aria-checked={on}
       aria-label={label}
       onClick={onFlip}
-      className={`flex items-center gap-[8px] bg-transparent text-left text-body leading-[normal] text-fg ${divider ? "h-target border-b border-hairline" : "h-target"}`}
+      className={`flex items-center gap-[8px] bg-transparent text-left text-body leading-[normal] text-fg ${hint ? "min-h-target w-full py-[8px]" : "h-target"} ${divider ? "border-b border-hairline" : ""}`}
     >
-      <span className="flex-1">{label}</span>
+      {hint ? (
+        <span className="flex flex-1 flex-col gap-[2px]">
+          {label}
+          <span className="text-meta text-fg-dim">{hint}</span>
+        </span>
+      ) : (
+        <span className="flex-1">{label}</span>
+      )}
       <span aria-hidden="true" className={`inline-flex h-[20px] w-[36px] flex-none rounded-[10px] p-[2px] ${on ? "justify-end bg-ice" : "justify-start bg-hover"}`}>
         <span className="h-[16px] w-[16px] rounded-full bg-bg" />
       </span>
