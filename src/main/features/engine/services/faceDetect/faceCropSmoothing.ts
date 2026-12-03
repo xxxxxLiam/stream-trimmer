@@ -48,17 +48,26 @@ function clamp(v: number, lo: number, hi: number): number {
 }
 
 /**
+ * The crop box's own size as a fraction of the source frame, given the crop's aspect. A crop
+ * narrower than the source (the usual vertical-in-landscape case) fills the source's height; a
+ * crop as wide as the source (or wider) fills its width instead. Shared with verticalCropRender.ts
+ * so the render's pixel crop box matches exactly what this smoothing clamped the center into.
+ */
+export function cropBoxFraction(sourceWidth: number, sourceHeight: number, cropAspect: number): { widthFrac: number; heightFrac: number } {
+  const sourceAspect = sourceWidth / sourceHeight;
+  const widthFrac = cropAspect <= sourceAspect ? (cropAspect * sourceHeight) / sourceWidth : 1;
+  const heightFrac = cropAspect <= sourceAspect ? 1 : sourceWidth / cropAspect / sourceHeight;
+  return { widthFrac, heightFrac };
+}
+
+/**
  * How far the crop box's own center may move from each frame edge, as a fraction of the
  * source frame, given the crop box's own size within it. A crop narrower than the source
  * (the usual vertical-in-landscape case) needs this; a crop as wide as the source leaves
  * no room to pan and clamps to the middle.
  */
 function centerBounds(sourceWidth: number, sourceHeight: number, cropAspect: number): { minX: number; maxX: number; minY: number; maxY: number } {
-  const sourceAspect = sourceWidth / sourceHeight;
-  // The crop box fills the source's height (the usual case: a vertical crop out of a
-  // landscape source) unless the crop is actually wider than the source's own aspect.
-  const cropWidthFrac = cropAspect <= sourceAspect ? (cropAspect * sourceHeight) / sourceWidth : 1;
-  const cropHeightFrac = cropAspect <= sourceAspect ? 1 : sourceWidth / cropAspect / sourceHeight;
+  const { widthFrac: cropWidthFrac, heightFrac: cropHeightFrac } = cropBoxFraction(sourceWidth, sourceHeight, cropAspect);
   const halfW = cropWidthFrac / 2;
   const halfH = cropHeightFrac / 2;
   return { minX: Math.min(0.5, halfW), maxX: Math.max(0.5, 1 - halfW), minY: Math.min(0.5, halfH), maxY: Math.max(0.5, 1 - halfH) };
