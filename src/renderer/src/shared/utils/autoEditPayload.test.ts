@@ -8,7 +8,9 @@ const lines = [{ start: 0, end: 4, text: "hello there general kenobi", words: [w
 
 test("pauses cut: kept ranges come back on the joined clip's own timeline", () => {
   const p = buildAutoEditPayload({ transcript: lines, sections: [{ start: 0, end: 4 }], pauseSetting: "natural", captionsOn: false });
-  assert.deepEqual(p, { keptRanges: [{ start: 0, end: 1.1 }, { start: 2.9, end: 4 }] });
+  // pauseSetting is always carried alongside real work now (word-timing brief step 5): the
+  // engine ignores it once keptRanges already carries real cuts, as here.
+  assert.deepEqual(p, { keptRanges: [{ start: 0, end: 1.1 }, { start: 2.9, end: 4 }], pauseSetting: "natural" });
 });
 
 test("two sections: the second section's ranges sit after the first's length", () => {
@@ -45,10 +47,19 @@ test("vertical captions are built against the 1080x1920 canvas the crop leaves, 
   assert.match(vertical.captionsAss!, /PlayResY: 1920/);
 });
 
-test("nothing to bake is no payload: today's download", () => {
+test("nothing to bake AND nothing asked for is no payload at all", () => {
   assert.equal(buildAutoEditPayload({ transcript: lines, sections: [{ start: 0, end: 4 }], pauseSetting: "off", captionsOn: false }), undefined);
-  assert.equal(buildAutoEditPayload({ transcript: [{ start: 0, end: 4, text: "x" }], sections: [{ start: 0, end: 4 }], pauseSetting: "natural", captionsOn: true }), undefined);
-  assert.equal(buildAutoEditPayload({ transcript: undefined, sections: [{ start: 0, end: 4 }], pauseSetting: "natural", captionsOn: true }), undefined);
+});
+
+test("nothing to bake here (no reliable word timing) still sends the settings, so the engine can time the clip's own audio itself (word-timing brief step 5 — this is the fix for the gap PR #365 only warned about)", () => {
+  assert.deepEqual(
+    buildAutoEditPayload({ transcript: [{ start: 0, end: 4, text: "x" }], sections: [{ start: 0, end: 4 }], pauseSetting: "natural", captionsOn: true }),
+    { pauseSetting: "natural", captionsOn: true, captionChars: undefined, captionWords: undefined },
+  );
+  assert.deepEqual(
+    buildAutoEditPayload({ transcript: undefined, sections: [{ start: 0, end: 4 }], pauseSetting: "natural", captionsOn: true }),
+    { pauseSetting: "natural", captionsOn: true, captionChars: undefined, captionWords: undefined },
+  );
 });
 
 test("App sends the payload only for the original track of a non-location campaign with Finished video ticked, and the download request carries it", async () => {

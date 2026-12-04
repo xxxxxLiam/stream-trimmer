@@ -14,6 +14,8 @@ import { publishProgress } from "../progressChannel";
 import { renderAutoEdit } from "./autoEditRender";
 import { renderVerticalCrop } from "./verticalCropRender";
 import { faceTrackKeyframes } from "../faceDetect/faceTrack";
+import { computeAutoEditFromAudio } from "../wordTiming/computeAutoEditFromAudio";
+import { silenceCutRanges } from "../wordTiming/silenceCutFallback";
 import { DownloadCtx } from "./jobContext";
 import { Workspace } from "./workspace";
 
@@ -28,25 +30,66 @@ export function hasAutoEditWork(autoEdit: DownloadCtx["autoEdit"]): boolean {
 }
 
 /**
+ * Word-timing brief step 5 fallback: true when the renderer asked for pause cuts and/or captions
+ * but couldn't compute them itself (no reliable word timing — PR #365's gap), so it sent the raw
+ * settings instead. Migrating clips that ALREADY have reliable caption timing onto whisper-first
+ * too (so repeat-cuts can run on them, per the brief's "every auto-edited clip" card) is a
+ * separate, larger follow-up — see this file's header comment and the PR this shipped in.
+ */
+function needsAudioFallback(autoEdit: DownloadCtx["autoEdit"]): boolean {
+  if (!autoEdit) return false;
+  const wantsPauseCuts = Boolean(autoEdit.pauseSetting) && autoEdit.pauseSetting !== "off" && !autoEdit.keptRanges?.length;
+  const wantsCaptions = Boolean(autoEdit.captionsOn) && !autoEdit.captionsAss;
+  return wantsPauseCuts || wantsCaptions;
+}
+
+/**
  * Renders the bake into a sibling file in `clipDir`, then replaces `outputPath` with it. Runs
  * after the build (and any quality-check rebuild) is fully settled, so there is exactly one
  * finished file in `clipDir` by the time `sendClip` reads it, same as when auto-edit is off.
  */
 export async function applyAutoEdit(ctx: DownloadCtx, ws: Workspace): Promise<void> {
   const { autoEdit, jobId, job, trackChild, totalSec, ext } = ctx;
-  if (!hasAutoEditWork(autoEdit)) return;
   const { clipDir, outputPath } = ws;
 
-  const keptRanges: Segment[] = autoEdit!.keptRanges?.length ? autoEdit!.keptRanges : [{ start: 0, end: totalSec }];
-  const assPath = autoEdit!.captionsAss ? path.join(clipDir, "auto-edit-captions.ass") : undefined;
-  if (assPath) fs.writeFileSync(assPath, autoEdit!.captionsAss!, "utf8");
+  // Step 5 fallback: time the downloaded clip's own audio with whisper-cli when the renderer
+  // couldn't compute cuts/captions itself. Never throws — a missing/failing whisper-cli falls
+  // back further to step 8's cruder ffmpeg silencedetect-based pause cut (captions still skip,
+  // with PR #365's existing plain-words warning explaining why), not a failed download.
+  let effectiveAutoEdit = autoEdit;
+  if (needsAudioFallback(autoEdit)) {
+    publishProgress(jobId, { phase: "processing", percent: 99, message: "Timing words", step: { name: "Timing words", index: 1, total: 1 } });
+    const fromAudio = await computeAutoEditFromAudio(outputPath, clipDir, totalSec, {
+      pauseSetting: autoEdit!.pauseSetting,
+      captionsOn: autoEdit!.captionsOn,
+      captionChars: autoEdit!.captionChars,
+      captionWords: autoEdit!.captionWords,
+      vertical: autoEdit!.vertical,
+    });
+    if (fromAudio) {
+      effectiveAutoEdit = { ...autoEdit, keptRanges: fromAudio.keptRanges ?? autoEdit!.keptRanges, captionsAss: fromAudio.captionsAss ?? autoEdit!.captionsAss };
+      ctx.autoEditWords = fromAudio.words; // step 7: saved with the clip for "Send to an editor" to reuse later.
+    } else {
+      const setting = autoEdit!.pauseSetting;
+      if (setting && setting !== "off") {
+        const viaSilence = await silenceCutRanges(resolvedFfmpeg as string, outputPath, totalSec, setting);
+        if (viaSilence) effectiveAutoEdit = { ...autoEdit, keptRanges: viaSilence };
+      }
+    }
+  }
+
+  if (!hasAutoEditWork(effectiveAutoEdit)) return;
+
+  const keptRanges: Segment[] = effectiveAutoEdit!.keptRanges?.length ? effectiveAutoEdit!.keptRanges : [{ start: 0, end: totalSec }];
+  const assPath = effectiveAutoEdit!.captionsAss ? path.join(clipDir, "auto-edit-captions.ass") : undefined;
+  if (assPath) fs.writeFileSync(assPath, effectiveAutoEdit!.captionsAss!, "utf8");
   const bakedPath = path.join(clipDir, `auto-edit-output.${ext}`);
   const verticalPath = path.join(clipDir, `auto-edit-vertical.${ext}`);
   const sendCmdPath = path.join(clipDir, "vertical-crop.cmds");
 
   const stepNames = [
     ...(keptRanges.length > 1 ? ["Cutting pauses"] : []),
-    ...(autoEdit!.vertical ? ["Cropping to vertical"] : []),
+    ...(effectiveAutoEdit!.vertical ? ["Cropping to vertical"] : []),
     ...(assPath ? ["Adding captions"] : []),
   ];
   let stepIndex = 0;
@@ -59,7 +102,7 @@ export async function applyAutoEdit(ctx: DownloadCtx, ws: Workspace): Promise<vo
     path.join(clipDir, "auto-edit-cut.mp4"),
     path.join(clipDir, "auto-edit-list.txt"),
     ...(assPath ? [assPath] : []),
-    ...(autoEdit!.vertical ? [verticalPath, sendCmdPath] : []),
+    ...(effectiveAutoEdit!.vertical ? [verticalPath, sendCmdPath] : []),
   ];
   const cleanup = () => {
     for (const f of intermediates) {
@@ -88,7 +131,7 @@ export async function applyAutoEdit(ctx: DownloadCtx, ws: Workspace): Promise<vo
   // sent is already built for whichever frame size this will leave (autoEditPayload.ts picks the
   // canvas by the same verticalOn flag), so by the time renderAutoEdit gets to burning it in, the
   // file it's burning onto is already the right shape.
-  const beforeCaptions = autoEdit!.vertical
+  const beforeCaptions = effectiveAutoEdit!.vertical
     ? async (current: string) => {
         onStep("Cropping to vertical");
         const dims = probeVideoDimensions(resolvedFfmpeg as string, current);

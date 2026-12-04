@@ -95,6 +95,15 @@ export const downloadSchema = z.object({
       // Item 6: crop to vertical. Runs engine-side (face detection + crop render) on the
       // finished file; nothing to remap renderer-side, unlike keptRanges/captionsAss.
       vertical: z.boolean().optional(),
+      // Word-timing brief, step 5 fallback: the renderer's own settings, sent alongside whatever
+      // it could compute above. When the transcript had no reliable word timing (PR #365's gap),
+      // keptRanges/captionsAss above are absent even though cutting/captions were asked for — the
+      // engine then times the downloaded clip's own audio itself (whisper-cli) and computes them
+      // post-download instead. Ignored once keptRanges/captionsAss already carry real work.
+      pauseSetting: z.enum(["off", "natural", "tight"]).optional(),
+      captionsOn: z.boolean().optional(),
+      captionChars: z.number().optional(),
+      captionWords: z.number().optional(),
     })
     .optional(),
 }).refine(
