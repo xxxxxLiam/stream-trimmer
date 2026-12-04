@@ -5,13 +5,15 @@
  *   picked look, the Letters and Words limits, and reading an exported Final Cut title from a chosen or dropped
  *   file. The sample words come from the open video's transcript at the playhead.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useCampaign } from "../../campaigns/hooks/CampaignContext";
 import { useClipperContext } from "../../../modules/clipper/hooks/ClipperContext";
 import { usePanelHost } from "../../../modules/layout/hooks/PanelHostContext";
 import { addCaptionStyle, burnStyleFor, captionCards, clampChars, clampWords, loadCaptionStyles, saveCaptionStyles, type SavedCaptionStyle } from "../../../shared/utils/captionStyles";
 import { GLOW_CAPTION_STYLE } from "../../../../../common/utils/burnCaptionStyle";
 import { sampleCaption } from "../utils/captionSample";
+import { beginAutoCaption, dismissAutoCaption, holdForFolder, useAutoCaptionRun } from "../utils/autoCaptionStore";
+import { requestFolderSetup } from "../../../shared/utils/folderSetupRequest";
 import type { CaptionsTabProps } from "../components/CaptionsTab";
 
 export function useCaptionsController(): CaptionsTabProps {
@@ -22,46 +24,32 @@ export function useCaptionsController(): CaptionsTabProps {
   const [problem, setProblem] = useState("");
   const inputRef = useRef<HTMLInputElement | null>(null);
   const campaignId = active?.id;
-  const [autoCaptionBusy, setAutoCaptionBusy] = useState(false);
-  const [autoCaptionStatus, setAutoCaptionStatus] = useState("");
+  const run = useAutoCaptionRun();
   const chars = clampChars(active?.captionChars);
   const words = clampWords(active?.captionWords);
 
-  useEffect(() => {
-    if (!autoCaptionBusy) return;
-    return window.electronAPI?.onAutoCaptionProgress?.((payload) => setAutoCaptionStatus(payload.label));
-  }, [autoCaptionBusy]);
-
-  const runAutoCaptionPath = useCallback(
+  const startRun = useCallback(
     (filePath: string) => {
       const destDir = folders.clipsDir;
-      if (!destDir) {
-        setProblem("No campaign is open to save this into.");
+      if (!active?.clipsDir || !destDir) {
+        // No finished-videos folder chosen for this campaign: keep the video, take the user to the Folder row.
+        setProblem("");
+        holdForFolder(filePath);
+        requestFolderSetup();
         return;
       }
       setProblem("");
-      setAutoCaptionBusy(true);
-      setAutoCaptionStatus("Starting…");
       const burnStyle = burnStyleFor(active?.captionStyleId, styles);
-      void window.electronAPI
-        ?.runAutoCaption?.({
-          filePath,
-          destDir,
-          captionChars: chars,
-          captionWords: words,
-          ...(burnStyle.id !== GLOW_CAPTION_STYLE.id ? { burnCaptionStyle: burnStyle } : {}),
-        })
-        .then((res) => {
-          if (!res?.ok) setProblem(res?.error ?? "Auto-caption did not finish.");
-        })
-        .catch(() => setProblem("Auto-caption did not finish."))
-        .finally(() => {
-          setAutoCaptionBusy(false);
-          setAutoCaptionStatus("");
-        });
+      beginAutoCaption(filePath, {
+        destDir,
+        captionChars: chars,
+        captionWords: words,
+        ...(burnStyle.id !== GLOW_CAPTION_STYLE.id ? { burnCaptionStyle: burnStyle } : {}),
+      });
     },
-    [folders.clipsDir, chars, words, active?.captionStyleId, styles],
+    [folders.clipsDir, active?.clipsDir, chars, words, active?.captionStyleId, styles],
   );
+  const runAutoCaptionPath = startRun;
 
   const onAutoCaptionPick = useCallback(() => {
     void window.electronAPI
@@ -117,9 +105,13 @@ export function useCaptionsController(): CaptionsTabProps {
     onFile,
     onChars: (n) => active && update(active.id, { captionChars: clampChars(n) }),
     onWords: (n) => active && update(active.id, { captionWords: clampWords(n) }),
-    autoCaptionBusy,
-    autoCaptionStatus,
+    autoCaption: run,
+    folderChosen: !!active?.clipsDir,
     onAutoCaptionPick,
+    onAutoCaptionContinue: () => run.phase === "needsFolder" && startRun(run.filePath),
+    onAutoCaptionFolder: requestFolderSetup,
+    onAutoCaptionShow: () => run.phase === "done" && void window.electronAPI?.showInFolder?.(run.outputPath),
+    onAutoCaptionDismiss: dismissAutoCaption,
     onAutoCaptionDrop,
   };
 }
