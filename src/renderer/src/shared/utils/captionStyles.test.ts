@@ -20,6 +20,7 @@ import {
   burnStyleFor,
   captionCards,
   captionNameFromFile,
+  captionStyleFor,
   captionStyleName,
   clampChars,
   clampWords,
@@ -145,6 +146,20 @@ test("burnStyleFor: Purple Caption and an uploaded Motion style both burn their 
   assert.equal(burnStyleFor("c-fcp", fcp.styles).id, GLOW_CAPTION_STYLE.id, "an uploaded Final Cut style has no burned-in look of its own, same as before .moti import existed");
   assert.equal(burnStyleFor("gone", []).id, GLOW_CAPTION_STYLE.id);
   assert.equal(burnStyleFor(undefined, []).id, GLOW_CAPTION_STYLE.id);
+});
+
+test("captionStyleFor: a real uploaded Final Cut style comes back for FCPXML titles; a Motion template or an unknown id comes back undefined (never fabricated)", () => {
+  const added = addCaptionStyle([], { fileName: "Mine.moti", text: MOTI_FIXTURE }, 5, ids);
+  assert.ok(added.ok);
+  if (!added.ok) return;
+  const fcp = addCaptionStyle([], { fileName: "Glow.fcpxml", text: captionSampleExport() }, 5, () => "c-fcp");
+  assert.ok(fcp.ok);
+  if (!fcp.ok) return;
+  assert.equal(captionStyleFor("c-fcp", fcp.styles)?.version, fcp.saved.kind !== "moti" ? fcp.saved.style.version : undefined);
+  assert.equal(captionStyleFor("c-1", added.styles), undefined, "a Motion-template style has no Final Cut title XML of its own");
+  assert.equal(captionStyleFor(GLOW_STYLE_ID, []), undefined, "a built-in look is never fabricated into a Final Cut style");
+  assert.equal(captionStyleFor("gone", fcp.styles), undefined);
+  assert.equal(captionStyleFor(undefined, fcp.styles), undefined);
 });
 
 test("a malformed Motion template is refused with a plain-words message, not accepted as a blank style", () => {

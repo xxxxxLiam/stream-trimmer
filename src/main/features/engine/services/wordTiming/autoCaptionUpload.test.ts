@@ -86,6 +86,17 @@ test("autoCaptionToFinalCut rejects a missing file and a non-video extension bef
   }
 });
 
+test("autoCaptionToFinalCut with a captionStyle still rejects a missing file before touching whisper or probing for FCPXML", async () => {
+  const { parseCaptionStyle } = await import("../../../../../common/utils/captionLook");
+  const { captionSampleExport } = await import("../../../../../common/utils/captionLook.fixture");
+  const parsed = parseCaptionStyle(captionSampleExport());
+  assert.ok(parsed.ok);
+  await assert.rejects(
+    () => autoCaptionToFinalCut({ sourcePath: "/does/not/exist.mp4", destDir: mkdtempSync(path.join(tmpdir(), "x-")), captionStyle: parsed.ok ? parsed.style : undefined }),
+    /could not be found/,
+  );
+});
+
 test("autoCaptionToFinalCut end-to-end: reaches real whisper-cli via ffmpeg-extracted audio, writes nothing beside the source or a partial file on failure", async (t) => {
   const bin = path.join(process.cwd(), "resources", "bin", process.platform === "win32" ? "whisper-cli.exe" : "whisper-cli");
   if (!fs.existsSync(bin)) {

@@ -55,6 +55,15 @@ export function burnStyleFor(id: string | null | undefined, saved: readonly Save
   return GLOW_CAPTION_STYLE;
 }
 
+/** The real uploaded Final Cut CaptionStyle for a chosen id, when there is one — only an
+ * "fcp"-kind (or kind-less, pre-.moti) saved style carries real title/effect XML of its own.
+ * Built-in looks (Glow/Purple Caption) and "moti"-kind styles have none, and are never
+ * fabricated one: undefined here means "no FCPXML titles for this style", not an error. */
+export function captionStyleFor(id: string | null | undefined, saved: readonly SavedCaptionStyle[]): CaptionStyle | undefined {
+  const match = saved.find((s) => s.id === id);
+  return match && match.kind !== "moti" ? match.style : undefined;
+}
+
 /** The name of the chosen style, or null when none is chosen (or the saved one is gone). */
 export function captionStyleName(id: string | undefined, saved: readonly Pick<SavedCaptionStyle, "id" | "name">[]): string | null {
   if (!id) return null;
