@@ -128,21 +128,32 @@ test("xmlEscape re-exported here matches the renderer's own escaping", () => {
 const MOTI_SOURCE: BuiltInTitleSource = { kind: "moti", templateFileName: "Dr. Shadee Clips Subtitles.moti", burnStyle: PURPLE_CAPTION_STYLE };
 const BASIC_SOURCE: BuiltInTitleSource = { kind: "basic", burnStyle: GLOW_CAPTION_STYLE };
 
-test("a .moti-sourced style (Purple Caption) writes titles referencing the installed-template convention, never a fabricated real-export style", () => {
+test("a .moti-sourced style (Purple Caption) writes titles referencing the real installed-Motion-Templates path convention, never a fabricated real-export style", () => {
   const xml = buildBuiltInCaptionsFcpxml({ sourcePath: "/Users/liam/Movies/clip.mov", media: NTSC, captions: CAPTIONS, source: MOTI_SOURCE });
-  assert.match(xml, /<effect id="cfx1" name="Dr\. Shadee Clips Subtitles" uid="\.\.\.\/Dr\. Shadee Clips Subtitles\.moti"\/>/);
+  assert.match(xml, /<effect id="cfx1" name="Dr\. Shadee Clips Subtitles" uid="~\/Movies\/Motion Templates\.localized\/Titles\.localized\/Dr\. Shadee Clips Subtitles\.localized\/Dr\. Shadee Clips Subtitles\.moti"\/>/);
   assert.match(xml, /<title ref="cfx1"/);
   assert.match(xml, /fontColor="0\.478431 0\.239216 0\.533333 1"/);
+  assert.match(xml, /backgroundColor="1 1 1 1"/);
   const titles = xml.match(/<title\b[^>]*>/g) ?? [];
   assert.equal(titles.length, 2);
 });
 
-test("Glow Caption (no real Motion template exists for it) falls back to Final Cut's own Basic Title, with Glow's font/colour/size set as its own text-style params", () => {
+test("Glow Caption (no real Motion template exists for it) falls back to Final Cut's own Basic Title (its real uid, not the old broken placeholder that imported as a plain clip), with Glow's font/colour/size/outline/glow set as its own text-style params", () => {
   const xml = buildBuiltInCaptionsFcpxml({ sourcePath: "/Users/liam/Movies/clip.mov", media: NTSC, captions: CAPTIONS, source: BASIC_SOURCE });
-  assert.match(xml, /<effect id="cfx1" name="Basic Title" uid="\.\.\.\/Basic Title\.moti"\/>/);
+  assert.match(xml, /<effect id="cfx1" name="Basic Title" uid="\.\.\.\/Titles\.localized\/Bumper:Opener\.localized\/Basic Title\.localized\/Basic Title\.moti"\/>/);
   assert.match(xml, /font="Avenir Next Condensed Medium"/);
   assert.match(xml, /fontSize="85"/);
   assert.match(xml, /fontColor="1 1 1 1"/);
+  assert.match(xml, /strokeColor="0 0 0 0\.3"/);
+  assert.match(xml, /strokeWidth="-20"/);
+  assert.match(xml, /shadowColor="0 0 0 1"/);
+  assert.match(xml, /shadowBlurRadius="10"/);
+});
+
+test("negative control: the old placeholder uid (literal '...') never matched a real Final Cut effect, which is why it imported as a plain clip instead of a title — this is what the fix above replaced", () => {
+  const broken = '<effect id="cfx1" name="Basic Title" uid=".../Basic Title.moti"/>';
+  const xml = buildBuiltInCaptionsFcpxml({ sourcePath: "/Users/liam/Movies/clip.mov", media: NTSC, captions: CAPTIONS, source: BASIC_SOURCE });
+  assert.equal(xml.includes(broken), false);
 });
 
 test("a built-in title carries a lane, same as a real uploaded style's title — Liam imported one of these and Final Cut showed no title clips at all, which a missing lane explains (every real export fixture always has one)", () => {

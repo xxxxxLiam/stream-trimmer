@@ -6,7 +6,10 @@
  *   filter (libass) to burn into the finished MP4. Each caption becomes two ASS
  *   Dialogue lines sharing the same timing: a blurred, offset "Glow" line behind it,
  *   and the crisp "Main" line on top, both popping in size and fading in opacity
- *   together via ASS `\t()` transforms. Pure: no ffmpeg, no file I/O.
+ *   together via ASS `\t()` transforms. A style with its own `background` (Purple Caption's own
+ *   plate, read off a Motion template) draws it as a plain opaque box the "Main" line's `BorderStyle:
+ *   3` fits tight to the text — not Motion's own rounded, padded one, which can't be computed
+ *   without rendering the template. Pure: no ffmpeg, no file I/O.
  *
  *   The exact visual match to Liam's own Motion template is NOT verified — there is
  *   no way to preview a burned-in render or compare it to Final Cut/Motion from this
@@ -69,10 +72,11 @@ function styleLine(
   shadow: number,
   scaleX: number,
   scaleY: number,
+  borderStyle: number,
 ): string {
   return (
     `Style: ${name},${style.fontFamily},${style.fontSizeBase},${primary},&H000000FF,${outlineColour},` +
-    `${backColour},0,0,0,0,${pct(scaleX)},${pct(scaleY)},0,0,1,${pct(outline)},${pct(shadow)},5,0,0,0,1`
+    `${backColour},0,0,0,0,${pct(scaleX)},${pct(scaleY)},0,0,${borderStyle},${pct(outline)},${pct(shadow)},5,0,0,0,1`
   );
 }
 
@@ -104,8 +108,19 @@ export function buildCaptionAss(
     "",
     "[V4+ Styles]",
     "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
-    styleLine("Main", style, assColor(style.fontColor), assColor(style.outline.color, style.outline.opacity), assColor(style.shadow.color), style.outline.width, style.shadow.distance, 100, 100),
-    styleLine("Glow", style, assColor(style.glow.color), "&H00000000", "&H00000000", 0, 0, glowBasePctX, glowBasePctY),
+    styleLine(
+      "Main",
+      style,
+      assColor(style.fontColor),
+      assColor(style.outline.color, style.outline.opacity),
+      style.background ? assColor(style.background.color, style.background.opacity) : assColor(style.shadow.color),
+      style.outline.width,
+      style.shadow.distance,
+      100,
+      100,
+      style.background ? 3 : 1,
+    ),
+    styleLine("Glow", style, assColor(style.glow.color), "&H00000000", "&H00000000", 0, 0, glowBasePctX, glowBasePctY, 1),
     "",
     "[Events]",
     "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",

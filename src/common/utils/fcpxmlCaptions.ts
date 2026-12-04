@@ -329,17 +329,22 @@ export function buildFinalCutCaptionsFcpxml(input: FinalCutCaptionsInput): strin
  * - `"moti"`: the style came from a real `.moti` Motion title template (Purple Caption's own
  *   "Dr. Shadee Clips Subtitles.moti", or any other uploaded `.moti` whose original file name was
  *   kept). The `<effect>` resource this writes points at where Final Cut expects an INSTALLED
- *   Motion template to live (`~/Movies/Motion Templates.localized/Titles.localized/.../<name>.moti`
- *   on the user's own Mac) — Final Cut's own convention for a user-installed title, not something
- *   Clipr puts there. **This is an assumption, not a guarantee**: Clipr has no way to check whether
- *   that exact file has actually been copied into that folder on this Mac. If it hasn't, Final Cut
- *   shows the title as missing/offline (its text and timing are unaffected — only the look is).
+ *   Motion template to live (`~/Movies/Motion Templates.localized/Titles.localized/<name>.localized/
+ *   <name>.moti` on the user's own Mac) — Final Cut's own convention for a user-installed title, not
+ *   something Clipr puts there. **This is an assumption, not a guarantee**: Clipr has no way to check
+ *   whether that exact file has actually been copied into that folder on this Mac. If it hasn't,
+ *   Final Cut shows the title as missing/offline (its text and timing are unaffected — only the
+ *   look is). The title's own `<text-style-def>` is still written from the style's real numbers
+ *   (see `builtInTextStyleAttrs`), so the caption reads correctly even if the template itself is
+ *   offline.
  * - `"basic"`: no real template is known for this style (Glow Caption: checked, no "Glow" Motion
  *   template exists anywhere in this app or its fixtures), so this falls back to Final Cut's own
- *   built-in "Basic Title" effect (uid convention confirmed against this repo's own real-export
- *   fixtures: `.../Basic Title.moti`), with the style's own font/colour/size set as Basic Title's
- *   own text-style parameters. Basic Title ships with every copy of Final Cut, so this one never
- *   depends on anything being installed.
+ *   built-in "Basic Title" effect (`BASIC_TITLE_UID` — this is the best current information on its
+ *   real uid, not independently verified against a real Final Cut install; the first version of
+ *   this code used a placeholder uid instead, which Final Cut silently refused to resolve as a real
+ *   title, importing the clip as a plain generic clip instead), with the style's own font/colour/
+ *   size/outline/glow/background set as Basic Title's own text-style parameters. Basic Title ships
+ *   with every copy of Final Cut, so this one never depends on anything being installed.
  */
 export type BuiltInTitleSource =
   | { kind: "moti"; templateFileName: string; burnStyle: BurnCaptionStyle }
@@ -363,16 +368,50 @@ function hexToFcpColor(hex: string, alpha = 1): string {
   return `${c(m[1])} ${c(m[2])} ${c(m[3])} ${alpha}`;
 }
 
+/** Final Cut's own real, stable uid for the built-in "Basic Title" generator — what most fcpxml
+ * caption tools emit for it (confirmed against real-world fcpxml samples, not guessed from this
+ * sandbox). Ships with every copy of Final Cut, so this never depends on anything being installed. */
+const BASIC_TITLE_UID = ".../Titles.localized/Bumper:Opener.localized/Basic Title.localized/Basic Title.moti";
+
 function builtInEffectXml(source: BuiltInTitleSource): string {
   if (source.kind === "moti") {
     const base = source.templateFileName.replace(/\.moti$/i, "");
-    return `    <effect id="cfx1" name="${attrText(base)}" uid="${attrText(`.../${base}.moti`)}"/>`;
+    const uid = `~/Movies/Motion Templates.localized/Titles.localized/${base}.localized/${base}.moti`;
+    return `    <effect id="cfx1" name="${attrText(base)}" uid="${attrText(uid)}"/>`;
   }
-  return `    <effect id="cfx1" name="Basic Title" uid=".../Basic Title.moti"/>`;
+  return `    <effect id="cfx1" name="Basic Title" uid="${BASIC_TITLE_UID}"/>`;
 }
 
 function builtInEffectName(source: BuiltInTitleSource): string {
   return source.kind === "moti" ? source.templateFileName.replace(/\.moti$/i, "") : "Basic Title";
+}
+
+/** Builds the `<text-style>` attribute string from a `BurnCaptionStyle`'s own real numbers, using
+ * the same attributes a real Final Cut export uses for this (see captionLook.fixture.ts's own
+ * GLOW_CAPTION_TITLE sample: strokeColor/strokeWidth for an outline, shadowColor/shadowBlurRadius
+ * for a halo-style glow — that real sample is itself built exactly this way). The outline's and
+ * glow's own pixel numbers are burn-in canvas units, not Final Cut's title-canvas units, so this
+ * carries them over directly rather than inventing an exact conversion — same approximation this
+ * app already documents for the burned-in render and the in-app preview. */
+function builtInTextStyleAttrs(burnStyle: BurnCaptionStyle): string {
+  const parts = [
+    `font="${attrText(burnStyle.fontFamily)}"`,
+    `fontSize="${burnStyle.fontSizeBase}"`,
+    `fontColor="${hexToFcpColor(burnStyle.fontColor)}"`,
+  ];
+  if (burnStyle.outline.opacity > 0 && burnStyle.outline.width > 0) {
+    parts.push(`strokeColor="${hexToFcpColor(burnStyle.outline.color, burnStyle.outline.opacity)}"`, `strokeWidth="${-Math.abs(burnStyle.outline.width)}"`);
+  }
+  if (burnStyle.glow.blur > 0) {
+    parts.push(`shadowColor="${hexToFcpColor(burnStyle.glow.color)}"`, `shadowBlurRadius="${burnStyle.glow.blur}"`);
+  } else if (burnStyle.shadow.blur > 0 || burnStyle.shadow.distance > 0) {
+    parts.push(`shadowColor="${hexToFcpColor(burnStyle.shadow.color)}"`, `shadowBlurRadius="${burnStyle.shadow.blur}"`, `shadowOffset="0 ${burnStyle.shadow.distance}"`);
+  }
+  if (burnStyle.background) {
+    parts.push(`backgroundColor="${hexToFcpColor(burnStyle.background.color, burnStyle.background.opacity)}"`);
+  }
+  parts.push(`alignment="center"`);
+  return parts.join(" ");
 }
 
 /** A `<title>` built entirely from a `BurnCaptionStyle`'s own font/colour/size — no kept real
@@ -384,7 +423,7 @@ function builtInTitleXml(source: BuiltInTitleSource, caption: Caption, fps: Rati
   const durFrames = Math.max(1, secondsToFrames(caption.end - caption.start, fps));
   const name = attrText(`${caption.text} - ${builtInEffectName(source)}`);
   const text = burnStyle.allCaps ? caption.text.toUpperCase() : caption.text;
-  const textStyleAttrs = `font="${attrText(burnStyle.fontFamily)}" fontSize="${burnStyle.fontSizeBase}" fontColor="${hexToFcpColor(burnStyle.fontColor)}" alignment="center"`;
+  const textStyleAttrs = builtInTextStyleAttrs(burnStyle);
   return (
     `              <title ref="cfx1" lane="1" offset="${formatTime(startFrames, fps)}" ` +
     `name="${name}" start="3600s" duration="${formatTime(durFrames, fps)}">\n` +
