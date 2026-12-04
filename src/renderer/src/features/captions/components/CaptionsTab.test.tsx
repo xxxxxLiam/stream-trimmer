@@ -49,9 +49,9 @@ test("two cards across: Glow Caption on the open video's words, and + Your own",
   assert.doesNotMatch(h, /rgba?\(|#[0-9a-f]{3,6}\b/i, "tokens only");
 });
 
-test("the picked card is ticked and uploaded styles follow Glow Caption", () => {
+test("the picked card is ticked and uploaded styles follow the two built-in looks", () => {
   const h = html({ cards: captionCards([{ id: "c-1", name: "Neon" }]), pickedId: "c-1" });
-  assert.equal((h.match(/role="radio"/g) ?? []).length, 2);
+  assert.equal((h.match(/role="radio"/g) ?? []).length, 3);
   assert.match(h, /aria-checked="true"[^>]*class="[^"]*border-ice[^"]*"[^>]*>[^]*?Neon/);
   assert.match(html({ pickedId: GLOW_STYLE_ID }), /aria-checked="true"[^>]*>[^]*?Glow Caption/);
 });

@@ -7,26 +7,52 @@
  *   splitter all agree. Pure; persistence is at the bottom.
  */
 import { parseCaptionStyle, type CaptionStyle } from "../../../../common/utils/captionLook";
+import { parseMotiCaptionStyle } from "../../../../common/utils/motiCaptionStyle";
 import { FCP_LOOK_MAX_BYTES } from "../../../../common/types/fcpLook";
-import { GLOW_CAPTION_STYLE } from "../../../../common/utils/burnCaptionStyle";
+import { GLOW_CAPTION_STYLE, PURPLE_CAPTION_STYLE, type BurnCaptionStyle } from "../../../../common/utils/burnCaptionStyle";
 import { splitCaptionText } from "../../../../common/utils/captionSplit";
 import { CAPTION_CHARS, CAPTION_WORDS, clampChars, clampWords } from "../../../../common/utils/captionLimits";
 import { readSetting, writeSetting } from "./persist";
 
 export { CAPTION_CHARS, CAPTION_WORDS, clampChars, clampWords };
 
-export type SavedCaptionStyle = { id: string; name: string; style: CaptionStyle; addedAt: number };
+/**
+ * `kind` is left out for a style read from a Final Cut export (today's only shape, already saved
+ * by users before .moti import existed) and set to "moti" for one read off a Motion template —
+ * the only kind with a burned-in look of its own to offer (burnStyleFor below); an "fcp" style has
+ * no BurnCaptionStyle, same as today, because a raw Final Cut export carries no decoded colours of
+ * its own either (captionLook.ts's own header: those live on the applied title, not the template).
+ */
+export type SavedCaptionStyle =
+  | { id: string; name: string; kind?: "fcp"; style: CaptionStyle; addedAt: number }
+  | { id: string; name: string; kind: "moti"; burnStyle: BurnCaptionStyle; addedAt: number };
 
 export const KEY_CAPTION_STYLES = "clipper.captionStyles";
 
 /** Clipr's own starter look (the finished video burns it in). A campaign that picks it stores this id as captionStyleId. */
 export const GLOW_STYLE_ID = GLOW_CAPTION_STYLE.id;
+/** Clipr's second built-in look, read off a user's Motion template — see burnCaptionStyle.ts. */
+export const PURPLE_STYLE_ID = PURPLE_CAPTION_STYLE.id;
 
 export type CaptionCard = { id: string; name: string };
 
-/** The cards in the Captions tab: Glow Caption first, then every style the user has uploaded. */
+/** The cards in the Captions tab: the two built-in looks first, then every style the user has uploaded. */
 export function captionCards(saved: readonly Pick<SavedCaptionStyle, "id" | "name">[]): CaptionCard[] {
-  return [{ id: GLOW_STYLE_ID, name: GLOW_CAPTION_STYLE.name }, ...saved.map((s) => ({ id: s.id, name: s.name }))];
+  return [
+    { id: GLOW_STYLE_ID, name: GLOW_CAPTION_STYLE.name },
+    { id: PURPLE_STYLE_ID, name: PURPLE_CAPTION_STYLE.name },
+    ...saved.map((s) => ({ id: s.id, name: s.name })),
+  ];
+}
+
+/** The BurnCaptionStyle to actually burn into a finished video for a chosen caption-style id. Falls back to
+ * Glow Caption when the id is unset, unknown, or points at an "fcp"-kind style (no burned-in look of its own —
+ * same as today, before .moti import existed). */
+export function burnStyleFor(id: string | null | undefined, saved: readonly SavedCaptionStyle[]): BurnCaptionStyle {
+  if (id === PURPLE_STYLE_ID) return PURPLE_CAPTION_STYLE;
+  const match = saved.find((s) => s.id === id);
+  if (match && match.kind === "moti") return match.burnStyle;
+  return GLOW_CAPTION_STYLE;
 }
 
 /** The name of the chosen style, or null when none is chosen (or the saved one is gone). */
@@ -45,7 +71,7 @@ export function exampleChips(maxChars: number | undefined, maxWords: number | un
 
 /** "Glow.fcpxml" -> "Glow"; a file with no name of its own is "My caption style". */
 export function captionNameFromFile(fileName: string): string {
-  const name = fileName.replace(/\.(fcpxmld|fcpxml|txt|xml|rtf)$/i, "").replace(/\s+copy(\s+\d+)?$/i, "").trim();
+  const name = fileName.replace(/\.(fcpxmld|fcpxml|txt|xml|rtf|moti)$/i, "").replace(/\s+copy(\s+\d+)?$/i, "").trim();
   return !name || /^(textedit|untitled|document|new document)$/i.test(name) ? "My caption style" : name;
 }
 
@@ -63,19 +89,36 @@ export function newCaptionStyleId(): string {
   return `c-${raw.replace(/-/g, "").slice(0, 12)}`;
 }
 
-/** The text of a chosen file as a saved style, or one plain sentence for the row. The same file again is the same style. */
+const isMotiText = (text: string) => /<!DOCTYPE\s+ozxmlscene/i.test(text) || /<ozml\b/i.test(text);
+
+/** The text of a chosen file as a saved style, or one plain sentence for the row. The same file again is the same style.
+ * Sniffs the TEXT (not the file extension) to tell a Motion template from a Final Cut export, so a renamed or
+ * extensionless file still reads correctly. */
 export function addCaptionStyle(
   list: readonly SavedCaptionStyle[],
   input: { fileName: string; text: string; size?: number },
   now: number = Date.now(),
   makeId: () => string = newCaptionStyleId,
 ): { ok: true; styles: SavedCaptionStyle[]; saved: SavedCaptionStyle } | { ok: false; message: string } {
-  if ((input.size ?? 0) > FCP_LOOK_MAX_BYTES) return { ok: false, message: "That file is too big to be a Final Cut export. Choose the exported XML." };
+  if ((input.size ?? 0) > FCP_LOOK_MAX_BYTES) return { ok: false, message: "That file is too big to be a Final Cut export or Motion template. Choose the exported XML or the .moti file." };
+  const name = uniqueName(list, captionNameFromFile(input.fileName));
+
+  if (isMotiText(input.text)) {
+    const parsedMoti = parseMotiCaptionStyle(input.text, makeId(), name);
+    if (!parsedMoti.ok) return { ok: false, message: parsedMoti.message };
+    const sameMoti = list.find(
+      (s) => s.kind === "moti" && JSON.stringify(s.burnStyle) === JSON.stringify({ ...parsedMoti.style, id: s.burnStyle.id, name: s.burnStyle.name }),
+    );
+    if (sameMoti) return { ok: true, styles: [...list], saved: sameMoti };
+    const saved: SavedCaptionStyle = { id: parsedMoti.style.id, name, kind: "moti", burnStyle: parsedMoti.style, addedAt: now };
+    return { ok: true, styles: [...list, saved], saved };
+  }
+
   const parsed = parseCaptionStyle(input.text);
   if (!parsed.ok) return { ok: false, message: parsed.message };
-  const same = list.find((s) => s.style.effect === parsed.style.effect && s.style.title === parsed.style.title && s.style.version === parsed.style.version);
+  const same = list.find((s) => s.kind !== "moti" && s.style.effect === parsed.style.effect && s.style.title === parsed.style.title && s.style.version === parsed.style.version);
   if (same) return { ok: true, styles: [...list], saved: same };
-  const saved: SavedCaptionStyle = { id: makeId(), name: uniqueName(list, captionNameFromFile(input.fileName)), style: parsed.style, addedAt: now };
+  const saved: SavedCaptionStyle = { id: makeId(), name, style: parsed.style, addedAt: now };
   return { ok: true, styles: [...list, saved], saved };
 }
 
@@ -87,8 +130,16 @@ export function normalizeCaptionStyles(raw: unknown): SavedCaptionStyle[] {
   const out: SavedCaptionStyle[] = [];
   for (const item of raw) {
     const r = item as Record<string, unknown> | null;
-    const s = r?.style as Record<string, unknown> | undefined;
     if (!r || typeof r.id !== "string" || !r.id || typeof r.name !== "string") continue;
+    const addedAt = typeof r.addedAt === "number" && Number.isFinite(r.addedAt) ? r.addedAt : 0;
+    if (r.kind === "moti") {
+      const b = r.burnStyle as Record<string, unknown> | undefined;
+      if (!b || typeof b.id !== "string" || typeof b.fontFamily !== "string" || typeof b.fontColor !== "string") continue;
+      if (out.some((x) => x.id === r.id)) continue;
+      out.push({ id: r.id, name: r.name, kind: "moti", burnStyle: b as unknown as BurnCaptionStyle, addedAt });
+      continue;
+    }
+    const s = r.style as Record<string, unknown> | undefined;
     if (!s || typeof s.version !== "string" || typeof s.effect !== "string" || typeof s.title !== "string" || typeof s.role !== "string" || typeof s.lane !== "string" || !isStrings(s.found)) continue;
     if (out.some((x) => x.id === r.id)) continue;
     out.push({

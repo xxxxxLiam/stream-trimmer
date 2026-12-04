@@ -6,6 +6,7 @@
  * lives in common rather than as an ambient renderer type.
  */
 import type { CookieBrowser } from "../constants/cookieBrowsers";
+import type { BurnCaptionStyle } from "../utils/burnCaptionStyle";
 import type { FcpLookFileResult } from "../types/fcpLook";
 import type { CookieCheck, ImportVerified, SignInSignal } from "../types/signIn";
 import type { RestartToUpdateResult, UpdateReady, VersionGateStatus } from "../types/updates";
@@ -47,7 +48,14 @@ export interface ElectronAPI {
   /** "Auto-caption a video…": a native picker filtered to .mp4/.mov. Null if cancelled. */
   pickAutoCaptionVideo?: () => Promise<string | null>;
   /** Times the video's words and burns captions into a copy, saved to `destDir` (the campaign's clipsDir). */
-  runAutoCaption?: (payload: { filePath: string; destDir: string; captionChars?: number; captionWords?: number }) => Promise<{ ok: true; outputPath: string } | { ok: false; error: string }>;
+  runAutoCaption?: (payload: {
+    filePath: string;
+    destDir: string;
+    captionChars?: number;
+    captionWords?: number;
+    /** The campaign's chosen look, when it isn't Glow Caption (the default the engine falls back to). */
+    burnCaptionStyle?: BurnCaptionStyle;
+  }) => Promise<{ ok: true; outputPath: string } | { ok: false; error: string }>;
   /** Each named step ("Timing words", "Adding captions", ...) as auto-caption runs. */
   onAutoCaptionProgress?: (cb: (payload: { label: string }) => void) => () => void;
   /** A dragged file's real filesystem path (for a drop target that needs the path, not the contents). */

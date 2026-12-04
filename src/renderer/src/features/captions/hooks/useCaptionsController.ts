@@ -9,7 +9,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useCampaign } from "../../campaigns/hooks/CampaignContext";
 import { useClipperContext } from "../../../modules/clipper/hooks/ClipperContext";
 import { usePanelHost } from "../../../modules/layout/hooks/PanelHostContext";
-import { addCaptionStyle, captionCards, clampChars, clampWords, loadCaptionStyles, saveCaptionStyles, type SavedCaptionStyle } from "../../../shared/utils/captionStyles";
+import { addCaptionStyle, burnStyleFor, captionCards, clampChars, clampWords, loadCaptionStyles, saveCaptionStyles, type SavedCaptionStyle } from "../../../shared/utils/captionStyles";
+import { GLOW_CAPTION_STYLE } from "../../../../../common/utils/burnCaptionStyle";
 import { sampleCaption } from "../utils/captionSample";
 import type { CaptionsTabProps } from "../components/CaptionsTab";
 
@@ -41,8 +42,15 @@ export function useCaptionsController(): CaptionsTabProps {
       setProblem("");
       setAutoCaptionBusy(true);
       setAutoCaptionStatus("Starting…");
+      const burnStyle = burnStyleFor(active?.captionStyleId, styles);
       void window.electronAPI
-        ?.runAutoCaption?.({ filePath, destDir, captionChars: chars, captionWords: words })
+        ?.runAutoCaption?.({
+          filePath,
+          destDir,
+          captionChars: chars,
+          captionWords: words,
+          ...(burnStyle.id !== GLOW_CAPTION_STYLE.id ? { burnCaptionStyle: burnStyle } : {}),
+        })
         .then((res) => {
           if (!res?.ok) setProblem(res?.error ?? "Auto-caption did not finish.");
         })
@@ -52,7 +60,7 @@ export function useCaptionsController(): CaptionsTabProps {
           setAutoCaptionStatus("");
         });
     },
-    [folders.clipsDir, chars, words],
+    [folders.clipsDir, chars, words, active?.captionStyleId, styles],
   );
 
   const onAutoCaptionPick = useCallback(() => {
