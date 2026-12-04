@@ -102,6 +102,7 @@ import SettingsDrawer from "../features/settings/components/SettingsDrawer";
 import { START_AT_SIGNIN } from "../features/settings/hooks/useSettingsController";
 import { editorStartAt, markSeen, needsEditorSetup, type SetupSeen } from "../features/settings/utils/editorSetup";
 import { onEditorSetupRequest } from "../shared/utils/editorSetupRequest";
+import { folderStartAt, onFolderSetupRequest } from "../shared/utils/folderSetupRequest";
 import ColdStartScreen from "../features/start/components/ColdStartScreen";
 
 /** Where clips go is chosen in the Clip arrow menu only; it decides what happens after a clip is saved. */
@@ -779,6 +780,16 @@ function Layout({ active }: { active: boolean }) {
     setHelpOpen(false);
     setSettingsOpen(true);
   };
+  // Auto-caption with no finished-videos folder yet opens this campaign's settings on the Folder row.
+  useEffect(() => {
+    if (!active) return;
+    return onFolderSetupRequest(() => {
+      if (!campaign?.id) return;
+      setSettingsStartAt(folderStartAt(campaign.id));
+      setHelpOpen(false);
+      setSettingsOpen(true);
+    });
+  }, [active, campaign?.id]);
   // Picking an editor in the Clip arrow menu opens that editor's setup for this campaign, unless it is already set up or was skipped.
   useEffect(() => {
     if (!active) return;

@@ -10,6 +10,7 @@ import { useCampaign } from "../../campaigns/hooks/CampaignContext";
 import { DEFAULT_DAILY_QUOTA, campaignSummary, languagesLine } from "../utils/settingsPrefs";
 import { useSettingsState } from "./useSettingsState";
 import { editorStartCampaign } from "../utils/editorSetup";
+import { folderStartCampaign } from "../../../shared/utils/folderSetupRequest";
 
 export type SettingsView = { kind: "top" } | { kind: "campaign"; id: string } | { kind: "editor"; id: string } | { kind: "autoedit"; id: string } | { kind: "signin" } | { kind: "newLocation" };
 
@@ -48,7 +49,7 @@ export function useSettingsController({
     const pickedFor = editorStartCampaign(startAt);
     setFromPick(pickedFor !== null);
     setView(
-      startAt === START_AT_SIGNIN ? { kind: "signin" } : startAt === START_AT_NEW_LOCATION ? { kind: "newLocation" } : pickedFor ? { kind: "editor", id: pickedFor } : startAt ? { kind: "campaign", id: startAt } : { kind: "top" },
+      startAt === START_AT_SIGNIN ? { kind: "signin" } : startAt === START_AT_NEW_LOCATION ? { kind: "newLocation" } : pickedFor ? { kind: "editor", id: pickedFor } : folderStartCampaign(startAt) ? { kind: "campaign", id: folderStartCampaign(startAt)! } : startAt ? { kind: "campaign", id: startAt } : { kind: "top" },
     );
   }, [open, startAt]);
 

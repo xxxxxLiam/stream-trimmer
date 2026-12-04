@@ -11,6 +11,7 @@ import { useDrawerFocus } from "../../../shared/hooks/useDrawerFocus";
 import { Drawer } from "../../../shared/components/Drawer";
 import CampaignForm from "../../campaigns/components/CampaignForm";
 import SettingsCampaign from "./SettingsCampaign";
+import { folderStartCampaign } from "../../../shared/utils/folderSetupRequest";
 import SettingsEditor, { type FinalCutFields } from "./SettingsEditor";
 import SettingsSignIn from "./SettingsSignIn";
 import SettingsLocation from "./SettingsLocation";
@@ -272,6 +273,7 @@ export default function SettingsDrawer({ open, onClose, startAt, tracks, editor,
           return r?.missing ? FOLDER_NOT_MADE_YET : null;
         }}
         folderChosen={Boolean(campaign.clipsDir)}
+        focusFolder={folderStartCampaign(startAt) === campaign.id}
         onChangeFolder={() => c.campaigns.pickClipsDir(campaign.id)}
         onRename={(next) => {
           const found = campaignNameProblems(next, c.campaigns.campaigns, campaign.id);

@@ -58,7 +58,21 @@ export interface AutoCaptionUploadResult {
 /** Fired as each named stage starts, so the UI never sits silently frozen. */
 export type AutoCaptionStepListener = (label: string) => void;
 
+const log = (m: string) => console.log(`[auto-caption] ${m}`);
+
+/** Logs the start and the outcome to the main-process log, so a packaged run can be traced after the fact. */
 export async function autoCaptionUpload(input: AutoCaptionUploadInput, onStep?: AutoCaptionStepListener): Promise<AutoCaptionUploadResult> {
+  log(`start ${path.basename(input.sourcePath)}`);
+  try {
+    return await runAutoCaptionUpload(input, onStep);
+  } catch (err) {
+    log(`failed: ${err instanceof Error ? err.message : String(err)}`);
+    throw err;
+  }
+}
+
+async function runAutoCaptionUpload(input: AutoCaptionUploadInput, onStep?: AutoCaptionStepListener): Promise<AutoCaptionUploadResult> {
+  onStep?.("Reading video");
   if (!fs.existsSync(input.sourcePath)) throw new Error("That video could not be found. It may have moved.");
   if (!isSupportedAutoCaptionVideo(input.sourcePath)) throw new Error("Auto-caption takes an MP4 or MOV video.");
   const ffmpegBin = resolveFfmpegPathNow();
@@ -89,6 +103,8 @@ export async function autoCaptionUpload(input: AutoCaptionUploadInput, onStep?: 
       { run, probeDuration: (file) => probeDurationSec(ffmpegBin, file), log: (m) => console.log(`[server] auto-caption ${m}`) },
       onStep,
     );
+    onStep?.("Saving");
+    log(`saved ${outputPath}`);
     return { outputPath };
   } finally {
     fs.rmSync(workDir, { recursive: true, force: true });
