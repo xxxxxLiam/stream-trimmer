@@ -12,7 +12,8 @@ import { join } from "node:path";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import CaptionsTab, { type CaptionsTabProps } from "./CaptionsTab";
-import { captionCards, GLOW_STYLE_ID } from "../../../shared/utils/captionStyles";
+import { captionCards, GLOW_STYLE_ID, PURPLE_STYLE_ID } from "../../../shared/utils/captionStyles";
+import { captionPreviewStyle } from "../utils/captionPreviewStyle";
 import { normalizeLayout } from "../../../modules/layout/utils/panelLayout";
 import type { PanelDefinition } from "../../../modules/layout/utils/panelRegistry";
 
@@ -21,6 +22,7 @@ const base: CaptionsTabProps = {
   hasCampaign: true,
   campaignName: "Acme",
   cards: captionCards([]),
+  cardLooks: { [GLOW_STYLE_ID]: captionPreviewStyle(GLOW_STYLE_ID, []), [PURPLE_STYLE_ID]: captionPreviewStyle(PURPLE_STYLE_ID, []) },
   pickedId: null,
   sample: "the honest",
   chars: 16,
@@ -50,8 +52,28 @@ test("two cards across: Glow Caption on the open video's words, and + Your own",
   assert.match(h, /grid-cols-2/);
   assert.match(h, /role="radio" aria-checked="false"[^>]*>[^]*?the honest[^]*?Glow Caption/);
   assert.match(h, /\+ Your own/);
-  assert.match(h, /\[text-shadow:var\(--caption-glow\)\]/);
-  assert.doesNotMatch(h, /rgba?\(|#[0-9a-f]{3,6}\b/i, "tokens only");
+});
+
+test("Liam, 4 Dec: Glow Caption's own card actually shows its glow, and Purple Caption's own card shows its purple text on its own background plate - not the same generic look for both", () => {
+  const h = html({});
+  const styleBefore = (name: string) => {
+    const m = new RegExp(`style="([^"]*)"[^>]*>the honest</span><span[^>]*>${name}`).exec(h);
+    assert.ok(m, `expected a style attribute right before "${name}"`);
+    return m![1];
+  };
+  const glow = styleBefore("Glow Caption");
+  assert.match(glow, /color:#FFFFFF/);
+  assert.match(glow, /font-family:Avenir Next Condensed Medium/);
+  assert.match(glow, /text-shadow:0 0 10px #000000, 0 0 3px #000000, 0 0px 10px #000000/);
+  assert.doesNotMatch(glow, /background-color/);
+
+  const purple = styleBefore("Purple Caption");
+  assert.match(purple, /color:#7A3D88/);
+  assert.match(purple, /font-family:Avenir Next Condensed Bold/);
+  assert.match(purple, /text-transform:uppercase/);
+  assert.match(purple, /background-color:rgba\(255, 255, 255, 1\)/);
+  assert.doesNotMatch(purple, /text-shadow/, "Purple Caption really has no glow/outline/shadow of its own");
+  assert.notEqual(glow, purple, "the two cards must not render identically");
 });
 
 test("the picked card is ticked and uploaded styles follow the two built-in looks", () => {

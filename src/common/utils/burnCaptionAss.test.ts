@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { assTime, buildCaptionAss } from "./burnCaptionAss";
-import { GLOW_CAPTION_STYLE, type BurnCaptionStyle } from "./burnCaptionStyle";
+import { GLOW_CAPTION_STYLE, PURPLE_CAPTION_STYLE, type BurnCaptionStyle } from "./burnCaptionStyle";
 
 const CANVAS = { width: 1080, height: 1920 };
 const ONE_CAPTION = [{ start: 1.2, end: 3.456, text: "Hello friend" }];
@@ -94,4 +94,15 @@ test("negative control: a different style's own numbers change the output, not j
 test("no captions gives a valid, empty-events document (no trailing garbage line)", () => {
   const ass = buildCaptionAss([], GLOW_CAPTION_STYLE, CANVAS);
   assert.match(ass, /\[Events\]\nFormat: [^\n]+\n$/);
+});
+
+test("a style with its own background (Purple Caption) draws the Main line as an opaque box fit to the text (BorderStyle 3), not an outline (1)", () => {
+  const ass = buildCaptionAss(ONE_CAPTION, PURPLE_CAPTION_STYLE, CANVAS);
+  assert.match(ass, /^Style: Main,[^,]+,85,&H00883D7A,&H000000FF,&HFF883D7A,&H00FFFFFF,0,0,0,0,100,100,0,0,3,0,0,5,0,0,0,1$/m, "BorderStyle 3, BackColour the decoded white plate, opaque (alpha 00)");
+  assert.doesNotMatch(ass, /^Style: Glow,[^,]+,85,.*,3,/m, "the Glow line never gets the background box");
+});
+
+test("a style with no background keeps the ordinary outline BorderStyle (1), matching Glow Caption today", () => {
+  const ass = buildCaptionAss(ONE_CAPTION, GLOW_CAPTION_STYLE, CANVAS);
+  assert.match(ass, /^Style: Main,[^,]+,85,[^,]+,[^,]+,[^,]+,&H00000000,0,0,0,0,100,100,0,0,1,/m);
 });

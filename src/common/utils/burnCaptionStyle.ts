@@ -46,6 +46,11 @@ export interface BurnCaptionStyle {
   fadeIn: { from: number; to: number; durationSec: number };
   /** Upper-cases every caption before burning it in (Motion's own "All Caps" style parameter). */
   allCaps?: boolean;
+  /** A plate behind the caption text (Motion's own "Background" layer/shape, when a template has
+   * one and it isn't switched off). Burned in as a simple opaque box fit to the text (ASS
+   * `BorderStyle: 3`) — Motion's own box padding/corner-roundness/auto-fit math is not decodable
+   * from raw XML without rendering the template, so only the fill colour and opacity are kept. */
+  background?: { color: string; opacity: number };
 }
 
 /**
@@ -77,6 +82,18 @@ export const GLOW_CAPTION_STYLE: BurnCaptionStyle = {
  * Glow Caption's own numbers (same canvas convention) since Motion's internal units don't map
  * onto these pixels without rendering the template, which nothing in this app can do — flagged
  * here, not guessed silently. Named for how it looks, the same way "Glow Caption" is.
+ *
+ * Liam, 4 Dec: "Purple caption isn't [a look] because it's just purple. It's because there's the
+ * background added to it as well." He's right — the real template has its own `<layer
+ * name="Background">`, a rounded-rect shape auto-sized and positioned behind the text layer (its
+ * own "Align To Text"/"Link Width/Height to Text" behaviours), not switched off. Its fill colour
+ * (white, RGB 1/1/1, Motion's own default — "Green" is omitted in the raw XML, which Motion's own
+ * convention means "use this channel's sibling default", confirmed against the Red/Blue channels
+ * it DOES write) is read the same way the text's own Face colour is. Its exact box padding and
+ * corner roundness are not: like outline/glow/shadow, Motion's own auto-fit rig maps onto pixels
+ * only once the template is actually rendered, which this app can't do — so the burned-in box is
+ * a plain opaque rectangle fit tight to the text (ASS `BorderStyle: 3`), not Motion's own rounded,
+ * padded one. See motiCaptionStyle.ts's header for the full reasoning.
  */
 export const PURPLE_CAPTION_STYLE: BurnCaptionStyle = {
   id: "purple-caption",
@@ -91,6 +108,7 @@ export const PURPLE_CAPTION_STYLE: BurnCaptionStyle = {
   outline: { color: "#7A3D88", opacity: 0, width: 0, blur: 0 },
   shadow: { color: "#7A3D88", blur: 0, distance: 0 },
   fadeIn: { from: 1, to: 1, durationSec: 0 },
+  background: { color: "#FFFFFF", opacity: 1 },
 };
 
 /** Narrow runtime check for a value crossing an IPC boundary claiming to be a BurnCaptionStyle. */
@@ -113,6 +131,10 @@ export function isBurnCaptionStyle(v: unknown): v is BurnCaptionStyle {
     typeof (s.outline as Record<string, unknown>)?.color === "string" &&
     isNumTriplet(s.shadow, ["blur", "distance"]) &&
     typeof (s.shadow as Record<string, unknown>)?.color === "string" &&
-    isNumTriplet(s.fadeIn, ["from", "to", "durationSec"])
+    isNumTriplet(s.fadeIn, ["from", "to", "durationSec"]) &&
+    (s.background === undefined ||
+      (typeof s.background === "object" &&
+        typeof (s.background as Record<string, unknown>).color === "string" &&
+        typeof (s.background as Record<string, unknown>).opacity === "number"))
   );
 }

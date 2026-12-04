@@ -10,12 +10,15 @@ import { useRef, useState } from "react";
 import AutoCaptionStatus from "./AutoCaptionStatus";
 import type { AutoCaptionRun } from "../utils/autoCaptionRun";
 import { CAPTION_CHARS, CAPTION_WORDS, type CaptionCard } from "../../../shared/utils/captionStyles";
+import { backgroundCss, type CaptionPreviewStyle } from "../utils/captionPreviewStyle";
 
 export type CaptionsTabProps = {
   /** False when no campaign is open: the tab then says so and shows nothing to change. */
   hasCampaign: boolean;
   campaignName: string;
   cards: CaptionCard[];
+  /** Each card's own real look (font/colour/glow/background), by card id — see captionPreviewStyle.ts. */
+  cardLooks: Record<string, CaptionPreviewStyle>;
   pickedId: string | null;
   /** The words each card is drawn on. */
   sample: string;
@@ -136,9 +139,21 @@ export default function CaptionsTab(p: CaptionsTabProps) {
       <div ref={grid} role="radiogroup" aria-label="Caption style" onKeyDown={onKeyDown} className="grid grid-cols-2 gap-[8px]">
         {p.cards.map((c) => {
           const on = c.id === p.pickedId;
+          const look = p.cardLooks[c.id] ?? {};
           return (
             <button key={c.id} type="button" role="radio" aria-checked={on} onClick={() => p.onPick(c.id)} className={`${card} ${on ? "border-ice" : "border-hairlineStrong"}`}>
-              <span className="max-w-full break-words font-caption text-[16px] leading-[normal] text-fg [text-shadow:var(--caption-glow)]">{p.sample}</span>
+              <span
+                className="max-w-full break-words rounded-chip font-caption text-[16px] leading-[normal]"
+                style={{
+                  color: look.color ?? "var(--c-fg)",
+                  fontFamily: look.fontFamily,
+                  textTransform: look.allCaps ? "uppercase" : undefined,
+                  textShadow: look.textShadow,
+                  ...(look.background ? { padding: "2px 8px", ...backgroundCss(look.background) } : {}),
+                }}
+              >
+                {p.sample}
+              </span>
               <span className="text-meta text-fg-dim">{c.name}</span>
             </button>
           );
