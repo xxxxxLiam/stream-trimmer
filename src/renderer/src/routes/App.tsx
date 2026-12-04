@@ -493,6 +493,16 @@ function Layout({ active }: { active: boolean }) {
     },
     [campaign, transcript],
   );
+  // Item 6: whether this clip should carry a vertical crop track, independent of autoEditFor's
+  // own destination gate above (which only decides whether the ENGINE bakes a crop into a
+  // Finished-video file). A clip cut straight to Final Cut never has the engine bake anything, so
+  // autoEditFor always returns undefined for it — but EditorHandoff.tsx still needs to know
+  // vertical is on so it can compute the crop track itself against the plain file. Tying this to
+  // autoEditFor's result silently dropped the vertical crop for every Final Cut clip.
+  const verticalFor = useCallback(
+    (language: string | undefined) => Boolean(!language && campaign && campaign.kind !== "location" && campaign.verticalOn),
+    [campaign],
+  );
   const cutClip = useCallback(
     async (segments: Segment[], retryName?: string) => {
       if (!videoId || segments.length === 0) return;
@@ -528,7 +538,7 @@ function Layout({ active }: { active: boolean }) {
             if (moment) bankStore.markCut(cutCampaignId, videoId, moment.id);
           }
           madeAny = true;
-          const saved = recordSaved(fileName, undefined, segments, undefined, groupId, made[0]?.id, plan.language, Boolean(autoEdit), toCut, Boolean(autoEdit?.vertical));
+          const saved = recordSaved(fileName, undefined, segments, undefined, groupId, made[0]?.id, plan.language, Boolean(autoEdit), toCut, verticalFor(plan.language));
           if (saved) made.push(saved);
         }
       } finally {
@@ -538,7 +548,7 @@ function Layout({ active }: { active: boolean }) {
         setMakingClipId(null);
       }
     },
-    [videoId, campaign, info?.title, downloads, duration, download, recordUse, recordSaved, handOff, autoEditFor],
+    [videoId, campaign, info?.title, downloads, duration, download, recordUse, recordSaved, handOff, autoEditFor, verticalFor],
   );
   // Clips are made one after another. Pressing Clip hands the marked sections over and clears them at
   // once, so the next clip can be marked while this one is making (a failed clip has its own Retry).
@@ -574,7 +584,7 @@ function Layout({ active }: { active: boolean }) {
           if (!ok) break;
           madeAny = true;
           // The Final Cut clip carries the clip's name, the file's, not the bank id.
-          const saved = recordSaved(nameForLanguage(baseId, plan), undefined, clip.segments, projectName, clip.id, made[0]?.id, plan.language, Boolean(autoEdit), undefined, Boolean(autoEdit?.vertical));
+          const saved = recordSaved(nameForLanguage(baseId, plan), undefined, clip.segments, projectName, clip.id, made[0]?.id, plan.language, Boolean(autoEdit), undefined, verticalFor(plan.language));
           if (saved) made.push(saved);
         }
       } finally {
@@ -584,7 +594,7 @@ function Layout({ active }: { active: boolean }) {
       }
       return madeAny;
     },
-    [download, recordSaved, handOff, campaign?.kind, autoEditFor],
+    [download, recordSaved, handOff, campaign?.kind, autoEditFor, verticalFor],
   );
   // The same line as Clip: a banked moment made while a clip is making waits its turn.
   const cutBanked = (clip: BankedClip, projectName?: string) => cutQueue.current.enqueue(() => cutBankedNow(clip, projectName));
