@@ -375,6 +375,16 @@ function whisperCmakeArgs() {
   ];
   // Metal is Mac-only; CPU (the default) is what Windows/Linux get, matching the brief.
   if (platform === "darwin") base.push("-DGGML_METAL=ON");
+  // Linux: a plain build dynamically links against the CI runner's own (very recent) glibc,
+  // libstdc++ and libgomp — Release found this crashes on start on an end user's older distro
+  // (GLIBC_2.38 was required; most real installs don't have it yet). A fully static binary has
+  // no runtime symbol-version requirement on ANY of those libs at all, since nothing is resolved
+  // dynamically. GGML_OPENMP=OFF is needed alongside -static because this build image only ships
+  // a shared libgomp.so, not libgomp.a, so the linker refuses `-static` with OpenMP on; ggml's own
+  // thread pool (used when OpenMP is off) still parallelizes fine without it.
+  if (platform === "linux") {
+    base.push("-DGGML_OPENMP=OFF", "-DCMAKE_EXE_LINKER_FLAGS=-static");
+  }
   return base;
 }
 
