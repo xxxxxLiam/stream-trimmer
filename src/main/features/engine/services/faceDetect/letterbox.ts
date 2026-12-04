@@ -26,3 +26,8 @@ export function fitToYunetInput(sourceWidth: number, sourceHeight: number): Lett
 export function faceCenterToSourceFraction(cx: number, cy: number, sourceWidth: number, sourceHeight: number, box: LetterboxBox): { x: number; y: number } {
   return { x: cx / box.scale / sourceWidth, y: cy / box.scale / sourceHeight };
 }
+
+/** The inverse of `faceCenterToSourceFraction`: a 0-1 source fraction back into the 640x640 input's own pixels. */
+export function sourceFractionToYunetInput(x: number, y: number, sourceWidth: number, sourceHeight: number, box: LetterboxBox): { cx: number; cy: number } {
+  return { cx: x * sourceWidth * box.scale, cy: y * sourceHeight * box.scale };
+}

@@ -6,7 +6,7 @@
  */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { decodeBestFace, YUNET_INPUT_SIZE, type YunetOutputs, type YunetStrideOutputs } from "./yunetDecode";
+import { decodeBestFace, decodeFaces, pickFace, YUNET_INPUT_SIZE, type FaceDetection, type YunetOutputs, type YunetStrideOutputs } from "./yunetDecode";
 
 // Backing arrays are Float32Array (as the real model's outputs are), so values written as a JS
 // double get rounded to float32 precision on the way in — compare with a float32-sized tolerance.
@@ -72,4 +72,41 @@ test("cls/obj are clamped to [0,1] before combining (a raw logit > 1 can't infla
   const face = decodeBestFace(out, 0.5);
   assert.ok(face);
   assert.equal(face!.score, 1);
+});
+
+test("decodeFaces returns every cell clearing the threshold, not just the best", () => {
+  const out = emptyOutputs();
+  setCell(out[8], 80, 1, 1, 0.6, 0.6, 0, 0); // score 0.6
+  setCell(out[32], 20, 2, 2, 0.95, 0.95, 0, 0); // score 0.95
+  setCell(out[16], 40, 0, 0, 0.3, 0.3, 0, 0); // score 0.3, below threshold
+  const faces = decodeFaces(out, 0.5);
+  assert.equal(faces.length, 2);
+  assert.deepEqual(
+    faces.map((f) => f.cx).sort((a, b) => a - b),
+    [1 * 8, 2 * 32].sort((a, b) => a - b),
+  );
+});
+
+test("decodeFaces finds nothing below threshold, same as decodeBestFace", () => {
+  const out = emptyOutputs();
+  assert.deepEqual(decodeFaces(out, 0.5), []);
+});
+
+const face = (cx: number, cy: number, score: number): FaceDetection => ({ cx, cy, score });
+
+test("pickFace with no previous takes the highest-scoring face, same as decodeBestFace", () => {
+  const faces = [face(10, 10, 0.6), face(500, 500, 0.95), face(300, 300, 0.7)];
+  assert.equal(pickFace(faces), faces[1]);
+  assert.equal(pickFace(faces, null), faces[1]);
+});
+
+test("pickFace with no candidates is null regardless of a previous center", () => {
+  assert.equal(pickFace([], { cx: 10, cy: 10 }), null);
+});
+
+test("pickFace with a previous center picks the NEAREST candidate, even when it scores lower — this is the fix for a two-person shot flickering between faces every sample", () => {
+  const left = face(100, 100, 0.95); // higher score, but far from where we were tracking
+  const right = face(900, 100, 0.6); // lower score, but right where the previous sample was
+  assert.equal(pickFace([left, right], { cx: 880, cy: 100 }), right);
+  assert.equal(pickFace([left, right], { cx: 120, cy: 100 }), left);
 });
