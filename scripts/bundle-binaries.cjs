@@ -447,15 +447,12 @@ async function bundleWhisperCli() {
 const modelsOutDir = path.join(__dirname, "..", "resources", "models");
 const modelsCacheDir = path.join(modelsOutDir, ".cache");
 
-// Real, published SHA-256 pins. Deliberately left unset (not a placeholder value): huggingface.co
-// is not reachable from this dev/CI sandbox, so no run here has ever computed a trustworthy hash
-// to pin. Inventing one would be worse than leaving this empty — it would look like real tamper
-// protection while actually checking nothing meaningful. When unset, bundleWhisperModels() logs
-// the hash it actually downloaded so a human (or a follow-up PR, once a build WITH real network
-// access has run this) can fill it in here. Once set, a mismatch fails the build loudly.
+// Real, published SHA-256 pins. Read off the actual macOS release-workflow runner's log (this
+// dev/CI sandbox can't reach huggingface.co itself to compute them) — not invented. A mismatch
+// now fails the build loudly.
 const WHISPER_MODEL_SHA256 = {
-  "ggml-base.en-q5_1.bin": null,
-  "ggml-silero-v5.1.2.bin": null,
+  "ggml-base.en-q5_1.bin": "4baf70dd0d7c4247ba2b81fafd9c01005ac77c2f9ef064e00dcf195d0e2fdd2f",
+  "ggml-silero-v5.1.2.bin": "29940d98d42b91fbd05ce489f3ecf7c72f0a42f027e4875919a28fb4c04ea2cf",
 };
 
 const WHISPER_MODELS = [
