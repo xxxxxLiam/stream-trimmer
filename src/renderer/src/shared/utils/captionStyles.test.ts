@@ -180,15 +180,15 @@ test("finalCutTitleSourceFor: a saved .moti style with a kept file name points a
   assert.ok(added.ok);
   if (!added.ok) return;
   const withFile = finalCutTitleSourceFor("c-1", added.styles);
-  assert.equal(withFile.kind, "moti");
-  if (withFile.kind === "moti") {
+  assert.equal(withFile?.kind, "moti");
+  if (withFile?.kind === "moti") {
     assert.equal(withFile.templateFileName, "My Template.moti");
     assert.equal(withFile.burnStyle.fontColor, "#7A3D88");
   }
   const noFileNameSaved = normalizeCaptionStyles([{ id: "c-old", name: "Old", kind: "moti", addedAt: 1, burnStyle: { ...GLOW_CAPTION_STYLE, id: "c-old" } }]);
   const fallback = finalCutTitleSourceFor("c-old", noFileNameSaved);
-  assert.equal(fallback.kind, "basic", "never guesses a file name that was never actually recorded");
-  assert.equal(fallback.burnStyle.id, "c-old");
+  assert.equal(fallback?.kind, "basic", "never guesses a file name that was never actually recorded");
+  assert.equal(fallback?.burnStyle.id, "c-old");
 });
 
 test("a malformed Motion template is refused with a plain-words message, not accepted as a blank style", () => {
