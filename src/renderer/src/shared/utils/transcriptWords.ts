@@ -53,12 +53,29 @@ export function mergeRanges(ranges: readonly TimeRange[]): TimeRange[] {
   return out;
 }
 
+/** "[1:12:04]": a caption line's start from YouTube, hours without a leading zero. */
+export function stamp(seconds: number): string {
+  const s = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `[${Math.floor(s / 3600)}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}]`;
+}
+
+/** The whole transcript, one caption line per row, each led by its YouTube time: "[0:01:12] the honest version". */
+export function timedTranscriptText(lines: readonly Line[]): string {
+  return lines
+    .map((l) => ({ at: l.start, text: l.text.trim() }))
+    .filter((l) => l.text)
+    .map((l) => `${stamp(l.at)} ${l.text}`)
+    .join("\n");
+}
+
 /**
  * The words said inside one time range, one caption line per row. A line that straddles an edge gives
  * only the words inside (by their times) when the captions carry word times; otherwise the whole line.
  */
-function wordsInRange(lines: readonly Line[], r: TimeRange): string {
+function wordsInRange(lines: readonly Line[], r: TimeRange, timestamps = false): string {
   const rows: string[] = [];
+  const push = (text: string, at: number) => rows.push(timestamps ? `${stamp(at)} ${text}` : text);
   for (const l of lines) {
     if (!lineOverlaps(l, r)) continue;
     const inside = l.start >= r.start && l.end <= r.end;
@@ -68,10 +85,10 @@ function wordsInRange(lines: readonly Line[], r: TimeRange): string {
         return mid >= r.start && mid < r.end;
       });
       const text = picked.map((w) => w.text).join(" ").trim();
-      if (text) rows.push(text);
+      if (text) push(text, picked[0].start);
     } else {
       const text = l.text.trim();
-      if (text) rows.push(text);
+      if (text) push(text, l.start);
     }
   }
   return rows.join("\n");
@@ -81,9 +98,9 @@ function wordsInRange(lines: readonly Line[], r: TimeRange): string {
  * The words said inside the given time ranges. Ranges are taken in time order (overlaps joined), each section's
  * lines one per row, and a blank line between sections: the gaps between them are skipped.
  */
-export function wordsInRanges(lines: readonly Line[], ranges: readonly TimeRange[]): string {
+export function wordsInRanges(lines: readonly Line[], ranges: readonly TimeRange[], opts: { timestamps?: boolean } = {}): string {
   return mergeRanges(ranges)
-    .map((r) => wordsInRange(lines, r))
+    .map((r) => wordsInRange(lines, r, opts.timestamps))
     .filter(Boolean)
     .join("\n\n");
 }
