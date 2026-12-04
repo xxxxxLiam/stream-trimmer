@@ -25,6 +25,20 @@ test("bar and step line", () => {
   assert.ok(runPercent(0) < runPercent(3) && runPercent(3) < 100);
 });
 
+test("the Final Cut choice (mode) survives needsFolder -> running -> done, and is absent (not undefined) for an ordinary burn run", () => {
+  const picked = needFolder("/v/a.mp4", "finalcut");
+  assert.equal(picked.phase, "needsFolder");
+  assert.equal((picked as { mode?: string }).mode, "finalcut");
+  const running = startRun("/v/a.mp4", (picked as { mode?: "finalcut" }).mode);
+  assert.equal((running as { mode?: string }).mode, "finalcut");
+  const done = finishRun(running, { ok: true, outputPath: "/out/a.srt" });
+  assert.deepEqual(done, { phase: "done", fileName: "a.srt", outputPath: "/out/a.srt", mode: "finalcut" });
+
+  const ordinary = startRun("/v/a.mp4");
+  assert.deepEqual(ordinary, { phase: "running", fileName: "a.mp4", step: 0 });
+  assert.ok(!("mode" in ordinary), "an ordinary run must not carry a stray `mode: undefined` key");
+});
+
 test("folder start-at round trips", () => {
   assert.equal(folderStartCampaign(folderStartAt("c1")), "c1");
   assert.equal(folderStartCampaign("c1"), null);

@@ -9,10 +9,11 @@ export const AUTO_CAPTION_STEPS = ["Reading video", "Timing words", "Adding capt
 
 export type AutoCaptionRun =
   | { phase: "idle" }
-  /** A video was picked but the campaign has no finished-videos folder yet: nothing runs until it has one. */
-  | { phase: "needsFolder"; filePath: string; fileName: string }
-  | { phase: "running"; fileName: string; step: number }
-  | { phase: "done"; fileName: string; outputPath: string }
+  /** A video was picked but the campaign has no finished-videos folder yet: nothing runs until it has one.
+   * `mode` carries the choice made when it was picked, so Continue starts the right kind of run. */
+  | { phase: "needsFolder"; filePath: string; fileName: string; mode?: "finalcut" }
+  | { phase: "running"; fileName: string; step: number; mode?: "finalcut" }
+  | { phase: "done"; fileName: string; outputPath: string; mode?: "finalcut" }
   | { phase: "failed"; fileName: string; message: string };
 
 /** The step a progress label belongs to, or -1 for a label this list does not know (it is ignored). */
@@ -20,9 +21,9 @@ export const stepIndexFor = (label: string): number => AUTO_CAPTION_STEPS.findIn
 
 export const baseName = (p: string): string => p.split(/[\\/]/).pop() || p;
 
-export const needFolder = (filePath: string): AutoCaptionRun => ({ phase: "needsFolder", filePath, fileName: baseName(filePath) });
+export const needFolder = (filePath: string, mode?: "finalcut"): AutoCaptionRun => ({ phase: "needsFolder", filePath, fileName: baseName(filePath), ...(mode ? { mode } : {}) });
 
-export const startRun = (filePath: string): AutoCaptionRun => ({ phase: "running", fileName: baseName(filePath), step: 0 });
+export const startRun = (filePath: string, mode?: "finalcut"): AutoCaptionRun => ({ phase: "running", fileName: baseName(filePath), step: 0, ...(mode ? { mode } : {}) });
 
 /** A step label moves a running job forward, never back; anything unknown leaves it where it is. */
 export function withStep(run: AutoCaptionRun, label: string): AutoCaptionRun {
@@ -33,7 +34,7 @@ export function withStep(run: AutoCaptionRun, label: string): AutoCaptionRun {
 
 export function finishRun(run: AutoCaptionRun, res: { ok?: boolean; outputPath?: string; error?: string } | undefined): AutoCaptionRun {
   if (run.phase !== "running") return run;
-  if (res?.ok && res.outputPath) return { phase: "done", fileName: baseName(res.outputPath), outputPath: res.outputPath };
+  if (res?.ok && res.outputPath) return { phase: "done", fileName: baseName(res.outputPath), outputPath: res.outputPath, ...(run.mode ? { mode: run.mode } : {}) };
   return { phase: "failed", fileName: run.fileName, message: res?.error || "Auto-caption did not finish." };
 }
 

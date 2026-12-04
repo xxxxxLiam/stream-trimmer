@@ -29,16 +29,20 @@ export function useCaptionsController(): CaptionsTabProps {
   const words = clampWords(active?.captionWords);
 
   const startRun = useCallback(
-    (filePath: string) => {
+    (filePath: string, mode?: "finalcut") => {
       const destDir = folders.clipsDir;
       if (!active?.clipsDir || !destDir) {
-        // No finished-videos folder chosen for this campaign: keep the video, take the user to the Folder row.
+        // No finished-videos folder chosen for this campaign: keep the video (and the choice), take the user to the Folder row.
         setProblem("");
-        holdForFolder(filePath);
+        holdForFolder(filePath, mode);
         requestFolderSetup();
         return;
       }
       setProblem("");
+      if (mode === "finalcut") {
+        beginAutoCaption(filePath, { destDir, captionChars: chars, captionWords: words, mode: "finalcut" });
+        return;
+      }
       const burnStyle = burnStyleFor(active?.captionStyleId, styles);
       beginAutoCaption(filePath, {
         destDir,
@@ -56,6 +60,16 @@ export function useCaptionsController(): CaptionsTabProps {
       ?.pickAutoCaptionVideo?.()
       .then((filePath) => {
         if (filePath) runAutoCaptionPath(filePath);
+      });
+  }, [runAutoCaptionPath]);
+
+  // "Auto-caption a video for Final Cut…" (Liam, 4 Dec): he already has a project open and wants
+  // captions he can import there, not a re-rendered video — writes an .srt only, nothing burned in.
+  const onAutoCaptionPickFinalCut = useCallback(() => {
+    void window.electronAPI
+      ?.pickAutoCaptionVideo?.()
+      .then((filePath) => {
+        if (filePath) runAutoCaptionPath(filePath, "finalcut");
       });
   }, [runAutoCaptionPath]);
 
@@ -108,7 +122,8 @@ export function useCaptionsController(): CaptionsTabProps {
     autoCaption: run,
     folderChosen: !!active?.clipsDir,
     onAutoCaptionPick,
-    onAutoCaptionContinue: () => run.phase === "needsFolder" && startRun(run.filePath),
+    onAutoCaptionPickFinalCut,
+    onAutoCaptionContinue: () => run.phase === "needsFolder" && startRun(run.filePath, run.mode),
     onAutoCaptionFolder: requestFolderSetup,
     onAutoCaptionShow: () => run.phase === "done" && void window.electronAPI?.showInFolder?.(run.outputPath),
     onAutoCaptionDismiss: dismissAutoCaption,

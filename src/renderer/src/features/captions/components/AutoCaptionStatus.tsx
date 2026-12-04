@@ -72,7 +72,7 @@ export default function AutoCaptionStatus(p: AutoCaptionStatusProps) {
   if (run.phase === "done") {
     return (
       <div className={row} role="status">
-        <span className={sub}>Captioned video saved</span>
+        <span className={sub}>{run.mode === "finalcut" ? "Captions saved — import into Final Cut with File > Import > Captions" : "Captioned video saved"}</span>
         <span className={name}>{run.fileName}</span>
         <div className="flex gap-[8px]">
           <Button onClick={p.onShow}>Show in Finder</Button>
