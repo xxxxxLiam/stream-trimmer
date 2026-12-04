@@ -7,16 +7,32 @@
 import path from "node:path";
 import electron from "electron";
 import { isDev } from "../../shared/utils/env";
-import { closesSymbols, symbolsUrl, symbolsWindowOptions } from "./symbolsWindowOptions";
+import { closesSymbols, symbolsBounds, symbolsUrl, symbolsWindowOptions, SYMBOLS_HEIGHT } from "./symbolsWindowOptions";
 
 const { BrowserWindow } = electron;
 
 let symbols: Electron.BrowserWindow | null = null;
 let port = 0;
+let expandedHeight = SYMBOLS_HEIGHT;
 
 /** Remembered at launch so the window can load the same local UI as the main window. */
 export function rememberUiPort(p: number) {
   port = p;
+}
+
+/** Shrinks the window to a small icon, or opens it again at the height it had. Only this window changes size; the main window is never touched. */
+export function setSymbolsCollapsed(collapsed: boolean) {
+  const win = symbols;
+  if (!win || win.isDestroyed()) return { ok: false };
+  if (collapsed) expandedHeight = win.getSize()[1];
+  const b = symbolsBounds(collapsed, expandedHeight);
+  // Loosen the limits first so the new size is never refused, then set the real ones.
+  win.setMinimumSize(1, 1);
+  win.setMaximumSize(0, 0);
+  win.setSize(b.width, b.height);
+  win.setMinimumSize(b.minWidth, b.minHeight);
+  win.setMaximumSize(b.maxWidth, b.maxHeight);
+  return { ok: true };
 }
 
 /** Opens the window, or brings the one that exists to the front. */

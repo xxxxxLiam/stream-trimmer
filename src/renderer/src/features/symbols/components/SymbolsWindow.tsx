@@ -11,6 +11,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SYMBOL_GROUPS, matchesQuery, type SymbolEntry, type SymbolGroupId } from "../../handoff/utils/symbols";
 import { writeClipboard } from "../../../shared/utils/handoff";
+import { Dash, Type } from "react-bootstrap-icons";
 import { IconClose, IconSearch } from "../../../shared/components/PanelIcons";
 
 const COPIED_MS = 2000;
@@ -29,6 +30,11 @@ export default function SymbolsWindow({ initialTab = TABS[0].id }: { initialTab?
   const [query, setQuery] = useState("");
   const [copied, setCopied] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [collapsed, setCollapsed] = useState(false);
+  const setCollapse = (next: boolean) => {
+    setCollapsed(next);
+    void window.electronAPI?.setSymbolsCollapsed?.(next);
+  };
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(
     () => () => {
@@ -69,6 +75,24 @@ export default function SymbolsWindow({ initialTab = TABS[0].id }: { initialTab?
 
   const phrases = tab === "phrases" || tab === "honorifics";
 
+  if (collapsed) {
+    // The small floating icon: the 6px around the button drags it, pressing it opens the window again.
+    return (
+      <div className="flex h-screen w-screen items-center justify-center bg-bg p-[6px]" style={{ WebkitAppRegion: "drag" } as React.CSSProperties}>
+        <button
+          type="button"
+          aria-label="Open Symbols and phrases"
+          title="Open Symbols and phrases"
+          onClick={() => setCollapse(false)}
+          className="inline-flex size-full items-center justify-center rounded-control border border-hairlineStrong bg-raised text-fg hover:bg-hover"
+          style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
+        >
+          <Type aria-hidden="true" size={16} />
+        </button>
+      </div>
+    );
+  }
+
   return (
     <div className="flex h-screen w-screen flex-col bg-bg text-fg">
       <div
@@ -94,10 +118,20 @@ export default function SymbolsWindow({ initialTab = TABS[0].id }: { initialTab?
         </div>
         <button
           type="button"
+          aria-label="Minimise to an icon"
+          title="Minimise to a small icon"
+          onClick={() => setCollapse(true)}
+          className="ml-auto inline-flex h-[32px] w-[32px] items-center justify-center rounded-control text-fg-dim hover:text-fg"
+          style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
+        >
+          <Dash aria-hidden="true" size={16} />
+        </button>
+        <button
+          type="button"
           aria-label="Close"
           title="Close (Esc)"
           onClick={() => window.close()}
-          className="ml-auto inline-flex h-[32px] w-[32px] items-center justify-center rounded-control text-fg-dim hover:text-fg"
+          className="inline-flex h-[32px] w-[32px] items-center justify-center rounded-control text-fg-dim hover:text-fg"
           style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
         >
           <IconClose />
