@@ -117,6 +117,7 @@ try {
     // be pointed at that browser's cookie store instead of an imported file.
     openYouTubeSignIn: () => ipcRenderer.invoke(IPC.shellOpenYouTubeSignIn),
     openSymbols: () => ipcRenderer.invoke(IPC.symbolsOpen),
+    setSymbolsCollapsed: (collapsed: boolean) => ipcRenderer.invoke(IPC.symbolsCollapse, collapsed === true),
     getWindowChrome: () => ipcRenderer.invoke(IPC.windowChrome),
     onFullScreen: (cb: (fullScreen: boolean) => void) => {
       const listener = (_e: unknown, on: unknown) => cb(!!on);

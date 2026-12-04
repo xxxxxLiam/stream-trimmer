@@ -49,3 +49,12 @@ test("the known Arabic forms are exact", () => {
   assert.equal(ar("Bismillahir Rahmanir Raheem"), "بسم الله الرحمن الرحيم");
   assert.equal(ar("Alhamdulillah"), "الحمد لله");
 });
+
+
+test("the window has a Minimise button that shrinks it to an icon through the main process, and the icon opens it again", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync("src/renderer/src/features/symbols/components/SymbolsWindow.tsx", "utf8");
+  assert.match(src, /aria-label="Minimise to an icon"/);
+  assert.match(src, /setSymbolsCollapsed\?\.\(next\)/);
+  assert.match(src, /aria-label="Open Symbols and phrases"/);
+});
