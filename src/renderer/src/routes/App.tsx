@@ -7,7 +7,7 @@
 import { bankedTwin, showMomentNote } from "../shared/utils/momentNoteStore";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { CheckCircleFill, FolderSymlink, X } from "react-bootstrap-icons";
+import { CheckCircleFill, ExclamationCircleFill, FolderSymlink, X } from "react-bootstrap-icons";
 import { ClipperProvider, useClipperContext } from "../modules/clipper/hooks/ClipperContext";
 import { resolveLink } from "../features/workspace/utils/videoList";
 import { EditHistoryProvider } from "../features/player/hooks/EditHistoryContext";
@@ -165,7 +165,8 @@ function SavedToast({ onSignIn }: { onSignIn?: () => void }) {
     const t = window.setTimeout(dismissSavedNotice, SAVED_TOAST_MS);
     return () => window.clearTimeout(t);
   }, [savedNotice, dismissSavedNotice]);
-  const canReveal = isElectron && Boolean(savedNotice?.path);
+  const isFailed = savedNotice?.kind === "auto-caption-failed";
+  const canReveal = isElectron && !isFailed && Boolean(savedNotice?.path);
   return (
     <AnimatePresence>
       {savedNotice && (
@@ -175,20 +176,30 @@ function SavedToast({ onSignIn }: { onSignIn?: () => void }) {
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 12 }}
           transition={{ duration: 0.18, ease: "easeOut" }}
-          className="fixed bottom-[88px] left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-panel border border-hairline surface-raised px-4 py-3 shadow-panel"
+          className={`fixed bottom-[88px] left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-panel border px-4 py-3 shadow-panel surface-raised ${isFailed ? "border-error" : "border-hairline"}`}
           role="status"
         >
-          <CheckCircleFill size={16} className="shrink-0 text-accent" />
-          <DragOutHandle
-            path={savedNotice.path}
-            isElectron={isElectron}
-            label={savedNotice.label}
-          />
+          {isFailed ? (
+            <ExclamationCircleFill size={16} className="shrink-0 text-error" />
+          ) : (
+            <CheckCircleFill size={16} className="shrink-0 text-accent" />
+          )}
+          {!isFailed && (
+            <DragOutHandle
+              path={savedNotice.path}
+              isElectron={isElectron}
+              label={savedNotice.label}
+            />
+          )}
           <div className="flex min-w-0 flex-col">
-            <span className="text-body font-medium text-fg">
+            <span className={`text-body font-medium ${isFailed ? "text-error" : "text-fg"}`}>
               {savedNotice.kind === "comments"
                 ? "Comments exported"
-                : "Clip saved"}
+                : savedNotice.kind === "auto-caption"
+                  ? "Captions added"
+                  : savedNotice.kind === "auto-caption-failed"
+                    ? "Auto-caption didn't finish"
+                    : "Clip saved"}
             </span>
             <span className="max-w-[220px] truncate text-meta text-fg-dim">
               {savedNotice.label}

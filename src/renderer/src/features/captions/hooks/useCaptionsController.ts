@@ -12,13 +12,19 @@ import { usePanelHost } from "../../../modules/layout/hooks/PanelHostContext";
 import { addCaptionStyle, burnStyleFor, captionCards, clampChars, clampWords, loadCaptionStyles, saveCaptionStyles, type SavedCaptionStyle } from "../../../shared/utils/captionStyles";
 import { GLOW_CAPTION_STYLE } from "../../../../../common/utils/burnCaptionStyle";
 import { sampleCaption } from "../utils/captionSample";
-import { beginAutoCaption, dismissAutoCaption, holdForFolder, useAutoCaptionRun } from "../utils/autoCaptionStore";
+import { beginAutoCaption, dismissAutoCaption, holdForFolder, panelIsShowing, useAutoCaptionRun } from "../utils/autoCaptionStore";
 import { requestFolderSetup } from "../../../shared/utils/folderSetupRequest";
 import type { CaptionsTabProps } from "../components/CaptionsTab";
 
+/** The file name off the end of a filesystem path, Windows or POSIX (no node "path" module in the renderer). */
+function baseName(filePath: string): string {
+  const parts = filePath.split(/[/\\]/);
+  return parts[parts.length - 1] || filePath;
+}
+
 export function useCaptionsController(): CaptionsTabProps {
   const { active, update, folders } = useCampaign();
-  const { transcript } = useClipperContext();
+  const { transcript, setSavedNotice } = useClipperContext();
   const { playhead } = usePanelHost();
   const [styles, setStyles] = useState<SavedCaptionStyle[]>(() => loadCaptionStyles());
   const [problem, setProblem] = useState("");
@@ -45,9 +51,14 @@ export function useCaptionsController(): CaptionsTabProps {
         captionChars: chars,
         captionWords: words,
         ...(burnStyle.id !== GLOW_CAPTION_STYLE.id ? { burnCaptionStyle: burnStyle } : {}),
+      }, undefined, (res) => {
+        // The panel's own row shows the result; the toast is only for when the Captions tab has been switched away from.
+        if (panelIsShowing()) return;
+        if (res?.ok && res.outputPath) setSavedNotice({ kind: "auto-caption", path: res.outputPath, label: baseName(res.outputPath) });
+        else setSavedNotice({ kind: "auto-caption-failed", path: "", label: baseName(filePath), detail: res?.error ?? "Auto-caption did not finish." });
       });
     },
-    [folders.clipsDir, active?.clipsDir, chars, words, active?.captionStyleId, styles],
+    [folders.clipsDir, active?.clipsDir, chars, words, active?.captionStyleId, styles, setSavedNotice],
   );
   const runAutoCaptionPath = startRun;
 
