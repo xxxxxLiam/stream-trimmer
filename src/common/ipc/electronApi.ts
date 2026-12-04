@@ -8,6 +8,7 @@
 import type { CookieBrowser } from "../constants/cookieBrowsers";
 import type { BurnCaptionStyle } from "../utils/burnCaptionStyle";
 import type { CaptionStyle } from "../utils/captionLook";
+import type { BuiltInTitleSource } from "../utils/fcpxmlCaptions";
 import type { FcpLookFileResult } from "../types/fcpLook";
 import type { CookieCheck, ImportVerified, SignInSignal } from "../types/signIn";
 import type { RestartToUpdateResult, UpdateReady, VersionGateStatus } from "../types/updates";
@@ -60,10 +61,14 @@ export interface ElectronAPI {
      * real uploaded Final Cut style) beside the source video, no re-rendered video — for a video
      * already edited in an open Final Cut project. Omitted (or anything else): burn into a copy. */
     mode?: "finalcut";
-    /** The campaign's chosen caption style, "finalcut" mode only. Omitted, or a built-in/`.moti`
-     * look with no Final Cut title XML of its own: only the .srt is written, same as before. */
+    /** The campaign's chosen caption style, "finalcut" mode only, when it's a real uploaded Final
+     * Cut style. Omitted: only the .srt is written, unless `builtInTitleSource` below is given. */
     captionStyle?: CaptionStyle;
-  }) => Promise<{ ok: true; outputPath: string; fcpxmlPath?: string } | { ok: false; error: string }>;
+    /** "finalcut" mode only, used instead of `captionStyle` for a built-in look or a saved
+     * `.moti` style — writes an .fcpxml whose titles reference an ASSUMED Final Cut effect
+     * (never verified as actually installed). See BuiltInTitleSource's own doc. */
+    builtInTitleSource?: BuiltInTitleSource;
+  }) => Promise<{ ok: true; outputPath: string; fcpxmlPath?: string; fcpxmlTemplateAssumed?: boolean } | { ok: false; error: string }>;
   /** Each named step ("Timing words", "Adding captions", ...) as auto-caption runs. */
   onAutoCaptionProgress?: (cb: (payload: { label: string }) => void) => () => void;
   /** A dragged file's real filesystem path (for a drop target that needs the path, not the contents). */

@@ -21,6 +21,7 @@
  */
 import type { Caption } from "./captionSplit";
 import type { CaptionStyle } from "./captionLook";
+import { isBurnCaptionStyle, type BurnCaptionStyle } from "./burnCaptionStyle";
 
 // ---------------------------------------------------------------------------
 // Rational time (copied from fcpxml.ts — see its own header for why)
@@ -264,24 +265,21 @@ export interface FinalCutCaptionsInput {
   style: CaptionStyle;
 }
 
-/** One asset-clip spanning the whole video, with one connected <title> per caption, in the
- * user's own real Final Cut caption style. The event/project both take the video's own file
- * name, so Liam can tell at a glance which project goes with which Final Cut timeline. */
-export function buildFinalCutCaptionsFcpxml(input: FinalCutCaptionsInput): string {
-  const { media: m, captions, style } = input;
+/** Shared resources/event/project/sequence/spine wrapper for both the real-style writer below and
+ * the built-in-style one further down — the only difference between them is the `<effect>` resource
+ * and how each `<title>` is built, never this envelope. */
+function renderFcpxmlDocument(sourcePath: string, m: MediaInfo, effectXml: string, titles: string[]): string {
   const frameDuration = formatTime(1, m.fps);
   const frames = secondsToFrames(m.durationSec, m.fps);
   if (frames < 1) throw new Error("This video is shorter than one frame.");
   const duration = formatTime(frames, m.fps);
-  const baseName = input.sourcePath.replace(/[/\\]+$/, "").split(/[/\\]/).pop() || input.sourcePath;
+  const baseName = sourcePath.replace(/[/\\]+$/, "").split(/[/\\]/).pop() || sourcePath;
   const name = attrText(baseName);
 
   const audioAttrs = m.hasAudio
     ? ` hasAudio="1" audioSources="1"` + (m.audioChannels ? ` audioChannels="${m.audioChannels}"` : "") + (m.audioRate ? ` audioRate="${m.audioRate}"` : "")
     : "";
   const seqAttrs = ` tcStart="0s" tcFormat="NDF"` + (m.audioChannels ? ` audioLayout="${m.audioChannels === 1 ? "mono" : "stereo"}"` : "") + (m.audioRate ? ` audioRate="${m.audioRate}"` : "");
-
-  const titles = captions.map((c, i) => captionTitleXml(style, c, m.fps, `cts-a1-${i + 1}`));
 
   return [
     `<?xml version="1.0" encoding="UTF-8"?>`,
@@ -291,9 +289,9 @@ export function buildFinalCutCaptionsFcpxml(input: FinalCutCaptionsInput): strin
     `  <resources>`,
     `    <format id="r1" frameDuration="${frameDuration}" width="${m.width}" height="${m.height}" colorSpace="1-1-1 (Rec. 709)"/>`,
     `    <asset id="a1" name="${name}" start="0s" duration="${duration}" hasVideo="1" format="r1"${audioAttrs}>`,
-    `      <media-rep kind="original-media" src="${xmlEscape(fileUrl(input.sourcePath))}"/>`,
+    `      <media-rep kind="original-media" src="${xmlEscape(fileUrl(sourcePath))}"/>`,
     `    </asset>`,
-    style.effect,
+    effectXml,
     `  </resources>`,
     `  <event name="${name}">`,
     `    <project name="${name}">`,
@@ -308,4 +306,109 @@ export function buildFinalCutCaptionsFcpxml(input: FinalCutCaptionsInput): strin
     `</fcpxml>`,
     ``,
   ].join("\n");
+}
+
+/** One asset-clip spanning the whole video, with one connected <title> per caption, in the
+ * user's own real Final Cut caption style. The event/project both take the video's own file
+ * name, so Liam can tell at a glance which project goes with which Final Cut timeline. */
+export function buildFinalCutCaptionsFcpxml(input: FinalCutCaptionsInput): string {
+  const { media: m, captions, style } = input;
+  const titles = captions.map((c, i) => captionTitleXml(style, c, m.fps, `cts-a1-${i + 1}`));
+  return renderFcpxmlDocument(input.sourcePath, m, style.effect, titles);
+}
+
+// ---------------------------------------------------------------------------
+// Captions: built-in looks (Glow/Purple Caption) and .moti-sourced styles — an ASSUMED Final
+// Cut title reference, never a real one read off an export. See BuiltInTitleSource's own doc.
+// ---------------------------------------------------------------------------
+
+/**
+ * How to reference a Final Cut title for a style that carries only burn-in parameters
+ * (`BurnCaptionStyle`), never real Final Cut title XML of its own:
+ *
+ * - `"moti"`: the style came from a real `.moti` Motion title template (Purple Caption's own
+ *   "Dr. Shadee Clips Subtitles.moti", or any other uploaded `.moti` whose original file name was
+ *   kept). The `<effect>` resource this writes points at where Final Cut expects an INSTALLED
+ *   Motion template to live (`~/Movies/Motion Templates.localized/Titles.localized/.../<name>.moti`
+ *   on the user's own Mac) — Final Cut's own convention for a user-installed title, not something
+ *   Clipr puts there. **This is an assumption, not a guarantee**: Clipr has no way to check whether
+ *   that exact file has actually been copied into that folder on this Mac. If it hasn't, Final Cut
+ *   shows the title as missing/offline (its text and timing are unaffected — only the look is).
+ * - `"basic"`: no real template is known for this style (Glow Caption: checked, no "Glow" Motion
+ *   template exists anywhere in this app or its fixtures), so this falls back to Final Cut's own
+ *   built-in "Basic Title" effect (uid convention confirmed against this repo's own real-export
+ *   fixtures: `.../Basic Title.moti`), with the style's own font/colour/size set as Basic Title's
+ *   own text-style parameters. Basic Title ships with every copy of Final Cut, so this one never
+ *   depends on anything being installed.
+ */
+export type BuiltInTitleSource =
+  | { kind: "moti"; templateFileName: string; burnStyle: BurnCaptionStyle }
+  | { kind: "basic"; burnStyle: BurnCaptionStyle };
+
+/** Narrow runtime check for a value crossing an IPC boundary claiming to be a BuiltInTitleSource. */
+export function isBuiltInTitleSource(v: unknown): v is BuiltInTitleSource {
+  if (!v || typeof v !== "object") return false;
+  const s = v as Record<string, unknown>;
+  if (!isBurnCaptionStyle(s.burnStyle)) return false;
+  if (s.kind === "basic") return true;
+  return s.kind === "moti" && typeof s.templateFileName === "string" && s.templateFileName.length > 0;
+}
+
+/** "#RRGGBB" -> "r g b a" in Final Cut's own 0-1-per-channel text-style attribute shape (see the
+ * real sample in captionLook.fixture.ts: `fontColor="0 0.811938 1 1"`). */
+function hexToFcpColor(hex: string, alpha = 1): string {
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
+  if (!m) return `1 1 1 ${alpha}`;
+  const c = (h: string) => (parseInt(h, 16) / 255).toFixed(6).replace(/0+$/, "").replace(/\.$/, "");
+  return `${c(m[1])} ${c(m[2])} ${c(m[3])} ${alpha}`;
+}
+
+function builtInEffectXml(source: BuiltInTitleSource): string {
+  if (source.kind === "moti") {
+    const base = source.templateFileName.replace(/\.moti$/i, "");
+    return `    <effect id="cfx1" name="${attrText(base)}" uid="${attrText(`.../${base}.moti`)}"/>`;
+  }
+  return `    <effect id="cfx1" name="Basic Title" uid=".../Basic Title.moti"/>`;
+}
+
+function builtInEffectName(source: BuiltInTitleSource): string {
+  return source.kind === "moti" ? source.templateFileName.replace(/\.moti$/i, "") : "Basic Title";
+}
+
+/** A `<title>` built entirely from a `BurnCaptionStyle`'s own font/colour/size — no kept real
+ * `<text-style-def>` to reinsert into (unlike captionTitleXml above), so this writes its own,
+ * following the same attribute shape Final Cut itself writes (see hexToFcpColor's own comment). */
+function builtInTitleXml(source: BuiltInTitleSource, caption: Caption, fps: Rational, uniqueId: string): string {
+  const { burnStyle } = source;
+  const startFrames = secondsToFrames(caption.start, fps);
+  const durFrames = Math.max(1, secondsToFrames(caption.end - caption.start, fps));
+  const name = attrText(`${caption.text} - ${builtInEffectName(source)}`);
+  const text = burnStyle.allCaps ? caption.text.toUpperCase() : caption.text;
+  const textStyleAttrs = `font="${attrText(burnStyle.fontFamily)}" fontSize="${burnStyle.fontSizeBase}" fontColor="${hexToFcpColor(burnStyle.fontColor)}" alignment="center"`;
+  return (
+    `              <title ref="cfx1" offset="${formatTime(startFrames, fps)}" ` +
+    `name="${name}" start="3600s" duration="${formatTime(durFrames, fps)}">\n` +
+    `                <text>\n                  <text-style ref="${uniqueId}">${xmlEscape(text)}</text-style>\n                </text>\n` +
+    `                <text-style-def id="${uniqueId}">\n                  <text-style ${textStyleAttrs}/>\n                </text-style-def>\n` +
+    `              </title>`
+  );
+}
+
+export interface BuiltInCaptionsInput {
+  /** Absolute path to the picked video (becomes the one asset). */
+  sourcePath: string;
+  media: MediaInfo;
+  captions: readonly Caption[];
+  /** How to reference the Final Cut title for this built-in or `.moti`-sourced look. */
+  source: BuiltInTitleSource;
+}
+
+/** Same single-clip envelope as `buildFinalCutCaptionsFcpxml`, but for a style that has no real
+ * Final Cut title XML of its own (a built-in look, or one read off a raw `.moti` file) — every
+ * `<title>` here references an ASSUMED Final Cut effect (see `BuiltInTitleSource`'s own doc on
+ * exactly what is and isn't verified). */
+export function buildBuiltInCaptionsFcpxml(input: BuiltInCaptionsInput): string {
+  const { media: m, captions, source } = input;
+  const titles = captions.map((c, i) => builtInTitleXml(source, c, m.fps, `cts-a1-${i + 1}`));
+  return renderFcpxmlDocument(input.sourcePath, m, builtInEffectXml(source), titles);
 }

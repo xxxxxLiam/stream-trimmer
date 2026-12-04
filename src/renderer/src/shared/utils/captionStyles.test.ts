@@ -25,6 +25,7 @@ import {
   clampChars,
   clampWords,
   exampleChips,
+  finalCutTitleSourceFor,
   normalizeCaptionStyles,
 } from "./captionStyles";
 
@@ -160,6 +161,38 @@ test("captionStyleFor: a real uploaded Final Cut style comes back for FCPXML tit
   assert.equal(captionStyleFor(GLOW_STYLE_ID, []), undefined, "a built-in look is never fabricated into a Final Cut style");
   assert.equal(captionStyleFor("gone", fcp.styles), undefined);
   assert.equal(captionStyleFor(undefined, fcp.styles), undefined);
+});
+
+test("finalCutTitleSourceFor: Purple Caption points at its own real .moti file name; Glow Caption and an unknown id fall back to Basic Title", () => {
+  const purple = finalCutTitleSourceFor(PURPLE_STYLE_ID, []);
+  assert.equal(purple.kind, "moti");
+  if (purple.kind === "moti") {
+    assert.equal(purple.templateFileName, "Dr. Shadee Clips Subtitles.moti");
+    assert.equal(purple.burnStyle.id, "purple-caption");
+  }
+  const glow = finalCutTitleSourceFor(GLOW_STYLE_ID, []);
+  assert.equal(glow.kind, "basic");
+  assert.equal(glow.burnStyle.id, GLOW_CAPTION_STYLE.id);
+  const unknown = finalCutTitleSourceFor("gone", []);
+  assert.equal(unknown.kind, "basic");
+  const none = finalCutTitleSourceFor(undefined, []);
+  assert.equal(none.kind, "basic");
+});
+
+test("finalCutTitleSourceFor: a saved .moti style with a kept file name points at it; one saved before file names were kept falls back to Basic Title with its own look", () => {
+  const added = addCaptionStyle([], { fileName: "My Template.moti", text: MOTI_FIXTURE }, 5, ids);
+  assert.ok(added.ok);
+  if (!added.ok) return;
+  const withFile = finalCutTitleSourceFor("c-1", added.styles);
+  assert.equal(withFile.kind, "moti");
+  if (withFile.kind === "moti") {
+    assert.equal(withFile.templateFileName, "My Template.moti");
+    assert.equal(withFile.burnStyle.fontColor, "#7A3D88");
+  }
+  const noFileNameSaved = normalizeCaptionStyles([{ id: "c-old", name: "Old", kind: "moti", addedAt: 1, burnStyle: { ...GLOW_CAPTION_STYLE, id: "c-old" } }]);
+  const fallback = finalCutTitleSourceFor("c-old", noFileNameSaved);
+  assert.equal(fallback.kind, "basic", "never guesses a file name that was never actually recorded");
+  assert.equal(fallback.burnStyle.id, "c-old");
 });
 
 test("a malformed Motion template is refused with a plain-words message, not accepted as a blank style", () => {
