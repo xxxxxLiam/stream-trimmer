@@ -309,6 +309,15 @@ const packagedFfmpeg = packagedBinary("ffmpeg");
 export const resolvedFfmpeg = packagedFfmpeg || devFfmpegFallback();
 const ffmpegOk = Boolean(resolvedFfmpeg && fs.existsSync(resolvedFfmpeg));
 
+// whisper-cli (word-timing brief): bundled like ffmpeg, but deliberately NOT part of the hard
+// preflight below — the brief's own design is to fall back to ffmpeg silencedetect for pause
+// cuts when whisper-cli is missing or fails (captions skip, with a plain-words warning, see
+// PR #365), not to refuse to start the app. No dev fallback package exists for it, unlike
+// ffmpeg-static, so it is simply absent until `npm run build:electron` has bundled it.
+export const resolvedWhisperCli =
+  packagedBinary("whisper-cli") ?? (BIN_DIR ? path.join(BIN_DIR, process.platform === "win32" ? "whisper-cli.exe" : "whisper-cli") : null);
+export const whisperCliOk = Boolean(resolvedWhisperCli && fs.existsSync(resolvedWhisperCli));
+
 // Read the actual video height / audio bitrate of a produced file by parsing
 // `ffmpeg -i <file>` stream info (ffprobe is not part of the bundled binaries).
 export function probeDelivered(
@@ -336,6 +345,14 @@ function preflight(): boolean {
   const problems: string[] = [];
   if (!yt) problems.push("yt-dlp");
   if (!ffmpegOk) problems.push("ffmpeg");
+
+  // Not added to `problems`: whisper-cli is optional (see resolvedWhisperCli above), so its
+  // absence is logged, never a startup-blocking failure.
+  console.log(
+    whisperCliOk
+      ? `[server] whisper-cli ready: ${resolvedWhisperCli}`
+      : "[server] whisper-cli not bundled — local word timing unavailable, falling back to ffmpeg silencedetect for pause cuts",
+  );
 
   if (problems.length === 0) {
     console.log(`[server] yt-dlp ready: ${yt!.source}`);
