@@ -353,6 +353,168 @@ async function bundleDeno() {
   console.log(`[bundle-binaries] deno -> ${dst}`);
 }
 
+// -------- whisper-cli: build whisper.cpp from source --------
+// whisper.cpp's official GitHub releases do not reliably carry prebuilt binaries for any of our
+// three target platforms (confirmed by hand: every asset name its own release.yml generates
+// 404s against the actual latest release) and ship none at all for macOS (their only macOS CI
+// job builds an iOS XCFramework, not a whisper-cli executable). Building from source via a
+// shallow git clone, the same way bundlePotProvider() already does below, is the one path that
+// actually works on every platform — verified for real on Linux x64 in this repo's own CI/dev
+// sandbox; macOS (Metal) and Windows are the same cmake invocation on their own CI runners
+// (release.yml's existing macos-latest / windows-latest matrix), unverified by execution here.
+const WHISPER_CPP_REPO = "https://github.com/ggml-org/whisper.cpp.git";
+const WHISPER_CPP_REF = process.env.WHISPER_CPP_REF || "v1.9.5";
+
+function whisperCmakeArgs() {
+  const base = [
+    "-B",
+    "build",
+    "-DCMAKE_BUILD_TYPE=Release",
+    "-DGGML_NATIVE=OFF", // built on one CI machine, run on whatever the user has
+    "-DBUILD_SHARED_LIBS=OFF", // one self-contained executable, nothing extra to stage into resources/bin
+  ];
+  // Metal is Mac-only; CPU (the default) is what Windows/Linux get, matching the brief.
+  if (platform === "darwin") base.push("-DGGML_METAL=ON");
+  return base;
+}
+
+async function bundleWhisperCli() {
+  const cloneDir = path.join(cacheDir, "whisper-src");
+  fs.rmSync(cloneDir, { recursive: true, force: true });
+  console.log(`[bundle-binaries] cloning whisper.cpp @ ${WHISPER_CPP_REF}`);
+  let res = spawnSync(
+    "git",
+    ["clone", "--depth", "1", "--branch", WHISPER_CPP_REF, WHISPER_CPP_REPO, cloneDir],
+    { stdio: "inherit" },
+  );
+  if (res.status !== 0) {
+    throw new Error(`git clone of whisper.cpp failed (${res.status})`);
+  }
+
+  console.log(`[bundle-binaries] configuring whisper.cpp: cmake ${whisperCmakeArgs().join(" ")}`);
+  res = spawnSync("cmake", whisperCmakeArgs(), { cwd: cloneDir, stdio: "inherit" });
+  if (res.status !== 0) throw new Error(`cmake configure failed for whisper.cpp (${res.status})`);
+
+  const buildArgs = ["--build", "build", "--config", "Release", "--target", "whisper-cli"];
+  // -j is a separate flag on every cmake version this project targets; nproc isn't available on
+  // Windows, where cmake's own default parallelism is used instead.
+  if (platform !== "win32") {
+    try {
+      buildArgs.push("-j", String(Number(execSync("nproc").toString().trim()) || 4));
+    } catch {
+      buildArgs.push("-j", "4");
+    }
+  }
+  console.log(`[bundle-binaries] building whisper-cli: cmake ${buildArgs.join(" ")}`);
+  res = spawnSync("cmake", buildArgs, { cwd: cloneDir, stdio: "inherit" });
+  if (res.status !== 0) throw new Error(`cmake --build failed for whisper-cli (${res.status})`);
+
+  const outName = platform === "win32" ? "whisper-cli.exe" : "whisper-cli";
+  const built = path.join(cloneDir, "build", "bin", outName);
+  if (!fs.existsSync(built)) {
+    throw new Error(`Expected ${built} after the build but it is not there.`);
+  }
+  const dst = path.join(outDir, outName);
+  fs.copyFileSync(built, dst);
+  try {
+    fs.chmodSync(dst, 0o755);
+  } catch {
+    /* windows */
+  }
+  assertPlatformExecutable(dst, "whisper-cli");
+
+  // Carried from the clone, not re-typed here — this is whisper.cpp's own MIT LICENSE file, not a
+  // THIRD-PARTY-NOTICES.md entry (that file is auto-generated from bundled JS license banners
+  // only; see resources/models/*.LICENSE.txt for the same per-asset-sidecar pattern as YuNet).
+  const licenseSrc = path.join(cloneDir, "LICENSE");
+  if (fs.existsSync(licenseSrc)) {
+    fs.copyFileSync(licenseSrc, path.join(outDir, "whisper-cli.LICENSE.txt"));
+  }
+  fs.writeFileSync(path.join(outDir, "whisper-cli.version"), `${WHISPER_CPP_REF}\n`);
+  console.log(`[bundle-binaries] whisper-cli (${WHISPER_CPP_REF}) -> ${dst}`);
+}
+
+// -------- whisper models: ggml base.en + Silero VAD, fetched at build time --------
+// Not committed to git (unlike the small YuNet ONNX model): fetched fresh here, same as
+// ffmpeg/yt-dlp/deno, because huggingface.co is the only known source and these specific URLs
+// are read directly from whisper.cpp's own download-ggml-model.sh / download-vad-model.sh at the
+// pinned ref, not guessed.
+const modelsOutDir = path.join(__dirname, "..", "resources", "models");
+const modelsCacheDir = path.join(modelsOutDir, ".cache");
+
+// Real, published SHA-256 pins. Deliberately left unset (not a placeholder value): huggingface.co
+// is not reachable from this dev/CI sandbox, so no run here has ever computed a trustworthy hash
+// to pin. Inventing one would be worse than leaving this empty — it would look like real tamper
+// protection while actually checking nothing meaningful. When unset, bundleWhisperModels() logs
+// the hash it actually downloaded so a human (or a follow-up PR, once a build WITH real network
+// access has run this) can fill it in here. Once set, a mismatch fails the build loudly.
+const WHISPER_MODEL_SHA256 = {
+  "ggml-base.en-q5_1.bin": null,
+  "ggml-silero-v5.1.2.bin": null,
+};
+
+const WHISPER_MODELS = [
+  {
+    name: "ggml-base.en-q5_1.bin",
+    url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en-q5_1.bin",
+    minBytes: 20_000_000, // real file is ~57MB; floor just catches an HTML error page or a stall
+  },
+  {
+    name: "ggml-silero-v5.1.2.bin",
+    url: "https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-v5.1.2.bin",
+    minBytes: 200_000, // real file is ~1MB
+  },
+];
+
+async function bundleWhisperModels() {
+  fs.mkdirSync(modelsOutDir, { recursive: true });
+  fs.mkdirSync(modelsCacheDir, { recursive: true });
+  for (const model of WHISPER_MODELS) {
+    const dst = path.join(modelsOutDir, model.name);
+    const tmp = path.join(modelsCacheDir, `${model.name}.download`);
+    console.log(`[bundle-binaries] downloading whisper model: ${model.url}`);
+    await download(model.url, tmp);
+    const bytes = fs.statSync(tmp).size;
+    if (bytes < model.minBytes) {
+      fs.rmSync(tmp, { force: true });
+      throw new Error(
+        `${model.name} downloaded only ${bytes} bytes from ${model.url} — truncated or an error page. Refusing to bundle.`,
+      );
+    }
+    const hash = require("node:crypto").createHash("sha256").update(fs.readFileSync(tmp)).digest("hex");
+    const expected = WHISPER_MODEL_SHA256[model.name];
+    if (expected) {
+      if (hash !== expected) {
+        fs.rmSync(tmp, { force: true });
+        throw new Error(
+          `${model.name} sha256 mismatch: expected ${expected}, got ${hash}. Refusing to bundle a model that doesn't match its pin.`,
+        );
+      }
+      console.log(`[bundle-binaries] ${model.name} sha256 verified (${hash})`);
+    } else {
+      console.log(
+        `[bundle-binaries] ${model.name} sha256 is ${hash} — NOT pinned yet (WHISPER_MODEL_SHA256 has no entry). ` +
+          `Pin it in scripts/bundle-binaries.cjs once this value has been confirmed from a trusted run.`,
+      );
+    }
+    fs.renameSync(tmp, dst);
+  }
+  fs.writeFileSync(
+    path.join(modelsOutDir, "whisper-models.LICENSE.txt"),
+    "ggml-base.en-q5_1.bin and ggml-silero-v5.1.2.bin\n" +
+      "\n" +
+      "ggml-base.en-q5_1.bin is a ggml/quantized conversion of OpenAI's Whisper base.en model\n" +
+      "(MIT License, https://github.com/openai/whisper), converted and distributed by the\n" +
+      "whisper.cpp project (MIT License, https://github.com/ggml-org/whisper.cpp) at\n" +
+      "https://huggingface.co/ggerganov/whisper.cpp .\n" +
+      "\n" +
+      "ggml-silero-v5.1.2.bin is a ggml conversion of the Silero VAD model (MIT License,\n" +
+      "https://github.com/snakers4/silero-vad), distributed by the whisper.cpp project at\n" +
+      "https://huggingface.co/ggml-org/whisper-vad .\n",
+  );
+  console.log(`[bundle-binaries] whisper models -> ${modelsOutDir}`);
+}
+
 // -------- PO token provider: build bgutil-ytdlp-pot-provider from source --------
 // Never run as part of an ordinary build (see the main() guard below): this clones and compiles
 // GPL-3.0 code (see docs/pot-provider.md), which this project has not yet cleared with Liam to
@@ -522,6 +684,14 @@ async function main() {
       console.log("[bundle-binaries] done (--pot)");
       return;
     }
+    if (process.argv.includes("--whisper-only")) {
+      // Same idea as --pot: lets whisper-cli be (re)built on its own, without re-fetching
+      // yt-dlp/ffmpeg/deno, for local iteration or a targeted CI step.
+      await bundleWhisperCli();
+      await bundleWhisperModels();
+      console.log("[bundle-binaries] done (--whisper-only)");
+      return;
+    }
     await cached(
       platform === "win32" ? "ffmpeg.exe" : "ffmpeg",
       () => null,
@@ -535,6 +705,16 @@ async function main() {
       () => null,
       bundleDeno,
     );
+    await cached(
+      platform === "win32" ? "whisper-cli.exe" : "whisper-cli",
+      () => null,
+      bundleWhisperCli,
+    );
+    // Not wrapped in cached(): a model actually changing on disk should always be re-verified,
+    // and the floor/hash checks inside bundleWhisperModels() already make a no-op re-run cheap
+    // to reason about (it just re-downloads — see the word-timing brief for why these aren't
+    // committed to git like YuNet's).
+    await bundleWhisperModels();
     // (ffmpeg is arch-verified inside bundleFfmpeg. yt-dlp on Linux is a
     // Python zipapp with a `#!` shebang — not an ELF — so we don't run the
     // native-executable check on it.)
@@ -548,4 +728,11 @@ async function main() {
 
 if (require.main === module) main();
 
-module.exports = { removeDanglingBin, keepVendoredPotProviderFile, pruneOnnxRuntimeNode };
+module.exports = {
+  removeDanglingBin,
+  keepVendoredPotProviderFile,
+  pruneOnnxRuntimeNode,
+  whisperCmakeArgs,
+  WHISPER_MODELS,
+  WHISPER_MODEL_SHA256,
+};

@@ -28,6 +28,14 @@ resources/bin
 # PO token provider (GPL-3.0, built on demand — see docs/pot-provider.md; never committed)
 resources/pot-provider
 
+# Whisper word-timing models (fetched at build time from huggingface.co — see
+# bundleWhisperModels() in scripts/bundle-binaries.cjs; unlike YuNet's small ONNX model, these are
+# too large and too easy to re-fetch to commit)
+resources/models/ggml-base.en-q5_1.bin
+resources/models/ggml-silero-v5.1.2.bin
+resources/models/whisper-models.LICENSE.txt
+resources/models/.cache
+
 # Wrangler / Cloudflare
 .wrangler/
 .dev.vars
