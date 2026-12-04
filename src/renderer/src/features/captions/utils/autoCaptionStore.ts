@@ -23,14 +23,14 @@ export const dismissAutoCaption = () => {
 export const resetAutoCaptionForTest = () => set({ phase: "idle" });
 
 /** A picked video waits here until the campaign has a folder to save into. */
-export const holdForFolder = (filePath: string) => {
-  if (state.phase !== "running") set(needFolder(filePath));
+export const holdForFolder = (filePath: string, mode?: "finalcut") => {
+  if (state.phase !== "running") set(needFolder(filePath, mode));
 };
 
 /** Starts a run. Returns false (and does nothing) if one is already going. */
-export function beginAutoCaption(filePath: string, payload: { destDir: string; captionChars?: number; captionWords?: number; burnCaptionStyle?: BurnCaptionStyle }, api = window.electronAPI, onFinish?: (res: { ok?: boolean; outputPath?: string; error?: string } | undefined) => void): boolean {
+export function beginAutoCaption(filePath: string, payload: { destDir: string; captionChars?: number; captionWords?: number; burnCaptionStyle?: BurnCaptionStyle; mode?: "finalcut" }, api = window.electronAPI, onFinish?: (res: { ok?: boolean; outputPath?: string; error?: string } | undefined) => void): boolean {
   if (state.phase === "running") return false;
-  set(startRun(filePath));
+  set(startRun(filePath, payload.mode));
   const off = api?.onAutoCaptionProgress?.((p) => set(withStep(state, p.label)));
   const run = api?.runAutoCaption?.({ filePath, ...payload });
   void Promise.resolve(run)

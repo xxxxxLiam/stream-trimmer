@@ -33,6 +33,8 @@ export type CaptionsTabProps = {
   /** The open campaign has chosen its finished-videos folder. */
   folderChosen: boolean;
   onAutoCaptionPick: () => void;
+  /** "Auto-caption a video for Final Cut…": .srt only, no re-rendered video. */
+  onAutoCaptionPickFinalCut: () => void;
   onAutoCaptionContinue: () => void;
   onAutoCaptionFolder: () => void;
   onAutoCaptionShow: () => void;

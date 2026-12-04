@@ -35,28 +35,35 @@ export function useCaptionsController(): CaptionsTabProps {
   const words = clampWords(active?.captionWords);
 
   const startRun = useCallback(
-    (filePath: string) => {
+    (filePath: string, mode?: "finalcut") => {
       const destDir = folders.clipsDir;
       if (!active?.clipsDir || !destDir) {
-        // No finished-videos folder chosen for this campaign: keep the video, take the user to the Folder row.
+        // No finished-videos folder chosen for this campaign: keep the video (and the choice), take the user to the Folder row.
         setProblem("");
-        holdForFolder(filePath);
+        holdForFolder(filePath, mode);
         requestFolderSetup();
         return;
       }
       setProblem("");
+      // The panel's own row shows the result either way; the toast is only for when the Captions
+      // tab has been switched away from — which is just as likely for the Final Cut (.srt) path
+      // as for the burned-in one, so both need it (Liam's "I don't even know if it's done").
+      const onFinish = (res: { ok?: boolean; outputPath?: string; error?: string } | undefined) => {
+        if (panelIsShowing()) return;
+        if (res?.ok && res.outputPath) setSavedNotice({ kind: "auto-caption", path: res.outputPath, label: baseName(res.outputPath) });
+        else setSavedNotice({ kind: "auto-caption-failed", path: "", label: baseName(filePath), detail: res?.error ?? "Auto-caption did not finish." });
+      };
+      if (mode === "finalcut") {
+        beginAutoCaption(filePath, { destDir, captionChars: chars, captionWords: words, mode: "finalcut" }, undefined, onFinish);
+        return;
+      }
       const burnStyle = burnStyleFor(active?.captionStyleId, styles);
       beginAutoCaption(filePath, {
         destDir,
         captionChars: chars,
         captionWords: words,
         ...(burnStyle.id !== GLOW_CAPTION_STYLE.id ? { burnCaptionStyle: burnStyle } : {}),
-      }, undefined, (res) => {
-        // The panel's own row shows the result; the toast is only for when the Captions tab has been switched away from.
-        if (panelIsShowing()) return;
-        if (res?.ok && res.outputPath) setSavedNotice({ kind: "auto-caption", path: res.outputPath, label: baseName(res.outputPath) });
-        else setSavedNotice({ kind: "auto-caption-failed", path: "", label: baseName(filePath), detail: res?.error ?? "Auto-caption did not finish." });
-      });
+      }, undefined, onFinish);
     },
     [folders.clipsDir, active?.clipsDir, chars, words, active?.captionStyleId, styles, setSavedNotice],
   );
@@ -67,6 +74,16 @@ export function useCaptionsController(): CaptionsTabProps {
       ?.pickAutoCaptionVideo?.()
       .then((filePath) => {
         if (filePath) runAutoCaptionPath(filePath);
+      });
+  }, [runAutoCaptionPath]);
+
+  // "Auto-caption a video for Final Cut…" (Liam, 4 Dec): he already has a project open and wants
+  // captions he can import there, not a re-rendered video — writes an .srt only, nothing burned in.
+  const onAutoCaptionPickFinalCut = useCallback(() => {
+    void window.electronAPI
+      ?.pickAutoCaptionVideo?.()
+      .then((filePath) => {
+        if (filePath) runAutoCaptionPath(filePath, "finalcut");
       });
   }, [runAutoCaptionPath]);
 
@@ -119,7 +136,8 @@ export function useCaptionsController(): CaptionsTabProps {
     autoCaption: run,
     folderChosen: !!active?.clipsDir,
     onAutoCaptionPick,
-    onAutoCaptionContinue: () => run.phase === "needsFolder" && startRun(run.filePath),
+    onAutoCaptionPickFinalCut,
+    onAutoCaptionContinue: () => run.phase === "needsFolder" && startRun(run.filePath, run.mode),
     onAutoCaptionFolder: requestFolderSetup,
     onAutoCaptionShow: () => run.phase === "done" && void window.electronAPI?.showInFolder?.(run.outputPath),
     onAutoCaptionDismiss: dismissAutoCaption,

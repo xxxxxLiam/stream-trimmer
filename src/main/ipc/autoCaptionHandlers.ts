@@ -10,7 +10,7 @@ import { IPC } from "../../common/ipc/channels";
 import electron from "electron";
 import { getMainWindow } from "../modules/windows/windows";
 import { isBurnCaptionStyle } from "../../common/utils/burnCaptionStyle";
-import { autoCaptionUpload, isSupportedAutoCaptionVideo } from "../features/engine/services/wordTiming/autoCaptionUpload";
+import { autoCaptionToFinalCut, autoCaptionUpload, isSupportedAutoCaptionVideo } from "../features/engine/services/wordTiming/autoCaptionUpload";
 
 const { ipcMain } = electron;
 
@@ -20,6 +20,9 @@ export interface AutoCaptionRunPayload {
   captionChars?: unknown;
   captionWords?: unknown;
   burnCaptionStyle?: unknown;
+  /** "finalcut" (Liam's follow-up, 4 Dec): write only an .srt beside an already-edited project,
+   * no re-rendered video. Anything else (including missing) is the original "burn" behavior. */
+  mode?: unknown;
 }
 
 export function registerAutoCaptionHandlers() {
@@ -32,14 +35,20 @@ export function registerAutoCaptionHandlers() {
 
     const captionChars = typeof payload?.captionChars === "number" ? payload.captionChars : undefined;
     const captionWords = typeof payload?.captionWords === "number" ? payload.captionWords : undefined;
-    // A malformed value is dropped, not trusted half-shaped — autoCaptionUpload.ts falls back to Glow Caption.
-    const burnCaptionStyle = isBurnCaptionStyle(payload?.burnCaptionStyle) ? payload.burnCaptionStyle : undefined;
+    const finalCut = payload?.mode === "finalcut";
+
+    const onStep = (label: string) => {
+      const win = getMainWindow();
+      if (win && !win.isDestroyed()) win.webContents.send(IPC.autoCaptionProgress, { label });
+    };
 
     try {
-      const onStep = (label: string) => {
-        const win = getMainWindow();
-        if (win && !win.isDestroyed()) win.webContents.send(IPC.autoCaptionProgress, { label });
-      };
+      if (finalCut) {
+        const { outputPath } = await autoCaptionToFinalCut({ sourcePath: filePath, destDir, captionChars, captionWords }, onStep);
+        return { ok: true, outputPath };
+      }
+      // A malformed value is dropped, not trusted half-shaped — autoCaptionUpload.ts falls back to Glow Caption.
+      const burnCaptionStyle = isBurnCaptionStyle(payload?.burnCaptionStyle) ? payload.burnCaptionStyle : undefined;
       const { outputPath } = await autoCaptionUpload({ sourcePath: filePath, destDir, captionChars, captionWords, burnCaptionStyle }, onStep);
       return { ok: true, outputPath };
     } catch (err: any) {
