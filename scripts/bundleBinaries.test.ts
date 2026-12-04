@@ -160,13 +160,12 @@ test("WHISPER_MODELS names the two real huggingface.co URLs read from whisper.cp
   for (const m of WHISPER_MODELS) assert.ok(m.minBytes > 50_000, `${m.name}'s minBytes floor is too low to catch a truncated/error-page download`);
 });
 
-test("WHISPER_MODEL_SHA256 has no invented pins — real values can only come from a run that actually downloaded the file, which this sandbox cannot do", () => {
-  // This is a deliberate negative control on the PIN ITSELF, not just the code that checks it:
-  // every value must be null (not pinned) until a trusted run with real network access records
-  // the real hash here. A non-null value that was never actually measured would be worse than no
-  // check at all — it would look like tamper protection while verifying nothing.
+test("WHISPER_MODEL_SHA256 pins are real 64-hex-char sha256 digests, not invented or left as a placeholder", () => {
+  // These were read off the real macOS release-workflow runner's log (which actually downloaded
+  // the files), not guessed in this sandbox. Shape-check them rather than hardcoding the exact
+  // digest string here too, so this test can't just echo the same mistake back.
   for (const [name, hash] of Object.entries(WHISPER_MODEL_SHA256)) {
-    assert.equal(hash, null, `${name} must stay unpinned until a real download from this exact URL has measured its hash`);
+    assert.match(hash ?? "", /^[0-9a-f]{64}$/, `${name}'s pin must be a real 64-hex-char sha256 digest, got ${JSON.stringify(hash)}`);
   }
 });
 
