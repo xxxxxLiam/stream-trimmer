@@ -35,11 +35,6 @@ export const GLOW_STYLE_ID = GLOW_CAPTION_STYLE.id;
 /** Clipr's second built-in look, read off a user's Motion template — see burnCaptionStyle.ts. */
 export const PURPLE_STYLE_ID = PURPLE_CAPTION_STYLE.id;
 
-/** Purple Caption's own real source file (Liam's upload, 4 Dec) — kept here only to point an
- * assumed Final Cut title reference at where Final Cut expects it installed (fcpxmlCaptions.ts's
- * BuiltInTitleSource). Never shown in the UI: the user-facing name stays "Purple Caption". */
-const PURPLE_CAPTION_TEMPLATE_FILE = "Dr. Shadee Clips Subtitles.moti";
-
 export type CaptionCard = { id: string; name: string };
 
 /** The cards in the Captions tab: the two built-in looks first, then every style the user has uploaded. */
@@ -71,19 +66,20 @@ export function captionStyleFor(id: string | null | undefined, saved: readonly S
 }
 
 /** How to reference a Final Cut title for a chosen style that has no real Final Cut title XML of
- * its own (a built-in look, or one read off a raw `.moti` file) — never called for an "fcp"-kind
- * style, which already has a real `captionStyleFor` result instead. Purple Caption points at its
- * own real "Dr. Shadee Clips Subtitles.moti" (Liam's own upload); a saved `.moti` style points at
- * its own real uploaded file name, when one was kept (styles saved before this existed have none,
- * so those fall back to Basic Title rather than guess a file name that might not match anything).
- * Everything else (Glow Caption, and any unknown/unset id) falls back to Basic Title too — see
- * `BuiltInTitleSource`'s own doc in fcpxmlCaptions.ts for exactly what each path assumes. */
-export function finalCutTitleSourceFor(id: string | null | undefined, saved: readonly SavedCaptionStyle[]): BuiltInTitleSource {
-  if (id === PURPLE_STYLE_ID) return { kind: "moti", templateFileName: PURPLE_CAPTION_TEMPLATE_FILE, burnStyle: PURPLE_CAPTION_STYLE };
+ * its own — never called for an "fcp"-kind style, which already has a real `captionStyleFor` result
+ * instead. Glow Caption is Clipr's one real shipped built-in (real exported effect, see
+ * `BuiltInTitleSource`'s own "glow" doc); a saved `.moti` style points at its own real uploaded file
+ * name, when one was kept (styles saved before this existed have none, so those fall back to Basic
+ * Title rather than guess a file name that might not match anything). Purple Caption gets no
+ * synthesized title at all (Liam, 4 Dec: "I don't want to have the purple one built in... I'll add
+ * my own custom purple... motion template") — undefined means "no FCPXML titles for this style",
+ * same as an "fcp"-kind style's own `captionStyleFor` returning undefined. */
+export function finalCutTitleSourceFor(id: string | null | undefined, saved: readonly SavedCaptionStyle[]): BuiltInTitleSource | undefined {
+  if (id === PURPLE_STYLE_ID) return undefined;
   const match = saved.find((s) => s.id === id);
   if (match && match.kind === "moti" && match.fileName) return { kind: "moti", templateFileName: match.fileName, burnStyle: match.burnStyle };
-  const burnStyle = match && match.kind === "moti" ? match.burnStyle : GLOW_CAPTION_STYLE;
-  return { kind: "basic", burnStyle };
+  if (match && match.kind === "moti") return { kind: "basic", burnStyle: match.burnStyle };
+  return { kind: "glow", burnStyle: GLOW_CAPTION_STYLE };
 }
 
 /** The name of the chosen style, or null when none is chosen (or the saved one is gone). */
