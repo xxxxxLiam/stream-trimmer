@@ -326,27 +326,31 @@ export function buildFinalCutCaptionsFcpxml(input: FinalCutCaptionsInput): strin
  * How to reference a Final Cut title for a style that carries only burn-in parameters
  * (`BurnCaptionStyle`), never real Final Cut title XML of its own:
  *
- * - `"moti"`: the style came from a real `.moti` Motion title template (Purple Caption's own
- *   "Dr. Shadee Clips Subtitles.moti", or any other uploaded `.moti` whose original file name was
- *   kept). The `<effect>` resource this writes points at where Final Cut expects an INSTALLED
- *   Motion template to live (`~/Movies/Motion Templates.localized/Titles.localized/<name>.localized/
- *   <name>.moti` on the user's own Mac) — Final Cut's own convention for a user-installed title, not
- *   something Clipr puts there. **This is an assumption, not a guarantee**: Clipr has no way to check
- *   whether that exact file has actually been copied into that folder on this Mac. If it hasn't,
- *   Final Cut shows the title as missing/offline (its text and timing are unaffected — only the
- *   look is). The title's own `<text-style-def>` is still written from the style's real numbers
- *   (see `builtInTextStyleAttrs`), so the caption reads correctly even if the template itself is
- *   offline.
- * - `"basic"`: no real template is known for this style (Glow Caption: checked, no "Glow" Motion
- *   template exists anywhere in this app or its fixtures), so this falls back to Final Cut's own
- *   built-in "Basic Title" effect (`BASIC_TITLE_UID` — this is the best current information on its
- *   real uid, not independently verified against a real Final Cut install; the first version of
- *   this code used a placeholder uid instead, which Final Cut silently refused to resolve as a real
- *   title, importing the clip as a plain generic clip instead), with the style's own font/colour/
- *   size/outline/glow/background set as Basic Title's own text-style parameters. Basic Title ships
- *   with every copy of Final Cut, so this one never depends on anything being installed.
+ * - `"glow"`: Glow Caption, Clipr's one real shipped built-in look. Liam sent a genuine Final Cut
+ *   export using it (4 Dec, Info.fcpxml) — `GLOW_EFFECT_UID`/`GLOW_EFFECT_SRC` below are copied
+ *   verbatim from that real file's own `<effect>` resource, not guessed. This is the only kind here
+ *   backed by an actual real export rather than an assumption.
+ * - `"moti"`: the style came from a real `.moti` Motion title template a user uploaded (not Clipr's
+ *   own Glow/Purple built-ins — Liam, 4 Dec: "I don't want to have the purple one built in... I'll
+ *   add my own custom purple... motion template" — so Purple Caption no longer gets a synthesized
+ *   Final Cut title at all; selecting it with no real uploaded export just writes the .srt). The
+ *   `<effect>` resource this writes points at where Final Cut expects an INSTALLED Motion template
+ *   to live (`~/Titles.localized/<name>.localized/<name>.moti`, Final Cut's own real convention,
+ *   confirmed against Info.fcpxml's own Glow Caption effect uid shape) on the user's own Mac —
+ *   **this is an assumption, not a guarantee**: Clipr has no way to check whether that exact file
+ *   has actually been installed there. If it hasn't, Final Cut shows the title as missing/offline
+ *   (its text and timing are unaffected — only the look is). The title's own `<text-style-def>` is
+ *   still written from the style's real numbers (see `builtInTextStyleAttrs`), so the caption reads
+ *   correctly even if the template itself is offline.
+ * - `"basic"`: a narrow fallback for a saved `.moti` style that lost its own file name (saved before
+ *   file names were kept) — falls back to Final Cut's own built-in "Basic Title" effect
+ *   (`BASIC_TITLE_UID` — this is the best current information on its real uid, not independently
+ *   verified against a real Final Cut install), with the style's own font/colour/size/outline/glow/
+ *   background set as Basic Title's own text-style parameters. Basic Title ships with every copy of
+ *   Final Cut, so this one never depends on anything being installed.
  */
 export type BuiltInTitleSource =
+  | { kind: "glow"; burnStyle: BurnCaptionStyle }
   | { kind: "moti"; templateFileName: string; burnStyle: BurnCaptionStyle }
   | { kind: "basic"; burnStyle: BurnCaptionStyle };
 
@@ -355,7 +359,7 @@ export function isBuiltInTitleSource(v: unknown): v is BuiltInTitleSource {
   if (!v || typeof v !== "object") return false;
   const s = v as Record<string, unknown>;
   if (!isBurnCaptionStyle(s.burnStyle)) return false;
-  if (s.kind === "basic") return true;
+  if (s.kind === "basic" || s.kind === "glow") return true;
   return s.kind === "moti" && typeof s.templateFileName === "string" && s.templateFileName.length > 0;
 }
 
@@ -373,16 +377,27 @@ function hexToFcpColor(hex: string, alpha = 1): string {
  * sandbox). Ships with every copy of Final Cut, so this never depends on anything being installed. */
 const BASIC_TITLE_UID = ".../Titles.localized/Bumper:Opener.localized/Basic Title.localized/Basic Title.moti";
 
+/** Glow Caption's own real `<effect>` resource, copied verbatim from Liam's actual Final Cut export
+ * (Info.fcpxml, 4 Dec) — not guessed. `src` is the real, absolute, sandboxed install path Final Cut
+ * itself wrote (Clipr is built for Liam's one Mac only, per CLAUDE.md, so this is safe to hardcode). */
+const GLOW_EFFECT_UID = "~/Titles.localized/Subtitles.localized/Glow Caption/Glow Caption.moti";
+const GLOW_EFFECT_SRC =
+  "file:///Users/liam/Library/Containers/com.apple.FinalCutApp/Data/Movies/Motion%20Templates.localized/Titles.localized/Subtitles.localized/Glow%20Caption/Glow%20Caption.moti";
+
 function builtInEffectXml(source: BuiltInTitleSource): string {
+  if (source.kind === "glow") {
+    return `    <effect id="cfx1" name="Glow Caption" uid="${attrText(GLOW_EFFECT_UID)}" src="${attrText(GLOW_EFFECT_SRC)}"/>`;
+  }
   if (source.kind === "moti") {
     const base = source.templateFileName.replace(/\.moti$/i, "");
-    const uid = `~/Movies/Motion Templates.localized/Titles.localized/${base}.localized/${base}.moti`;
+    const uid = `~/Titles.localized/${base}.localized/${base}.moti`;
     return `    <effect id="cfx1" name="${attrText(base)}" uid="${attrText(uid)}"/>`;
   }
   return `    <effect id="cfx1" name="Basic Title" uid="${BASIC_TITLE_UID}"/>`;
 }
 
 function builtInEffectName(source: BuiltInTitleSource): string {
+  if (source.kind === "glow") return "Glow Caption";
   return source.kind === "moti" ? source.templateFileName.replace(/\.moti$/i, "") : "Basic Title";
 }
 

@@ -127,10 +127,21 @@ test("xmlEscape re-exported here matches the renderer's own escaping", () => {
 
 const MOTI_SOURCE: BuiltInTitleSource = { kind: "moti", templateFileName: "Dr. Shadee Clips Subtitles.moti", burnStyle: PURPLE_CAPTION_STYLE };
 const BASIC_SOURCE: BuiltInTitleSource = { kind: "basic", burnStyle: GLOW_CAPTION_STYLE };
+const GLOW_SOURCE: BuiltInTitleSource = { kind: "glow", burnStyle: GLOW_CAPTION_STYLE };
+
+test("Glow Caption (Clipr's one real shipped built-in) references its own real exported effect, copied verbatim from Liam's actual Final Cut export (Info.fcpxml, 4 Dec) — not a guess like Basic Title", () => {
+  const xml = buildBuiltInCaptionsFcpxml({ sourcePath: "/Users/liam/Movies/clip.mov", media: NTSC, captions: CAPTIONS, source: GLOW_SOURCE });
+  assert.match(xml, /<effect id="cfx1" name="Glow Caption" uid="~\/Titles\.localized\/Subtitles\.localized\/Glow Caption\/Glow Caption\.moti" src="file:\/\/\/Users\/liam\/Library\/Containers\/com\.apple\.FinalCutApp\/Data\/Movies\/Motion%20Templates\.localized\/Titles\.localized\/Subtitles\.localized\/Glow%20Caption\/Glow%20Caption\.moti"\/>/);
+  assert.match(xml, /<title ref="cfx1" lane="1"/);
+});
+
+test("output validates against Apple's FCPXML 1.10 DTD (xmllint) for Glow's real effect reference", { skip: !hasXmllint }, () => {
+  assert.equal(validate(buildBuiltInCaptionsFcpxml({ sourcePath: "/Users/liam/Movies/clip.mov", media: NTSC, captions: CAPTIONS, source: GLOW_SOURCE })), "");
+});
 
 test("a .moti-sourced style (Purple Caption) writes titles referencing the real installed-Motion-Templates path convention, never a fabricated real-export style", () => {
   const xml = buildBuiltInCaptionsFcpxml({ sourcePath: "/Users/liam/Movies/clip.mov", media: NTSC, captions: CAPTIONS, source: MOTI_SOURCE });
-  assert.match(xml, /<effect id="cfx1" name="Dr\. Shadee Clips Subtitles" uid="~\/Movies\/Motion Templates\.localized\/Titles\.localized\/Dr\. Shadee Clips Subtitles\.localized\/Dr\. Shadee Clips Subtitles\.moti"\/>/);
+  assert.match(xml, /<effect id="cfx1" name="Dr\. Shadee Clips Subtitles" uid="~\/Titles\.localized\/Dr\. Shadee Clips Subtitles\.localized\/Dr\. Shadee Clips Subtitles\.moti"\/>/);
   assert.match(xml, /<title ref="cfx1"/);
   assert.match(xml, /fontColor="0\.478431 0\.239216 0\.533333 1"/);
   assert.match(xml, /backgroundColor="1 1 1 1"/);

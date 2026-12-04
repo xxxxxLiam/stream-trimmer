@@ -163,20 +163,16 @@ test("captionStyleFor: a real uploaded Final Cut style comes back for FCPXML tit
   assert.equal(captionStyleFor(undefined, fcp.styles), undefined);
 });
 
-test("finalCutTitleSourceFor: Purple Caption points at its own real .moti file name; Glow Caption and an unknown id fall back to Basic Title", () => {
+test("finalCutTitleSourceFor: Glow Caption (Clipr's one real shipped built-in) and an unknown/unset id use Glow's real exported effect; Purple Caption gets no synthesized title at all (Liam doesn't want it built in)", () => {
   const purple = finalCutTitleSourceFor(PURPLE_STYLE_ID, []);
-  assert.equal(purple.kind, "moti");
-  if (purple.kind === "moti") {
-    assert.equal(purple.templateFileName, "Dr. Shadee Clips Subtitles.moti");
-    assert.equal(purple.burnStyle.id, "purple-caption");
-  }
+  assert.equal(purple, undefined, "Purple Caption is not a built-in Final Cut title any more — only .srt unless Liam uploads a real export");
   const glow = finalCutTitleSourceFor(GLOW_STYLE_ID, []);
-  assert.equal(glow.kind, "basic");
-  assert.equal(glow.burnStyle.id, GLOW_CAPTION_STYLE.id);
+  assert.equal(glow?.kind, "glow");
+  assert.equal(glow?.burnStyle.id, GLOW_CAPTION_STYLE.id);
   const unknown = finalCutTitleSourceFor("gone", []);
-  assert.equal(unknown.kind, "basic");
+  assert.equal(unknown?.kind, "glow");
   const none = finalCutTitleSourceFor(undefined, []);
-  assert.equal(none.kind, "basic");
+  assert.equal(none?.kind, "glow");
 });
 
 test("finalCutTitleSourceFor: a saved .moti style with a kept file name points at it; one saved before file names were kept falls back to Basic Title with its own look", () => {
