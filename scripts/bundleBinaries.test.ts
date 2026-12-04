@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { createRequire } from "node:module";
+import { spawnSync } from "node:child_process";
 import path from "node:path";
 import test from "node:test";
 import { minimatch } from "minimatch";
@@ -18,10 +19,16 @@ const {
   removeDanglingBin,
   keepVendoredPotProviderFile,
   pruneOnnxRuntimeNode,
+  whisperCmakeArgs,
+  WHISPER_MODELS,
+  WHISPER_MODEL_SHA256,
 }: {
   removeDanglingBin: (serverDir: string) => void;
   keepVendoredPotProviderFile: (absPath: string) => boolean;
   pruneOnnxRuntimeNode: (root?: string) => void;
+  whisperCmakeArgs: () => string[];
+  WHISPER_MODELS: Array<{ name: string; url: string; minBytes: number }>;
+  WHISPER_MODEL_SHA256: Record<string, string | null>;
 } = require("./bundle-binaries.cjs");
 
 const root = process.cwd();
@@ -125,5 +132,61 @@ test("pruneOnnxRuntimeNode does nothing (no throw) when the napi-v6 dir doesn't 
     assert.doesNotThrow(() => pruneOnnxRuntimeNode(fixtureRoot));
   } finally {
     rmSync(fixtureRoot, { recursive: true, force: true });
+  }
+});
+
+// -------- whisper-cli (word-timing brief, step 1) --------
+
+test("whisperCmakeArgs turns on Metal only on darwin, never on linux/win32", () => {
+  const args = whisperCmakeArgs();
+  assert.ok(args.includes("-DBUILD_SHARED_LIBS=OFF"), "must build a single self-contained executable");
+  assert.ok(args.includes("-DGGML_NATIVE=OFF"), "must not tune for the CI host's own CPU");
+  const hasMetal = args.includes("-DGGML_METAL=ON");
+  assert.equal(hasMetal, process.platform === "darwin", `-DGGML_METAL=ON should appear only on darwin (platform here: ${process.platform})`);
+});
+
+test("resources/models's extraResources filter excludes .cache, matching resources/bin's own pattern", () => {
+  const pkg = JSON.parse(require("node:fs").readFileSync(path.join(root, "package.json"), "utf8"));
+  const entry = pkg.build.extraResources.find((r: { from: string }) => r.from === "resources/models");
+  assert.ok(entry, "package.json build.extraResources must have a resources/models entry");
+  assert.ok(entry.filter.includes("!.cache") && entry.filter.includes("!.cache/**"), "resources/models/.cache (whisper model downloads) must never be packaged");
+});
+
+test("WHISPER_MODELS names the two real huggingface.co URLs read from whisper.cpp's own download-ggml-model.sh / download-vad-model.sh, not guessed ones", () => {
+  const byName = Object.fromEntries(WHISPER_MODELS.map((m) => [m.name, m]));
+  assert.equal(byName["ggml-base.en-q5_1.bin"]?.url, "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en-q5_1.bin");
+  assert.equal(byName["ggml-silero-v5.1.2.bin"]?.url, "https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-v5.1.2.bin");
+  // Both floors must reject an HTML error page (a few KB) while allowing the real file (tens of MB / ~1MB).
+  for (const m of WHISPER_MODELS) assert.ok(m.minBytes > 50_000, `${m.name}'s minBytes floor is too low to catch a truncated/error-page download`);
+});
+
+test("WHISPER_MODEL_SHA256 has no invented pins — real values can only come from a run that actually downloaded the file, which this sandbox cannot do", () => {
+  // This is a deliberate negative control on the PIN ITSELF, not just the code that checks it:
+  // every value must be null (not pinned) until a trusted run with real network access records
+  // the real hash here. A non-null value that was never actually measured would be worse than no
+  // check at all — it would look like tamper protection while verifying nothing.
+  for (const [name, hash] of Object.entries(WHISPER_MODEL_SHA256)) {
+    assert.equal(hash, null, `${name} must stay unpinned until a real download from this exact URL has measured its hash`);
+  }
+});
+
+test("a built whisper-cli actually transcribes end-to-end against whisper.cpp's own tiny test fixtures", async (t) => {
+  const bin = path.join(root, "resources", "bin", process.platform === "win32" ? "whisper-cli.exe" : "whisper-cli");
+  if (!existsSync(bin)) {
+    return t.skip("resources/bin/whisper-cli not bundled in this run (npm run build:electron / --whisper-only not run here) — same skip pattern as a missing machine id in channelExportIsolation.test.ts");
+  }
+  const model = path.join(root, "scripts", "__fixtures__", "whisper", "for-tests-ggml-base.en.bin");
+  const wav = path.join(root, "scripts", "__fixtures__", "whisper", "jfk.wav");
+  const outBase = path.join(mkdtempSync(path.join(tmpdir(), "whisper-cli-fixture-")), "out");
+  try {
+    const res = spawnSync(bin, ["-m", model, "-f", wav, "--no-prints", "-otxt", "-of", outBase], { encoding: "utf8" });
+    assert.equal(res.status, 0, `whisper-cli exited ${res.status}: ${res.stderr}`);
+    // whisper.cpp's own "for-tests" models carry random weights, not real speech weights (see
+    // their README) — this is a smoke test that the whole pipeline (dynamic linking, model load,
+    // miniaudio WAV decode, inference, output writer) runs end to end, not a transcription-quality
+    // check, so we assert the output file exists rather than asserting its text.
+    assert.ok(existsSync(`${outBase}.txt`), "whisper-cli must produce its -otxt output file on success");
+  } finally {
+    rmSync(path.dirname(outBase), { recursive: true, force: true });
   }
 });

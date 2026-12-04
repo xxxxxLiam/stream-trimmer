@@ -59,7 +59,7 @@ const L = (start: number, end: number, text: string) => ({ start, end, text });
 const talk = [L(4320, 4324, "before it"), L(4324, 4330, "this is the point"), L(4324, 4330, "This is  the point"), L(4330, 4340, "and here is why"), L(4400, 4410, "after it")];
 
 test("Copy with transcript: a clip's words are the caption lines in its range, a repeated line once", () => {
-  assert.equal(clipTranscriptText(talk, [{ start: 4324, end: 4340 }]), "this is the point\nand here is why");
+  assert.equal(clipTranscriptText(talk, [{ start: 4324, end: 4340 }]), "[1:12:04] this is the point\n[1:12:10] and here is why");
 });
 
 test("Copy with transcript: the list text puts each clip's words under it, and says plainly when there are none", () => {
@@ -72,7 +72,7 @@ test("Copy with transcript: the list text puts each clip's words under it, and s
       { name: "Silent", segments: [{ start: 100, end: 110 }], transcript: transcriptFor({ lines: talk, error: null }, [{ start: 100, end: 110 }]) },
     ],
   });
-  assert.match(text, /1\. Honest Version · 1:12:04 to 1:12:20 \(0:16\)\n {3}https:\/\/youtu\.be\/q2xKd81Lw0c\?t=4324\n\n {3}this is the point\n {3}and here is why\n\n2\. Silent/);
+  assert.match(text, /1\. Honest Version · 1:12:04 to 1:12:20 \(0:16\)\n {3}https:\/\/youtu\.be\/q2xKd81Lw0c\?t=4324\n\n {3}\[1:12:04\] this is the point\n {3}\[1:12:10\] and here is why\n\n2\. Silent/);
   assert.match(text, /No words in this part\./);
   assert.deepEqual(transcriptFor({ lines: [], error: null }, segs), { none: "no-transcript" });
   assert.deepEqual(transcriptFor({ lines: [], error: "x" }, segs), { none: "failed" });
@@ -81,13 +81,13 @@ test("Copy with transcript: the list text puts each clip's words under it, and s
 test("Copy one clip: its line without a number, its link and its transcript range only", () => {
   const segs = [{ start: 4324, end: 4340 }];
   const one = singleClipText({ name: "Honest Version", segments: segs, transcript: transcriptFor({ lines: talk, error: null }, segs) }, "q2xKd81Lw0c");
-  assert.equal(one, "Honest Version · 1:12:04 to 1:12:20 (0:16)\n   https://youtu.be/q2xKd81Lw0c?t=4324\n\n   this is the point\n   and here is why");
+  assert.equal(one, "Honest Version · 1:12:04 to 1:12:20 (0:16)\n   https://youtu.be/q2xKd81Lw0c?t=4324\n\n   [1:12:04] this is the point\n   [1:12:10] and here is why");
   assert.doesNotMatch(singleClipText({ name: "A", segments: segs, transcript: { none: "no-transcript" } }, "v"), /^1\./);
   assert.match(singleClipText({ name: "A", segments: segs, transcript: { none: "no-transcript" } }, "v"), /No transcript for this video\./);
 });
 
 test("Copy with transcript: a clip of two sections lists each section's own words", () => {
   const segs = [{ start: 4324, end: 4330 }, { start: 4400, end: 4410 }];
-  assert.equal(clipTranscriptText(talk, segs), "1:12:04 to 1:12:10\nthis is the point\n\n1:13:20 to 1:13:30\nafter it");
+  assert.equal(clipTranscriptText(talk, segs), "1:12:04 to 1:12:10\n[1:12:04] this is the point\n\n1:13:20 to 1:13:30\n[1:13:20] after it");
   assert.match(clipTranscriptText(talk, [{ start: 4324, end: 4330 }, { start: 100, end: 110 }]), /0:01:40 to 0:01:50\nNo words in this part\.$/);
 });

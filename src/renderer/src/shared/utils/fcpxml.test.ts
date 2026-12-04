@@ -16,7 +16,7 @@ import { parseLook } from "../../../../common/utils/fcpLook";
 import { sampleExport } from "../../../../common/utils/fcpLook.fixture";
 import { parseCaptionStyle } from "../../../../common/utils/captionLook";
 import { captionSampleExport } from "../../../../common/utils/captionLook.fixture";
-import type { CaptionWord } from "./captionSplit";
+import type { CaptionWord } from "../../../../common/utils/captionSplit";
 import {
   AFTER_CUTTING_VALUES,
   DEFAULT_EDITOR_SETTINGS,

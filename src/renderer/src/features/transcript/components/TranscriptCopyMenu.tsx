@@ -1,25 +1,23 @@
 /**
  * File: TranscriptCopyMenu.tsx
  * Path: src/renderer/src/features/transcript/components/TranscriptCopyMenu.tsx
- * Description: The icon-only Copy button beside the Transcript search. Its menu copies the whole
- *   transcript, this clip's words, or the source link, or opens Symbols and phrases. The icon
- *   reads "Copied" for 2 s in place after a copy.
+ * Description: The icon-only Copy button beside the Transcript search. Its menu copies or downloads the whole
+ *   transcript or this clip's words, every line with its YouTube time. (The source link is on the video's own ⋯;
+ *   Symbols and phrases has its own icon top right.) The icon reads "Copied" for 2 s in place after a copy.
  */
 import { useEffect, useRef, useState } from "react";
 import PopoverMenu, { type MenuItem } from "../../../modules/layout/components/PopoverMenu";
-import { usePanelHost } from "../../../modules/layout/hooks/PanelHostContext";
 import { useClipperContext } from "../../../modules/clipper/hooks/ClipperContext";
 import { useSegmentsState } from "../../../shared/hooks/useSegmentsState";
 import { parseTimestamp } from "../../../shared/utils/clip";
-import { wholeTranscriptText, wordsInRanges, type Line } from "../utils/transcript";
+import { timedTranscriptText, wordsInRanges, type Line } from "../utils/transcript";
 import { saveText, transcriptFileName } from "../../../shared/utils/saveText";
 import { Copy } from "react-bootstrap-icons";
 
 export const COPIED_MS = 2000;
 
 export default function TranscriptCopyMenu({ lines }: { lines: readonly Line[] }) {
-  const { openSymbols } = usePanelHost();
-  const { url, startText, endText, info } = useClipperContext();
+  const { startText, endText, info } = useClipperContext();
   const { segments } = useSegmentsState();
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -51,16 +49,13 @@ export default function TranscriptCopyMenu({ lines }: { lines: readonly Line[] }
     ...segments.map((s) => ({ start: s.start, end: s.end })),
     ...(a != null && b != null && b > a ? [{ start: a, end: b }] : []),
   ];
-  const clipWords = wordsInRanges(lines, ranges);
+  const clipWords = wordsInRanges(lines, ranges, { timestamps: true });
 
   const items: MenuItem[] = [
-    { key: "whole", label: "Whole transcript", disabled: lines.length === 0, onSelect: () => copy(wholeTranscriptText(lines)) },
+    { key: "whole", label: "Whole transcript", disabled: lines.length === 0, onSelect: () => copy(timedTranscriptText(lines)) },
     { key: "clip", label: "This clip's words", disabled: !clipWords, onSelect: () => copy(clipWords) },
-    { key: "whole-txt", label: "Download whole transcript (.txt)", disabled: lines.length === 0, onSelect: () => void download(wholeTranscriptText(lines), "whole") },
+    { key: "whole-txt", label: "Download whole transcript (.txt)", disabled: lines.length === 0, onSelect: () => void download(timedTranscriptText(lines), "whole") },
     { key: "clip-txt", label: "Download this clip's words (.txt)", disabled: !clipWords, onSelect: () => void download(clipWords, "clip") },
-    { key: "link", label: "Source link", disabled: !url, onSelect: () => copy(url) },
-    { kind: "separator", key: "sep" },
-    { key: "symbols", label: "Symbols and phrases ›", onSelect: () => (window.electronAPI?.openSymbols ? void window.electronAPI.openSymbols() : openSymbols()) },
   ];
 
   return (

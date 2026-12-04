@@ -12,8 +12,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { InferenceSession, Tensor } from "onnxruntime-node";
-import { decodeBestFace, YUNET_INPUT_SIZE, type YunetOutputs } from "./yunetDecode";
-import { fitToYunetInput, faceCenterToSourceFraction } from "./letterbox";
+import { decodeFaces, pickFace, YUNET_INPUT_SIZE, type YunetOutputs } from "./yunetDecode";
+import { fitToYunetInput, faceCenterToSourceFraction, sourceFractionToYunetInput } from "./letterbox";
 
 const MODEL_FILENAME = "face_detection_yunet_2023mar.onnx";
 
@@ -70,8 +70,20 @@ export interface FaceCenter {
  * size per `letterbox.ts`'s `fitToYunetInput(sourceWidth, sourceHeight)` (scaled to fit, padded
  * with black at the bottom/right — never stretched, never centered). Returns null when no face
  * clears `scoreThreshold`.
+ *
+ * `previous` is the last sample's own center (source fraction, 0-1): when given, a frame with more
+ * than one candidate face picks whichever is nearest to it rather than whichever scores highest,
+ * so the crop keeps following the SAME person instead of flickering between two similarly-scored
+ * faces (see `pickFace` in yunetDecode.ts). Omit it for the track's first detection, where there's
+ * nothing yet to stay near.
  */
-export async function detectFaceCenter(bgr640: Buffer, sourceWidth: number, sourceHeight: number, scoreThreshold = DEFAULT_SCORE_THRESHOLD): Promise<FaceCenter | null> {
+export async function detectFaceCenter(
+  bgr640: Buffer,
+  sourceWidth: number,
+  sourceHeight: number,
+  scoreThreshold = DEFAULT_SCORE_THRESHOLD,
+  previous?: FaceCenter | null,
+): Promise<FaceCenter | null> {
   const expected = YUNET_INPUT_SIZE * YUNET_INPUT_SIZE * 3;
   if (bgr640.length !== expected) {
     throw new Error(`detectFaceCenter: expected a ${expected}-byte 640x640 BGR24 buffer, got ${bgr640.length}`);
@@ -79,12 +91,13 @@ export async function detectFaceCenter(bgr640: Buffer, sourceWidth: number, sour
   const session = await loadSession();
   const results = await session.run({ input: toInputTensor(bgr640) });
   const outputs: YunetOutputs = { 8: toStrideOutputs(results, 8), 16: toStrideOutputs(results, 16), 32: toStrideOutputs(results, 32) };
-  const face = decodeBestFace(outputs, scoreThreshold);
-  if (!face) return null;
   const box = fitToYunetInput(sourceWidth, sourceHeight);
   // A "face" centered in the black letterbox padding (beyond the real, scaled-down content) is
-  // spurious — there's no source pixel there to have detected. Treat it as no detection rather
+  // spurious — there's no source pixel there to have detected. Drop these before picking, rather
   // than handing faceCropSmoothing.ts a center outside [0,1] that would skew its EMA state.
-  if (face.cx > box.fitWidth || face.cy > box.fitHeight) return null;
+  const faces = decodeFaces(outputs, scoreThreshold).filter((f) => f.cx <= box.fitWidth && f.cy <= box.fitHeight);
+  const previousPx = previous ? sourceFractionToYunetInput(previous.x, previous.y, sourceWidth, sourceHeight, box) : null;
+  const face = pickFace(faces, previousPx);
+  if (!face) return null;
   return faceCenterToSourceFraction(face.cx, face.cy, sourceWidth, sourceHeight, box);
 }

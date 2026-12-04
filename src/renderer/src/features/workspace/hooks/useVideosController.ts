@@ -99,6 +99,11 @@ export function useVideosController() {
     if (row.videoId) window.open(sourceLinkFor(row.videoId), "_blank", "noopener");
   }, []);
 
+  /** The video's YouTube link to the clipboard (no confirmation of its own: the row says nothing, the paste does). */
+  const copySourceLink = useCallback((row: VideoRow) => {
+    if (row.videoId) void navigator.clipboard?.writeText(sourceLinkFor(row.videoId));
+  }, []);
+
   const undoneDone = useCallback((row: VideoRow) => ws.setTabDone(row.id, false), [ws]);
 
   /** Clicking the open video again closes it: the workspace goes back to empty, its marks stay on the video. */
@@ -140,6 +145,7 @@ export function useVideosController() {
     toggleOpen,
     removeVideo,
     openOnYouTube,
+    copySourceLink,
     undoneDone,
     doneVideo,
     undo,

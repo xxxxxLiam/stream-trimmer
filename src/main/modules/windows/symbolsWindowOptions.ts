@@ -29,6 +29,16 @@ export function symbolsWindowOptions() {
   };
 }
 
+/** The small floating icon the window shrinks to, so it can sit over Final Cut without taking the screen. */
+export const SYMBOLS_CHIP = 52;
+
+/** Size and limits for the open window (at its remembered height) or the icon. 0 on a maximum means no limit. */
+export function symbolsBounds(collapsed: boolean, expandedHeight: number) {
+  return collapsed
+    ? { width: SYMBOLS_CHIP, height: SYMBOLS_CHIP, minWidth: SYMBOLS_CHIP, minHeight: SYMBOLS_CHIP, maxWidth: SYMBOLS_CHIP, maxHeight: SYMBOLS_CHIP }
+    : { width: SYMBOLS_WIDTH, height: Math.max(expandedHeight, SYMBOLS_CHIP), minWidth: SYMBOLS_WIDTH, minHeight: 0, maxWidth: SYMBOLS_WIDTH, maxHeight: 0 };
+}
+
 /** Esc closes the window; nothing else does. */
 export function closesSymbols(input: { type: string; key: string }): boolean {
   return input.type === "keyDown" && input.key === "Escape";

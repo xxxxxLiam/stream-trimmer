@@ -64,11 +64,18 @@ export async function sampleFaceTrack(ffmpegBin: string, videoPath: string, sour
 
   const samples: FaceSample[] = [];
   let frameIndex = 0;
+  // Carried across frames (and across any gap where nothing was detected) so a shot with more than
+  // one person keeps tracking the SAME face instead of re-picking whichever scores highest each
+  // sample — see pickFace in yunetDecode.ts.
+  let previous: { x: number; y: number } | null = null;
   let readErr: unknown;
   try {
     for await (const frame of frameBuffers(child.stdout!)) {
-      const center = await detectFaceCenter(Buffer.from(frame), sourceWidth, sourceHeight, scoreThreshold);
-      if (center) samples.push({ t: frameIndex / fps, x: center.x, y: center.y });
+      const center = await detectFaceCenter(Buffer.from(frame), sourceWidth, sourceHeight, scoreThreshold, previous);
+      if (center) {
+        samples.push({ t: frameIndex / fps, x: center.x, y: center.y });
+        previous = center;
+      }
       frameIndex++;
     }
   } catch (e) {

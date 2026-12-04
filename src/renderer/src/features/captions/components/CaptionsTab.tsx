@@ -6,8 +6,10 @@
  *   Cut title). One tap picks the look for the campaign. Under them Letters and Words steppers, and one note. A bad
  *   file is one sentence in error red text. Arrow keys move across the cards. Logic-free.
  */
-import { useRef } from "react";
+import { useRef, useState } from "react";
+import { ThreeDots } from "react-bootstrap-icons";
 import { CAPTION_CHARS, CAPTION_WORDS, type CaptionCard } from "../../../shared/utils/captionStyles";
+import PopoverMenu, { type MenuItem } from "../../../modules/layout/components/PopoverMenu";
 
 export type CaptionsTabProps = {
   /** False when no campaign is open: the tab then says so and shows nothing to change. */
@@ -26,6 +28,13 @@ export type CaptionsTabProps = {
   onFile: (file: File) => void;
   onChars: (n: number) => void;
   onWords: (n: number) => void;
+  /** True while a video's words are being timed and captions burned in. */
+  autoCaptionBusy: boolean;
+  /** The step currently running, shown so the UI is never silently frozen. */
+  autoCaptionStatus: string;
+  onAutoCaptionPick: () => void;
+  /** A dropped MP4/MOV file, already resolved to its real filesystem path. */
+  onAutoCaptionDrop: (file: File) => void;
 };
 
 const stepBtn = "h-target w-target rounded-control bg-raised text-body leading-[normal] text-fg hover:bg-hover aria-disabled:cursor-not-allowed aria-disabled:text-disabled";
@@ -49,11 +58,21 @@ function Stepper({ label, value, min, max, onChange }: { label: string; value: n
 
 const card = "flex h-[88px] min-w-[0px] flex-col items-center justify-center gap-[4px] rounded-control border bg-raised px-[8px] text-center hover:bg-hover";
 
+const AUTO_CAPTION_EXTENSIONS = new Set([".mp4", ".mov"]);
+function isAutoCaptionFile(file: File): boolean {
+  const dot = file.name.lastIndexOf(".");
+  return dot >= 0 && AUTO_CAPTION_EXTENSIONS.has(file.name.slice(dot).toLowerCase());
+}
+
 export default function CaptionsTab(p: CaptionsTabProps) {
   const grid = useRef<HTMLDivElement | null>(null);
+  const [dragOver, setDragOver] = useState(false);
   if (!p.hasCampaign) {
     return <p className="m-[0px] p-[16px] text-body text-fg-dim">Open a campaign to choose how its captions look.</p>;
   }
+  const menuItems: MenuItem[] = [
+    { key: "auto-caption", label: "Auto-caption a video…", disabled: p.autoCaptionBusy, onSelect: p.onAutoCaptionPick },
+  ];
   // Left and right (and up and down) move the keyboard across the cards; Enter or Space picks the one in focus.
   const onKeyDown = (e: React.KeyboardEvent) => {
     const keys: Record<string, number> = { ArrowRight: 1, ArrowDown: 2, ArrowLeft: -1, ArrowUp: -2 };
@@ -67,7 +86,28 @@ export default function CaptionsTab(p: CaptionsTabProps) {
     to.focus();
   };
   return (
-    <div className="flex flex-col gap-[16px] p-[12px]">
+    <div
+      className="flex flex-col gap-[16px] p-[12px]"
+      onDragOver={(e) => {
+        if (p.autoCaptionBusy) return;
+        e.preventDefault();
+        setDragOver(true);
+      }}
+      onDragLeave={() => setDragOver(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDragOver(false);
+        if (p.autoCaptionBusy) return;
+        const file = [...e.dataTransfer.files].find(isAutoCaptionFile);
+        if (file) p.onAutoCaptionDrop(file);
+      }}
+    >
+      <div className="flex items-center justify-between">
+        <span className="text-meta text-fg-dim">{dragOver ? "Drop the video to auto-caption it" : p.autoCaptionBusy ? p.autoCaptionStatus || "Auto-captioning…" : ""}</span>
+        <PopoverMenu label="Captions menu" items={menuItems} align="end" triggerClassName="icon-btn h-target w-target">
+          <ThreeDots width={16} height={16} aria-hidden="true" focusable="false" />
+        </PopoverMenu>
+      </div>
       <input
         ref={p.inputRef}
         type="file"

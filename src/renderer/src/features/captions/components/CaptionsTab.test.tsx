@@ -32,6 +32,10 @@ const base: CaptionsTabProps = {
   onFile: noop,
   onChars: noop,
   onWords: noop,
+  autoCaptionBusy: false,
+  autoCaptionStatus: "",
+  onAutoCaptionPick: noop,
+  onAutoCaptionDrop: noop,
 };
 const html = (p: Partial<CaptionsTabProps>) => renderToStaticMarkup(<CaptionsTab {...base} {...p} />);
 const read = (f: string) => readFileSync(join(process.cwd(), "src/renderer/src", f), "utf8");
@@ -104,6 +108,22 @@ test("the Final Cut page no longer holds the caption look: its Captions row, sty
   assert.ok(!existsSync(join(process.cwd(), "src/renderer/src/features/settings/components/FinalCutCaptions.tsx")));
   assert.ok(!existsSync(join(process.cwd(), "src/renderer/src/features/settings/hooks/useFinalCutCaptions.ts")));
   assert.doesNotMatch(read("features/settings/components/SettingsEditor.tsx"), /Captions/);
+});
+
+test("the ⋯ menu offers Auto-caption a video…, disabled while one is already running, and shows the running step", () => {
+  const h = html({});
+  assert.match(h, /aria-label="Captions menu"/);
+  const src = read("features/captions/components/CaptionsTab.tsx");
+  assert.match(src, /label: "Auto-caption a video…", disabled: p\.autoCaptionBusy, onSelect: p\.onAutoCaptionPick/);
+  const busy = html({ autoCaptionBusy: true, autoCaptionStatus: "Timing words" });
+  assert.match(busy, /Timing words/);
+  assert.doesNotMatch(html({}), /Timing words/);
+});
+
+test("a dropped MP4/MOV runs auto-caption; a dropped .xml does not", () => {
+  const src = read("features/captions/components/CaptionsTab.tsx");
+  assert.match(src, /AUTO_CAPTION_EXTENSIONS = new Set\(\[".mp4", ".mov"\]\)/);
+  assert.match(src, /onAutoCaptionDrop/);
 });
 
 test("the Look line on the Auto-edit page opens this tab and closes Settings", () => {

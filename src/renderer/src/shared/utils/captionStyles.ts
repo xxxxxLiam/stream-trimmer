@@ -8,9 +8,12 @@
  */
 import { parseCaptionStyle, type CaptionStyle } from "../../../../common/utils/captionLook";
 import { FCP_LOOK_MAX_BYTES } from "../../../../common/types/fcpLook";
-import { GLOW_CAPTION_STYLE } from "./burnCaptionStyle";
-import { splitCaptionText } from "./captionSplit";
+import { GLOW_CAPTION_STYLE } from "../../../../common/utils/burnCaptionStyle";
+import { splitCaptionText } from "../../../../common/utils/captionSplit";
+import { CAPTION_CHARS, CAPTION_WORDS, clampChars, clampWords } from "../../../../common/utils/captionLimits";
 import { readSetting, writeSetting } from "./persist";
+
+export { CAPTION_CHARS, CAPTION_WORDS, clampChars, clampWords };
 
 export type SavedCaptionStyle = { id: string; name: string; style: CaptionStyle; addedAt: number };
 
@@ -32,15 +35,8 @@ export function captionStyleName(id: string | undefined, saved: readonly Pick<Sa
   return captionCards(saved).find((c) => c.id === id)?.name ?? null;
 }
 
-export const CAPTION_CHARS = { min: 6, max: 40, def: 16 } as const;
-export const CAPTION_WORDS = { min: 1, max: 6, def: 3 } as const;
 /** The one line the settings page runs through the real splitter, so a change to a number shows at once. */
 export const CAPTION_EXAMPLE = "There is an encouragement to have somebody wake you up?";
-
-export const clampChars = (n: unknown): number =>
-  typeof n === "number" && Number.isFinite(n) ? Math.min(CAPTION_CHARS.max, Math.max(CAPTION_CHARS.min, Math.round(n))) : CAPTION_CHARS.def;
-export const clampWords = (n: unknown): number =>
-  typeof n === "number" && Number.isFinite(n) ? Math.min(CAPTION_WORDS.max, Math.max(CAPTION_WORDS.min, Math.round(n))) : CAPTION_WORDS.def;
 
 /** The example line as captions, with the campaign's limits (or the defaults). */
 export function exampleChips(maxChars: number | undefined, maxWords: number | undefined): string[] {

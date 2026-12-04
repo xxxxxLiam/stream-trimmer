@@ -5,6 +5,7 @@
  *   because the preload reads the settings snapshot synchronously while the
  *   window is being created.
  */
+import { registerAutoCaptionHandlers } from "./autoCaptionHandlers";
 import { registerClipNamesHandlers } from "./clipNamesHandlers";
 import { registerDialogHandlers } from "./dialogHandlers";
 import { registerDiagnosticsHandlers } from "./diagnosticsHandlers";
@@ -31,4 +32,5 @@ export function registerHandlers() {
   registerDiagnosticsHandlers();
   registerSystemHandlers();
   registerReportHandlers();
+  registerAutoCaptionHandlers();
 }

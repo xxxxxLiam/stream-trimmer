@@ -55,9 +55,10 @@ function transcriptLines(t: string | TranscriptNote): string[] {
 
 /** The words said in one range, one caption line per row. Rolling captions repeat lines: a row the same as the one before is dropped. */
 function wordsOf(lines: readonly TranscriptLine[], segments: ReadonlyArray<{ start: number; end: number }>): string {
-  const fold = (r: string) => r.toLowerCase().replace(/\s+/g, " ").trim();
+  // Each row leads with its YouTube time; the repeat check looks at the words only.
+  const fold = (r: string) => r.replace(/^\[[^\]]*\]\s*/, "").toLowerCase().replace(/\s+/g, " ").trim();
   const out: string[] = [];
-  for (const row of wordsInRanges(lines, segments).split("\n")) {
+  for (const row of wordsInRanges(lines, segments, { timestamps: true }).split("\n")) {
     if (row && out.length && fold(out[out.length - 1]) === fold(row)) continue;
     out.push(row);
   }

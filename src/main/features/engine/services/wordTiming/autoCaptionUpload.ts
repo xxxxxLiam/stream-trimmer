@@ -1,0 +1,93 @@
+/**
+ * File: autoCaptionUpload.ts
+ * Path: src/main/features/engine/services/wordTiming/autoCaptionUpload.ts
+ * Description: "Auto-caption a video…" (Liam's top-priority ask, 4 Dec): given a finished local
+ *   MP4/MOV he picks or drags in, times its words with whisper-cli and burns captions into a
+ *   copy, in the campaign's Glow Caption style, saved to the campaign's own finished-videos
+ *   folder (clipsDir). Only the captioned video comes out — no FCPXML (Liam dropped that idea).
+ *   Reuses the same caption maths and burn renderer the download auto-edit path already uses
+ *   (captionSplit/burnCaptionAss/burnCaptionStyle from src/common, renderAutoEdit for the actual
+ *   ffmpeg burn), so this is new wiring, not a second implementation of any of that.
+ */
+import fs from "node:fs";
+import path from "node:path";
+import os from "node:os";
+import { buildCaptionAss } from "../../../../../common/utils/burnCaptionAss";
+import { GLOW_CAPTION_STYLE } from "../../../../../common/utils/burnCaptionStyle";
+import { splitCaptions } from "../../../../../common/utils/captionSplit";
+import { clampChars, clampWords } from "../../../../../common/utils/captionLimits";
+import { childEnv, resolvedFfmpeg } from "../binaries";
+import { rememberChild } from "../childRegistry";
+import { probeDurationSec, probeVideoDimensions, runProcess } from "../segments";
+import { renderAutoEdit } from "../download/autoEditRender";
+import { runWhisperOnVideo } from "./whisperRunner";
+
+const VIDEO_EXTENSIONS = new Set([".mp4", ".mov"]);
+
+export function isSupportedAutoCaptionVideo(filePath: string): boolean {
+  return VIDEO_EXTENSIONS.has(path.extname(filePath).toLowerCase());
+}
+
+/** `name.ext` -> `name (captioned).ext`, bumped to "(captioned 2)" etc. if that's already taken in `dir`. */
+export function uniqueCaptionedOutputPath(dir: string, sourceFileName: string): string {
+  const ext = path.extname(sourceFileName);
+  const base = path.basename(sourceFileName, ext);
+  let candidate = path.join(dir, `${base} (captioned)${ext}`);
+  let n = 2;
+  while (fs.existsSync(candidate)) {
+    candidate = path.join(dir, `${base} (captioned ${n})${ext}`);
+    n += 1;
+  }
+  return candidate;
+}
+
+export interface AutoCaptionUploadInput {
+  sourcePath: string;
+  /** The campaign's clipsDir — where the captioned copy is saved. Never next to the original. */
+  destDir: string;
+  captionChars?: number;
+  captionWords?: number;
+}
+
+export interface AutoCaptionUploadResult {
+  outputPath: string;
+}
+
+/** Fired as each named stage starts, so the UI never sits silently frozen. */
+export type AutoCaptionStepListener = (label: string) => void;
+
+export async function autoCaptionUpload(input: AutoCaptionUploadInput, onStep?: AutoCaptionStepListener): Promise<AutoCaptionUploadResult> {
+  if (!fs.existsSync(input.sourcePath)) throw new Error("That video could not be found. It may have moved.");
+  if (!isSupportedAutoCaptionVideo(input.sourcePath)) throw new Error("Auto-caption takes an MP4 or MOV video.");
+  if (!resolvedFfmpeg) throw new Error("ffmpeg isn't available, so Clipr can't read or caption this video.");
+
+  fs.mkdirSync(input.destDir, { recursive: true });
+  const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "clipr-auto-caption-"));
+  try {
+    onStep?.("Timing words");
+    const words = await runWhisperOnVideo(input.sourcePath, workDir);
+    if (words.length === 0) throw new Error("Clipr couldn't make out any words in this video's audio, so there's nothing to caption.");
+
+    const captions = splitCaptions(words, { maxChars: clampChars(input.captionChars), maxWords: clampWords(input.captionWords) });
+    const dims = probeVideoDimensions(resolvedFfmpeg, input.sourcePath);
+    if (!dims) throw new Error("Could not read this video's frame size.");
+    const assPath = path.join(workDir, "auto-caption.ass");
+    fs.writeFileSync(assPath, buildCaptionAss(captions, GLOW_CAPTION_STYLE, dims), "utf8");
+
+    const duration = probeDurationSec(resolvedFfmpeg, input.sourcePath);
+    if (!duration) throw new Error("Could not read this video's length.");
+
+    const outputPath = uniqueCaptionedOutputPath(input.destDir, path.basename(input.sourcePath));
+    const run = (args: string[]) => runProcess(resolvedFfmpeg as string, args, childEnv(), rememberChild);
+    await renderAutoEdit(
+      { file: input.sourcePath, keptRanges: [{ start: 0, end: duration }], assPath },
+      outputPath,
+      workDir,
+      { run, probeDuration: (file) => probeDurationSec(resolvedFfmpeg as string, file), log: (m) => console.log(`[server] auto-caption ${m}`) },
+      onStep,
+    );
+    return { outputPath };
+  } finally {
+    fs.rmSync(workDir, { recursive: true, force: true });
+  }
+}
