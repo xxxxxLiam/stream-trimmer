@@ -9,7 +9,7 @@ import { useCallback, useRef, useState } from "react";
 import { useCampaign } from "../../campaigns/hooks/CampaignContext";
 import { useClipperContext } from "../../../modules/clipper/hooks/ClipperContext";
 import { usePanelHost } from "../../../modules/layout/hooks/PanelHostContext";
-import { addCaptionStyle, burnStyleFor, captionCards, clampChars, clampWords, loadCaptionStyles, saveCaptionStyles, type SavedCaptionStyle } from "../../../shared/utils/captionStyles";
+import { addCaptionStyle, burnStyleFor, captionCards, captionStyleFor, clampChars, clampWords, finalCutTitleSourceFor, loadCaptionStyles, saveCaptionStyles, type SavedCaptionStyle } from "../../../shared/utils/captionStyles";
 import { GLOW_CAPTION_STYLE } from "../../../../../common/utils/burnCaptionStyle";
 import { sampleCaption } from "../utils/captionSample";
 import { beginAutoCaption, dismissAutoCaption, holdForFolder, panelIsShowing, useAutoCaptionRun } from "../utils/autoCaptionStore";
@@ -54,7 +54,9 @@ export function useCaptionsController(): CaptionsTabProps {
         else setSavedNotice({ kind: "auto-caption-failed", path: "", label: baseName(filePath), detail: res?.error ?? "Auto-caption did not finish." });
       };
       if (mode === "finalcut") {
-        beginAutoCaption(filePath, { destDir, captionChars: chars, captionWords: words, mode: "finalcut" }, undefined, onFinish);
+        const captionStyle = captionStyleFor(active?.captionStyleId, styles);
+        const builtInTitleSource = captionStyle ? undefined : finalCutTitleSourceFor(active?.captionStyleId, styles);
+        beginAutoCaption(filePath, { destDir, captionChars: chars, captionWords: words, mode: "finalcut", captionStyle, builtInTitleSource }, undefined, onFinish);
         return;
       }
       const burnStyle = burnStyleFor(active?.captionStyleId, styles);

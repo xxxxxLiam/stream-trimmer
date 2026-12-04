@@ -12,6 +12,7 @@ import { FCP_LOOK_MAX_BYTES } from "../../../../common/types/fcpLook";
 import { GLOW_CAPTION_STYLE, PURPLE_CAPTION_STYLE, type BurnCaptionStyle } from "../../../../common/utils/burnCaptionStyle";
 import { splitCaptionText } from "../../../../common/utils/captionSplit";
 import { CAPTION_CHARS, CAPTION_WORDS, clampChars, clampWords } from "../../../../common/utils/captionLimits";
+import type { BuiltInTitleSource } from "../../../../common/utils/fcpxmlCaptions";
 import { readSetting, writeSetting } from "./persist";
 
 export { CAPTION_CHARS, CAPTION_WORDS, clampChars, clampWords };
@@ -25,7 +26,7 @@ export { CAPTION_CHARS, CAPTION_WORDS, clampChars, clampWords };
  */
 export type SavedCaptionStyle =
   | { id: string; name: string; kind?: "fcp"; style: CaptionStyle; addedAt: number }
-  | { id: string; name: string; kind: "moti"; burnStyle: BurnCaptionStyle; addedAt: number };
+  | { id: string; name: string; kind: "moti"; burnStyle: BurnCaptionStyle; addedAt: number; fileName?: string };
 
 export const KEY_CAPTION_STYLES = "clipper.captionStyles";
 
@@ -33,6 +34,11 @@ export const KEY_CAPTION_STYLES = "clipper.captionStyles";
 export const GLOW_STYLE_ID = GLOW_CAPTION_STYLE.id;
 /** Clipr's second built-in look, read off a user's Motion template — see burnCaptionStyle.ts. */
 export const PURPLE_STYLE_ID = PURPLE_CAPTION_STYLE.id;
+
+/** Purple Caption's own real source file (Liam's upload, 4 Dec) — kept here only to point an
+ * assumed Final Cut title reference at where Final Cut expects it installed (fcpxmlCaptions.ts's
+ * BuiltInTitleSource). Never shown in the UI: the user-facing name stays "Purple Caption". */
+const PURPLE_CAPTION_TEMPLATE_FILE = "Dr. Shadee Clips Subtitles.moti";
 
 export type CaptionCard = { id: string; name: string };
 
@@ -53,6 +59,31 @@ export function burnStyleFor(id: string | null | undefined, saved: readonly Save
   const match = saved.find((s) => s.id === id);
   if (match && match.kind === "moti") return match.burnStyle;
   return GLOW_CAPTION_STYLE;
+}
+
+/** The real uploaded Final Cut CaptionStyle for a chosen id, when there is one — only an
+ * "fcp"-kind (or kind-less, pre-.moti) saved style carries real title/effect XML of its own.
+ * Built-in looks (Glow/Purple Caption) and "moti"-kind styles have none, and are never
+ * fabricated one: undefined here means "no FCPXML titles for this style", not an error. */
+export function captionStyleFor(id: string | null | undefined, saved: readonly SavedCaptionStyle[]): CaptionStyle | undefined {
+  const match = saved.find((s) => s.id === id);
+  return match && match.kind !== "moti" ? match.style : undefined;
+}
+
+/** How to reference a Final Cut title for a chosen style that has no real Final Cut title XML of
+ * its own (a built-in look, or one read off a raw `.moti` file) — never called for an "fcp"-kind
+ * style, which already has a real `captionStyleFor` result instead. Purple Caption points at its
+ * own real "Dr. Shadee Clips Subtitles.moti" (Liam's own upload); a saved `.moti` style points at
+ * its own real uploaded file name, when one was kept (styles saved before this existed have none,
+ * so those fall back to Basic Title rather than guess a file name that might not match anything).
+ * Everything else (Glow Caption, and any unknown/unset id) falls back to Basic Title too — see
+ * `BuiltInTitleSource`'s own doc in fcpxmlCaptions.ts for exactly what each path assumes. */
+export function finalCutTitleSourceFor(id: string | null | undefined, saved: readonly SavedCaptionStyle[]): BuiltInTitleSource {
+  if (id === PURPLE_STYLE_ID) return { kind: "moti", templateFileName: PURPLE_CAPTION_TEMPLATE_FILE, burnStyle: PURPLE_CAPTION_STYLE };
+  const match = saved.find((s) => s.id === id);
+  if (match && match.kind === "moti" && match.fileName) return { kind: "moti", templateFileName: match.fileName, burnStyle: match.burnStyle };
+  const burnStyle = match && match.kind === "moti" ? match.burnStyle : GLOW_CAPTION_STYLE;
+  return { kind: "basic", burnStyle };
 }
 
 /** The name of the chosen style, or null when none is chosen (or the saved one is gone). */
@@ -110,7 +141,7 @@ export function addCaptionStyle(
       (s) => s.kind === "moti" && JSON.stringify(s.burnStyle) === JSON.stringify({ ...parsedMoti.style, id: s.burnStyle.id, name: s.burnStyle.name }),
     );
     if (sameMoti) return { ok: true, styles: [...list], saved: sameMoti };
-    const saved: SavedCaptionStyle = { id: parsedMoti.style.id, name, kind: "moti", burnStyle: parsedMoti.style, addedAt: now };
+    const saved: SavedCaptionStyle = { id: parsedMoti.style.id, name, kind: "moti", burnStyle: parsedMoti.style, addedAt: now, fileName: input.fileName };
     return { ok: true, styles: [...list, saved], saved };
   }
 
@@ -136,7 +167,8 @@ export function normalizeCaptionStyles(raw: unknown): SavedCaptionStyle[] {
       const b = r.burnStyle as Record<string, unknown> | undefined;
       if (!b || typeof b.id !== "string" || typeof b.fontFamily !== "string" || typeof b.fontColor !== "string") continue;
       if (out.some((x) => x.id === r.id)) continue;
-      out.push({ id: r.id, name: r.name, kind: "moti", burnStyle: b as unknown as BurnCaptionStyle, addedAt });
+      const fileName = typeof r.fileName === "string" ? r.fileName : undefined;
+      out.push({ id: r.id, name: r.name, kind: "moti", burnStyle: b as unknown as BurnCaptionStyle, addedAt, ...(fileName ? { fileName } : {}) });
       continue;
     }
     const s = r.style as Record<string, unknown> | undefined;

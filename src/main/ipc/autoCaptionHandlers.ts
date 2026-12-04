@@ -10,6 +10,8 @@ import { IPC } from "../../common/ipc/channels";
 import electron from "electron";
 import { getMainWindow } from "../modules/windows/windows";
 import { isBurnCaptionStyle } from "../../common/utils/burnCaptionStyle";
+import { isCaptionStyle } from "../../common/utils/captionLook";
+import { isBuiltInTitleSource } from "../../common/utils/fcpxmlCaptions";
 import { autoCaptionToFinalCut, autoCaptionUpload, isSupportedAutoCaptionVideo } from "../features/engine/services/wordTiming/autoCaptionUpload";
 
 const { ipcMain } = electron;
@@ -23,6 +25,12 @@ export interface AutoCaptionRunPayload {
   /** "finalcut" (Liam's follow-up, 4 Dec): write only an .srt beside an already-edited project,
    * no re-rendered video. Anything else (including missing) is the original "burn" behavior. */
   mode?: unknown;
+  /** The campaign's chosen caption style, "finalcut" mode only — used to also write a styled
+   * .fcpxml when it's a real uploaded Final Cut style (never a fabricated one). */
+  captionStyle?: unknown;
+  /** "finalcut" mode only, used instead of `captionStyle` when the chosen style has no real
+   * Final Cut title XML of its own — an ASSUMED title reference (see BuiltInTitleSource). */
+  builtInTitleSource?: unknown;
 }
 
 export function registerAutoCaptionHandlers() {
@@ -44,8 +52,13 @@ export function registerAutoCaptionHandlers() {
 
     try {
       if (finalCut) {
-        const { outputPath } = await autoCaptionToFinalCut({ sourcePath: filePath, destDir, captionChars, captionWords }, onStep);
-        return { ok: true, outputPath };
+        const captionStyle = isCaptionStyle(payload?.captionStyle) ? payload.captionStyle : undefined;
+        const builtInTitleSource = isBuiltInTitleSource(payload?.builtInTitleSource) ? payload.builtInTitleSource : undefined;
+        const { outputPath, fcpxmlPath, fcpxmlTemplateAssumed } = await autoCaptionToFinalCut(
+          { sourcePath: filePath, destDir, captionChars, captionWords, captionStyle, builtInTitleSource },
+          onStep,
+        );
+        return { ok: true, outputPath, fcpxmlPath, fcpxmlTemplateAssumed };
       }
       // A malformed value is dropped, not trusted half-shaped — autoCaptionUpload.ts falls back to Glow Caption.
       const burnCaptionStyle = isBurnCaptionStyle(payload?.burnCaptionStyle) ? payload.burnCaptionStyle : undefined;

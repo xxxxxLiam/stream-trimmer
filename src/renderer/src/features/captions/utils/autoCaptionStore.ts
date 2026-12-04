@@ -7,6 +7,8 @@
  */
 import { useSyncExternalStore } from "react";
 import type { BurnCaptionStyle } from "../../../../../common/utils/burnCaptionStyle";
+import type { CaptionStyle } from "../../../../../common/utils/captionLook";
+import type { BuiltInTitleSource } from "../../../../../common/utils/fcpxmlCaptions";
 import { finishRun, needFolder, startRun, withStep, type AutoCaptionRun } from "./autoCaptionRun";
 
 let state: AutoCaptionRun = { phase: "idle" };
@@ -28,7 +30,20 @@ export const holdForFolder = (filePath: string, mode?: "finalcut") => {
 };
 
 /** Starts a run. Returns false (and does nothing) if one is already going. */
-export function beginAutoCaption(filePath: string, payload: { destDir: string; captionChars?: number; captionWords?: number; burnCaptionStyle?: BurnCaptionStyle; mode?: "finalcut" }, api = window.electronAPI, onFinish?: (res: { ok?: boolean; outputPath?: string; error?: string } | undefined) => void): boolean {
+export function beginAutoCaption(
+  filePath: string,
+  payload: {
+    destDir: string;
+    captionChars?: number;
+    captionWords?: number;
+    burnCaptionStyle?: BurnCaptionStyle;
+    mode?: "finalcut";
+    captionStyle?: CaptionStyle;
+    builtInTitleSource?: BuiltInTitleSource;
+  },
+  api = window.electronAPI,
+  onFinish?: (res: { ok?: boolean; outputPath?: string; error?: string } | undefined) => void,
+): boolean {
   if (state.phase === "running") return false;
   set(startRun(filePath, payload.mode));
   const off = api?.onAutoCaptionProgress?.((p) => set(withStep(state, p.label)));

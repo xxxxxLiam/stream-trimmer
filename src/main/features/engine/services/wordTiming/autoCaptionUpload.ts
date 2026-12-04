@@ -11,31 +11,58 @@
  *
  *   A second path, `autoCaptionToFinalCut` (Liam's follow-up, 4 Dec: "I already have a project
  *   open for it... I don't want to re-edit the video again"), skips ffmpeg's burn entirely and
- *   writes only a `.srt` next to where the burned video would have gone — Final Cut imports .srt
+ *   writes a `.srt` next to where the burned video would have gone — Final Cut imports .srt
  *   natively (File > Import > Captions) onto a timeline he's already editing. It reuses the exact
  *   same whisper timing and chars/words-limit splitting as the burned-video path; only the output
- *   format differs. It deliberately does NOT also emit an FCPXML of connected caption titles: that
- *   would need the renderer's own `fcpxml.ts` (`captionTitleXml`/`buildFcpxml`, already used for
- *   the download-and-edit Final Cut handoff) to draw a style match from an uploaded Final Cut
- *   title — main-process code may not import renderer code (CLAUDE.md's process boundary), and
- *   Clipr's own built-in looks (Glow/Purple Caption) are burn-only parameters with no Final Cut
- *   title XML of their own to place into a connected title. Doing that properly belongs in the
- *   renderer, reusing the existing FCPXML machinery and `editor:writeFcpxml`, not duplicated here
- *   as a second, unverified FCPXML writer — left as a clearly-scoped follow-up, not guessed at.
+ *   format differs.
+ *
+ *   When the campaign's chosen caption style is a real uploaded Final Cut style (`captionStyle`,
+ *   the common `CaptionStyle` from captionLook.ts — never fabricated), it ALSO writes an `.fcpxml`
+ *   beside the `.srt`: one connected `<title>` per caption, in that exact style, so Liam can paste
+ *   styled, editable titles onto his existing timeline instead of a plain unstyled .srt import.
+ *   Built by `fcpxmlCaptions.ts` (src/common) — a narrow writer kept separate from the renderer's
+ *   own `fcpxml.ts`: see that file's header for why. Built-in looks (Glow/Purple Caption) and
+ *   `.moti`-parsed styles carry only burn parameters, with no Final Cut title XML of their own —
+ *   for those, only the `.srt` is written, same as before.
  */
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
+import { spawnSync } from "node:child_process";
 import { buildCaptionAss } from "../../../../../common/utils/burnCaptionAss";
 import { buildSrt } from "../../../../../common/utils/captionSrt";
 import { GLOW_CAPTION_STYLE, type BurnCaptionStyle } from "../../../../../common/utils/burnCaptionStyle";
 import { splitCaptions } from "../../../../../common/utils/captionSplit";
 import { clampChars, clampWords } from "../../../../../common/utils/captionLimits";
+import { type CaptionStyle } from "../../../../../common/utils/captionLook";
+import {
+  buildBuiltInCaptionsFcpxml,
+  buildFinalCutCaptionsFcpxml,
+  parseFfmpegInfo,
+  ProbeError,
+  type BuiltInTitleSource,
+  type MediaInfo,
+} from "../../../../../common/utils/fcpxmlCaptions";
 import { childEnv, resolveFfmpegPathNow } from "../binaries";
 import { rememberChild } from "../childRegistry";
 import { probeDurationSec, probeVideoDimensions, runProcess } from "../segments";
 import { renderAutoEdit } from "../download/autoEditRender";
 import { runWhisperOnVideo } from "./whisperRunner";
+
+/** ffprobe is not one of Clipr's bundled binaries, so this reads the same `ffmpeg -i` text the
+ * burned-video path already probes with `probeDurationSec`/`probeVideoDimensions`, parsed into
+ * one MediaInfo (width, height, exact rational fps, duration, audio) by the shared parser the
+ * renderer's own FCPXML handoff already relies on. Returns undefined rather than throwing: the
+ * .fcpxml is a bonus on top of the .srt, never a reason to fail the whole run. */
+function probeMediaInfo(ffmpegBin: string, file: string): MediaInfo | undefined {
+  try {
+    const out = spawnSync(ffmpegBin, ["-hide_banner", "-i", file], { encoding: "utf8", windowsHide: true });
+    return parseFfmpegInfo(`${out.stderr ?? ""}${out.stdout ?? ""}`);
+  } catch (err) {
+    if (!(err instanceof ProbeError)) console.log(`[auto-caption] probe for FCPXML failed: ${err instanceof Error ? err.message : String(err)}`);
+    return undefined;
+  }
+}
 
 const VIDEO_EXTENSIONS = new Set([".mp4", ".mov"]);
 
@@ -90,11 +117,28 @@ export interface AutoCaptionToFinalCutInput {
   destDir: string;
   captionChars?: number;
   captionWords?: number;
+  /** The campaign's chosen caption style, when it's a real uploaded Final Cut style (not one of
+   * Clipr's built-in burn-only looks). Only then is an .fcpxml also written. */
+  captionStyle?: CaptionStyle;
+  /** How to reference a Final Cut title for the campaign's chosen style when it is NOT a real
+   * uploaded Final Cut style (Glow/Purple Caption, or a saved `.moti` look) — only used when
+   * `captionStyle` above is absent. See `BuiltInTitleSource`'s own doc: a "moti" source is an
+   * UNVERIFIED assumption that a specific Motion template is installed on this Mac. */
+  builtInTitleSource?: BuiltInTitleSource;
 }
 
 export interface AutoCaptionToFinalCutResult {
   /** The .srt Final Cut imports via File > Import > Captions. */
   outputPath: string;
+  /** The styled, editable connected titles, written when either `captionStyle` or
+   * `builtInTitleSource` was given AND the video's own format could be read. Undefined is not a
+   * failure — the .srt still came out. */
+  fcpxmlPath?: string;
+  /** True when `fcpxmlPath`'s titles reference an installed Motion template Clipr cannot verify
+   * is actually on this Mac (see `BuiltInTitleSource`'s "moti" case) — Final Cut will show the
+   * title as missing/offline if it isn't. Never true for a real uploaded style or the Basic Title
+   * fallback, neither of which depends on anything being installed. */
+  fcpxmlTemplateAssumed?: boolean;
 }
 
 /** Fired as each named stage starts, so the UI never sits silently frozen. */
@@ -182,7 +226,37 @@ async function runAutoCaptionToFinalCut(input: AutoCaptionToFinalCutInput, onSte
     onStep?.("Saving");
     fs.writeFileSync(outputPath, buildSrt(captions), "utf8");
     log(`saved ${outputPath}`);
-    return { outputPath };
+
+    let fcpxmlPath: string | undefined;
+    let fcpxmlTemplateAssumed = false;
+    if (input.captionStyle || input.builtInTitleSource) {
+      const ffmpegBin = resolveFfmpegPathNow();
+      const media = ffmpegBin ? probeMediaInfo(ffmpegBin, input.sourcePath) : undefined;
+      if (media) {
+        try {
+          const xmlPath = uniqueFinalCutCaptionPath(input.destDir, path.basename(input.sourcePath), ".fcpxml");
+          const xml = input.captionStyle
+            ? buildFinalCutCaptionsFcpxml({ sourcePath: input.sourcePath, media, captions, style: input.captionStyle })
+            : buildBuiltInCaptionsFcpxml({ sourcePath: input.sourcePath, media, captions, source: input.builtInTitleSource! });
+          fs.writeFileSync(xmlPath, xml, "utf8");
+          fcpxmlPath = xmlPath;
+          if (!input.captionStyle && input.builtInTitleSource?.kind === "moti") {
+            fcpxmlTemplateAssumed = true;
+            log(
+              `saved ${xmlPath} — titles ASSUME "${input.builtInTitleSource.templateFileName}" is installed in this Mac's ` +
+                `Motion Templates folder (Clipr cannot verify this); if it isn't, Final Cut will show the title as missing/offline.`,
+            );
+          } else {
+            log(`saved ${xmlPath}`);
+          }
+        } catch (err) {
+          log(`FCPXML titles skipped: ${err instanceof Error ? err.message : String(err)}`);
+        }
+      } else {
+        log("FCPXML titles skipped: could not read this video's format.");
+      }
+    }
+    return { outputPath, fcpxmlPath, ...(fcpxmlTemplateAssumed ? { fcpxmlTemplateAssumed } : {}) };
   } finally {
     fs.rmSync(workDir, { recursive: true, force: true });
   }
