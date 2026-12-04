@@ -142,7 +142,10 @@ function captionOptionsForCampaignId(
   const campaign = normalizeCampaigns(readSetting<unknown>("clipper.campaigns", [])).find((c) => c.id === campaignId);
   if (!campaign?.captionsOn || !campaign.captionStyleId) return {};
   const saved = loadCaptionStyles().find((s) => s.id === campaign.captionStyleId);
-  if (!saved) return {};
+  // A "moti" style (read off a Motion template) has no Final Cut effect/title resource of its
+  // own — same as Clipr's built-in looks (Glow Caption, Purple Caption): burned into the video,
+  // not an editable Final Cut title. See motiCaptionStyle.ts's header for why.
+  if (!saved || saved.kind === "moti") return {};
   return {
     captionStyle: saved.style,
     ...(campaign.captionChars !== undefined ? { captionMaxChars: campaign.captionChars } : {}),

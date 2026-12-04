@@ -110,6 +110,25 @@ export const downloadSchema = z.object({
       // Absent when the transcript had no reliable timing of its own (nothing to align against;
       // the engine uses Whisper's own words directly).
       transcriptWords: z.array(z.object({ text: z.string(), start: z.number(), end: z.number() })).optional(),
+      // Caption styling (burnCaptionStyle.ts's BurnCaptionStyle), for the step 5 fallback above
+      // (computeAutoEditFromAudio.ts) to use when it has to burn captions itself. Omitted = Glow
+      // Caption, the engine's own default, same as before this field existed.
+      burnCaptionStyle: z
+        .object({
+          id: z.string(),
+          name: z.string(),
+          fontFamily: z.string(),
+          fontColor: z.string(),
+          fontSizeBase: z.number(),
+          fontSizePop: z.number(),
+          popDurationSec: z.number(),
+          allCaps: z.boolean().optional(),
+          glow: z.object({ color: z.string(), scaleX: z.number(), scaleY: z.number(), blur: z.number(), offsetX: z.number(), offsetY: z.number() }),
+          outline: z.object({ color: z.string(), opacity: z.number(), width: z.number(), blur: z.number() }),
+          shadow: z.object({ color: z.string(), blur: z.number(), distance: z.number() }),
+          fadeIn: z.object({ from: z.number(), to: z.number(), durationSec: z.number() }),
+        })
+        .optional(),
     })
     .optional(),
 }).refine(

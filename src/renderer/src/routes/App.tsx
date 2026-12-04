@@ -51,6 +51,7 @@ import { pickedRangeOf } from "../features/player/utils/pickedRange";
 import { clipSections, effectiveDestination } from "../features/player/utils/clipDestination";
 import { parseProbe, type RawProbe } from "../shared/utils/fcpxml";
 import { buildAutoEditPayload } from "../shared/utils/autoEditPayload";
+import { burnStyleFor, loadCaptionStyles } from "../shared/utils/captionStyles";
 import { autoEditSummary } from "../features/settings/utils/autoEdit";
 import { matchingMoment } from "../features/clips/utils/finishBankedCut";
 import { CLIP_PADDING_SEC, padSections } from "../features/clips/utils/padSections";
@@ -489,6 +490,7 @@ function Layout({ active }: { active: boolean }) {
         captionChars: campaign.captionChars,
         captionWords: campaign.captionWords,
         verticalOn: campaign.verticalOn,
+        burnStyle: burnStyleFor(campaign.captionStyleId, loadCaptionStyles()),
       });
     },
     [campaign, transcript],

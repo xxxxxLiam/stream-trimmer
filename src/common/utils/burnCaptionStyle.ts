@@ -44,6 +44,8 @@ export interface BurnCaptionStyle {
   };
   /** Fades from `from` to `to` opacity over `durationSec` at the start of each caption. */
   fadeIn: { from: number; to: number; durationSec: number };
+  /** Upper-cases every caption before burning it in (Motion's own "All Caps" style parameter). */
+  allCaps?: boolean;
 }
 
 /**
@@ -65,3 +67,52 @@ export const GLOW_CAPTION_STYLE: BurnCaptionStyle = {
   shadow: { color: "#000000", blur: 10, distance: 0 },
   fadeIn: { from: 0.5, to: 1, durationSec: 0.1 },
 };
+
+/**
+ * "Purple Caption" (built in, 4 Dec): bold condensed caps text in a solid purple/magenta fill,
+ * no outline/glow/shadow — read off a Motion template a user uploaded, via motiCaptionStyle.ts's
+ * generic .moti reader, so the same reader a user's own uploaded template goes through. Font
+ * (Avenir Next Condensed Bold), size scale (100 vs Motion's own default of 48) and fill colour
+ * (RGB 0.477/0.239/0.534 -> #7A3D88) are read straight off the file; base/pop size and fade match
+ * Glow Caption's own numbers (same canvas convention) since Motion's internal units don't map
+ * onto these pixels without rendering the template, which nothing in this app can do — flagged
+ * here, not guessed silently. Named for how it looks, the same way "Glow Caption" is.
+ */
+export const PURPLE_CAPTION_STYLE: BurnCaptionStyle = {
+  id: "purple-caption",
+  name: "Purple Caption",
+  fontFamily: "Avenir Next Condensed Bold",
+  fontColor: "#7A3D88",
+  fontSizeBase: 85,
+  fontSizePop: 85,
+  popDurationSec: 0,
+  allCaps: true,
+  glow: { color: "#7A3D88", scaleX: 1, scaleY: 1, blur: 0, offsetX: 0, offsetY: 0 },
+  outline: { color: "#7A3D88", opacity: 0, width: 0, blur: 0 },
+  shadow: { color: "#7A3D88", blur: 0, distance: 0 },
+  fadeIn: { from: 1, to: 1, durationSec: 0 },
+};
+
+/** Narrow runtime check for a value crossing an IPC boundary claiming to be a BurnCaptionStyle. */
+export function isBurnCaptionStyle(v: unknown): v is BurnCaptionStyle {
+  if (!v || typeof v !== "object") return false;
+  const s = v as Record<string, unknown>;
+  const isNumTriplet = (o: unknown, keys: string[]) =>
+    !!o && typeof o === "object" && keys.every((k) => typeof (o as Record<string, unknown>)[k] === "number");
+  return (
+    typeof s.id === "string" &&
+    typeof s.name === "string" &&
+    typeof s.fontFamily === "string" &&
+    typeof s.fontColor === "string" &&
+    typeof s.fontSizeBase === "number" &&
+    typeof s.fontSizePop === "number" &&
+    typeof s.popDurationSec === "number" &&
+    isNumTriplet(s.glow, ["scaleX", "scaleY", "blur", "offsetX", "offsetY"]) &&
+    typeof (s.glow as Record<string, unknown>)?.color === "string" &&
+    isNumTriplet(s.outline, ["opacity", "width", "blur"]) &&
+    typeof (s.outline as Record<string, unknown>)?.color === "string" &&
+    isNumTriplet(s.shadow, ["blur", "distance"]) &&
+    typeof (s.shadow as Record<string, unknown>)?.color === "string" &&
+    isNumTriplet(s.fadeIn, ["from", "to", "durationSec"])
+  );
+}

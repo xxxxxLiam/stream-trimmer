@@ -11,7 +11,7 @@
  */
 import type { TranscriptLine } from "./clip";
 import { buildCaptionAss } from "../../../../common/utils/burnCaptionAss";
-import { GLOW_CAPTION_STYLE } from "../../../../common/utils/burnCaptionStyle";
+import { GLOW_CAPTION_STYLE, type BurnCaptionStyle } from "../../../../common/utils/burnCaptionStyle";
 import { clampChars, clampWords } from "./captionStyles";
 import { splitCaptions } from "../../../../common/utils/captionSplit";
 import { applyPauseCuts, type PauseSetting } from "./pauseCuts";
@@ -28,6 +28,8 @@ export type AutoEditPayload = {
   captionWords?: number;
   /** The transcript's own timed words, when it had reliable timing — see schemas.ts. */
   transcriptWords?: { text: string; start: number; end: number }[];
+  /** Only sent when captionsAss couldn't be built here and the campaign's look isn't Glow Caption. */
+  burnCaptionStyle?: BurnCaptionStyle;
 };
 
 /** The finished video's frame, which the ASS lays out against (libass scales it to the real size). */
@@ -67,6 +69,8 @@ export function buildAutoEditPayload(opts: {
   captionWords?: number;
   /** Item 6: crop to vertical. Unlike cuts/captions, this needs no word timing — it runs on the finished file. */
   verticalOn?: boolean;
+  /** The campaign's chosen look (captionStyles.ts's burnStyleFor); Glow Caption when not given. */
+  burnStyle?: BurnCaptionStyle;
 }): AutoEditPayload | undefined {
   const lines = opts.transcript ?? [];
   // Cuts and captions both need the words' own times; a transcript without them can do neither.
@@ -80,7 +84,7 @@ export function buildAutoEditPayload(opts: {
   if (timed && opts.captionsOn) {
     const words = captionWordsInRanges(lines, cutting ? cuts : opts.sections);
     const captions = splitCaptions(words, { maxChars: clampChars(opts.captionChars), maxWords: clampWords(opts.captionWords) });
-    if (captions.length > 0) out.captionsAss = buildCaptionAss(captions, GLOW_CAPTION_STYLE, opts.verticalOn ? VERTICAL_CANVAS : CANVAS);
+    if (captions.length > 0) out.captionsAss = buildCaptionAss(captions, opts.burnStyle ?? GLOW_CAPTION_STYLE, opts.verticalOn ? VERTICAL_CANVAS : CANVAS);
   }
   if (opts.verticalOn) out.vertical = true;
   // Sent even when this function couldn't compute real cuts/captions itself (no reliable word
@@ -91,6 +95,10 @@ export function buildAutoEditPayload(opts: {
     out.captionsOn = true;
     out.captionChars = opts.captionChars;
     out.captionWords = opts.captionWords;
+    // Only needed when captionsAss couldn't be built above, so the engine knows which look to
+    // burn once IT times the clip's own audio (computeAutoEditFromAudio.ts) — left out when
+    // it's Glow Caption, the engine's own default, to keep the payload at today's size.
+    if (!out.captionsAss && opts.burnStyle && opts.burnStyle.id !== GLOW_CAPTION_STYLE.id) out.burnCaptionStyle = opts.burnStyle;
   }
   // Liam's card: every auto-edited clip gets Clipr's own Whisper timing when pause cuts are on,
   // not only ones lacking reliable caption timing — so the engine can also run repeat/false-start/

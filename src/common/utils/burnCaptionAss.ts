@@ -114,7 +114,7 @@ export function buildCaptionAss(
   const events = captions.flatMap((c) => {
     const start = assTime(c.start);
     const end = assTime(c.end);
-    const text = escapeAssText(c.text);
+    const text = escapeAssText(style.allCaps ? c.text.toUpperCase() : c.text);
     const glowX = cx + style.glow.offsetX;
     const glowY = cy + style.glow.offsetY;
     const glow =

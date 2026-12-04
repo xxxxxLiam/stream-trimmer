@@ -105,10 +105,10 @@ export default function CaptionsTab(p: CaptionsTabProps) {
       <input
         ref={p.inputRef}
         type="file"
-        accept=".fcpxml,.xml,.txt,.rtf"
+        accept=".fcpxml,.xml,.txt,.rtf,.moti"
         className="sr-only"
         tabIndex={-1}
-        aria-label="Final Cut caption export file"
+        aria-label="Final Cut caption export or Motion template file"
         onChange={(e) => {
           const f = e.target.files?.[0];
           if (f) p.onFile(f);
@@ -127,7 +127,7 @@ export default function CaptionsTab(p: CaptionsTabProps) {
         })}
         <button type="button" onClick={p.onYourOwn} className={`${card} border-dashed border-hairlineStrong`}>
           <span className="text-body leading-[normal] text-fg">+ Your own</span>
-          <span className="text-meta text-fg-dim">From Final Cut</span>
+          <span className="text-meta text-fg-dim">From Final Cut or Motion</span>
         </button>
       </div>
       {p.problem && (
