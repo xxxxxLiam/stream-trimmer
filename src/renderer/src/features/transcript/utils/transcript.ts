@@ -9,7 +9,7 @@
 import type { TranscriptLine } from "../../../shared/utils/clip";
 
 export type Line = TranscriptLine;
-export { lineOverlaps, mergeRanges, wordsInRanges, type TimeRange } from "../../../shared/utils/transcriptWords";
+export { lineOverlaps, mergeRanges, timedTranscriptText, wordsInRanges, type TimeRange } from "../../../shared/utils/transcriptWords";
 import { lineOverlaps, type TimeRange } from "../../../shared/utils/transcriptWords";
 
 /** Lines drawn at once. */

@@ -2,14 +2,14 @@
  * File: VideosPanel.tsx
  * Path: src/renderer/src/features/workspace/components/VideosPanel.tsx
  * Description: The Videos panel (left group). One video is open at a time; the rest wait here.
- *   Pick one to open it, ⋯ on a row opens Mark done, Open on YouTube and Remove video, Done videos fold away with an 8 s Undo line. Logic lives in useVideosController.
+ *   Pick one to open it, ⋯ on a row opens Mark done, Open on YouTube, Copy source link and Remove video, Done videos fold away with an 8 s Undo line. Logic lives in useVideosController.
  */
 import VideoThumb from "../../../shared/components/VideoThumb";
 import { ChevronRight } from "react-bootstrap-icons";
 import type { KeyboardEvent } from "react";
 import ActionRow, { type RowAction } from "../../../shared/components/ActionRow";
 import { IconClose, IconSearch } from "../../../shared/components/PanelIcons";
-import { IconOpenOnSite, IconRemove, IconUndo } from "../../../shared/components/rowIcons";
+import { IconCopy, IconOpenOnSite, IconRemove, IconUndo } from "../../../shared/components/rowIcons";
 import UndoRing, { UNDO_SECONDS } from "../../../shared/components/UndoRing";
 import { useCountdown } from "../../../shared/hooks/useCountdown";
 import { useVideosController, type VideoRow } from "../hooks/useVideosController";
@@ -31,6 +31,13 @@ function Row({ row, v }: { row: VideoRow; v: VideosController }) {
       label: "Open on YouTube",
       icon: <IconOpenOnSite />,
       onSelect: () => v.openOnYouTube(row),
+      disabled: !row.videoId,
+    },
+    {
+      key: "copy-link",
+      label: "Copy source link",
+      icon: <IconCopy />,
+      onSelect: () => v.copySourceLink(row),
       disabled: !row.videoId,
     },
     { key: "remove", label: "Hold to remove video", icon: <IconRemove />, onSelect: () => v.removeVideo(row), danger: true, hold: true },

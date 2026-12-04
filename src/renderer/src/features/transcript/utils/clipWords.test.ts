@@ -84,9 +84,9 @@ test("download names are safe and say what the file is", () => {
 
 test("the Transcript tab's menu offers both copies and both downloads, saved through the save dialog", () => {
   const menu = readFileSync(new URL("../components/TranscriptCopyMenu.tsx", import.meta.url), "utf8");
-  assert.match(menu, /label: "Whole transcript"[\s\S]*copy\(wholeTranscriptText\(lines\)\)/);
+  assert.match(menu, /label: "Whole transcript"[\s\S]*copy\(timedTranscriptText\(lines\)\)/);
   assert.match(menu, /label: "This clip's words"[\s\S]*copy\(clipWords\)/);
-  assert.match(menu, /key: "whole-txt"[\s\S]*download\(wholeTranscriptText\(lines\), "whole"\)/);
+  assert.match(menu, /key: "whole-txt"[\s\S]*download\(timedTranscriptText\(lines\), "whole"\)/);
   assert.match(menu, /key: "clip-txt"[\s\S]*download\(clipWords, "clip"\)/);
   const save = readFileSync(new URL("../../../shared/utils/saveText.ts", import.meta.url), "utf8");
   assert.match(save, /window\.electronAPI\?\.saveTextFile/);
