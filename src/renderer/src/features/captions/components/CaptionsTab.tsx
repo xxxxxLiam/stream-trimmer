@@ -7,9 +7,7 @@
  *   file is one sentence in error red text. Arrow keys move across the cards. Logic-free.
  */
 import { useRef, useState } from "react";
-import { ThreeDots } from "react-bootstrap-icons";
 import { CAPTION_CHARS, CAPTION_WORDS, type CaptionCard } from "../../../shared/utils/captionStyles";
-import PopoverMenu, { type MenuItem } from "../../../modules/layout/components/PopoverMenu";
 
 export type CaptionsTabProps = {
   /** False when no campaign is open: the tab then says so and shows nothing to change. */
@@ -70,9 +68,6 @@ export default function CaptionsTab(p: CaptionsTabProps) {
   if (!p.hasCampaign) {
     return <p className="m-[0px] p-[16px] text-body text-fg-dim">Open a campaign to choose how its captions look.</p>;
   }
-  const menuItems: MenuItem[] = [
-    { key: "auto-caption", label: "Auto-caption a video…", disabled: p.autoCaptionBusy, onSelect: p.onAutoCaptionPick },
-  ];
   // Left and right (and up and down) move the keyboard across the cards; Enter or Space picks the one in focus.
   const onKeyDown = (e: React.KeyboardEvent) => {
     const keys: Record<string, number> = { ArrowRight: 1, ArrowDown: 2, ArrowLeft: -1, ArrowUp: -2 };
@@ -102,12 +97,11 @@ export default function CaptionsTab(p: CaptionsTabProps) {
         if (file) p.onAutoCaptionDrop(file);
       }}
     >
-      <div className="flex items-center justify-between">
-        <span className="text-meta text-fg-dim">{dragOver ? "Drop the video to auto-caption it" : p.autoCaptionBusy ? p.autoCaptionStatus || "Auto-captioning…" : ""}</span>
-        <PopoverMenu label="Captions menu" items={menuItems} align="end" triggerClassName="icon-btn h-target w-target">
-          <ThreeDots width={16} height={16} aria-hidden="true" focusable="false" />
-        </PopoverMenu>
-      </div>
+      {dragOver || p.autoCaptionBusy ? (
+        <span role="status" className="text-meta text-fg-dim">
+          {dragOver ? "Drop the video to auto-caption it" : p.autoCaptionStatus || "Auto-captioning…"}
+        </span>
+      ) : null}
       <input
         ref={p.inputRef}
         type="file"
