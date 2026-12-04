@@ -12,13 +12,20 @@
 import fs from "node:fs";
 import path from "node:path";
 import { InferenceSession, Tensor } from "onnxruntime-node";
-import { decodeFaces, pickFace, YUNET_INPUT_SIZE, type YunetOutputs } from "./yunetDecode";
+import { decodeFaces, pickFace, suppressOverlapping, YUNET_INPUT_SIZE, type Point, type YunetOutputs } from "./yunetDecode";
 import { fitToYunetInput, faceCenterToSourceFraction, sourceFractionToYunetInput } from "./letterbox";
 
 const MODEL_FILENAME = "face_detection_yunet_2023mar.onnx";
 
 /** Model's default is tuned for precision; 0.6 trades a little of that for not losing the face. */
 const DEFAULT_SCORE_THRESHOLD = 0.6;
+/**
+ * `decodeFaces`'s own un-suppressed cluster of adjacent grid cells around one real face
+ * typically spans under 15px at 640x640 (confirmed against a real two-person clip); two actual
+ * people's faces are almost always hundreds of pixels apart. 60px collapses one face's cluster
+ * to a single point with a wide margin, well short of ever merging two distinct faces.
+ */
+const NMS_MIN_DISTANCE_PX = 60;
 
 function resolveModelPath(): string {
   if (process.env.ELECTRON_RESOURCES) {
@@ -57,12 +64,44 @@ function toStrideOutputs(results: InferenceSession.ReturnType, stride: 8 | 16 | 
     cls: results[`cls_${stride}`].data as Float32Array,
     obj: results[`obj_${stride}`].data as Float32Array,
     bbox: results[`bbox_${stride}`].data as Float32Array,
+    kps: results[`kps_${stride}`].data as Float32Array,
   };
 }
 
 export interface FaceCenter {
   x: number;
   y: number;
+}
+
+export interface DetectedFace {
+  /** Source-fraction center (0-1), same space as FaceCenter — for crop tracking/continuity. */
+  x: number;
+  y: number;
+  score: number;
+  /** The 5 landmarks in the model's own 640x640 input space, for extracting a mouth box against the sampled BGR640 buffer directly (no further coordinate conversion needed there). */
+  landmarks640?: [Point, Point, Point, Point, Point];
+}
+
+/**
+ * Every real face in `bgr640` (not just one picked center) — for speaker-crop's multiple face
+ * tracks (speaker-crop brief item 1), which need more than the single dominant face
+ * `detectFaceCenter` resolves to. Same padding-region rejection as `detectFaceCenter`.
+ */
+export async function detectFaces(bgr640: Buffer, sourceWidth: number, sourceHeight: number, scoreThreshold = DEFAULT_SCORE_THRESHOLD): Promise<DetectedFace[]> {
+  const expected = YUNET_INPUT_SIZE * YUNET_INPUT_SIZE * 3;
+  if (bgr640.length !== expected) {
+    throw new Error(`detectFaces: expected a ${expected}-byte 640x640 BGR24 buffer, got ${bgr640.length}`);
+  }
+  const session = await loadSession();
+  const results = await session.run({ input: toInputTensor(bgr640) });
+  const outputs: YunetOutputs = { 8: toStrideOutputs(results, 8), 16: toStrideOutputs(results, 16), 32: toStrideOutputs(results, 32) };
+  const box = fitToYunetInput(sourceWidth, sourceHeight);
+  return suppressOverlapping(decodeFaces(outputs, scoreThreshold), NMS_MIN_DISTANCE_PX)
+    .filter((f) => f.cx <= box.fitWidth && f.cy <= box.fitHeight)
+    .map((f) => {
+      const { x, y } = faceCenterToSourceFraction(f.cx, f.cy, sourceWidth, sourceHeight, box);
+      return { x, y, score: f.score, landmarks640: f.landmarks };
+    });
 }
 
 /**

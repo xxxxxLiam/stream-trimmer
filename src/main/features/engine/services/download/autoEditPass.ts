@@ -73,6 +73,7 @@ export async function applyAutoEdit(ctx: DownloadCtx, ws: Workspace): Promise<vo
       captionWords: autoEdit!.captionWords,
       vertical: autoEdit!.vertical,
       transcriptWords: autoEdit!.transcriptWords,
+      burnCaptionStyle: autoEdit!.burnCaptionStyle,
     });
     if (fromAudio) {
       effectiveAutoEdit = { ...autoEdit, keptRanges: fromAudio.keptRanges ?? autoEdit!.keptRanges, captionsAss: fromAudio.captionsAss ?? autoEdit!.captionsAss };

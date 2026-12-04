@@ -21,7 +21,7 @@ import { pauseCutRanges, type PauseSetting } from "../../../../../common/utils/p
 import { repeatCutRanges } from "../../../../../common/utils/repeatCuts";
 import { splitCaptions } from "../../../../../common/utils/captionSplit";
 import { buildCaptionAss } from "../../../../../common/utils/burnCaptionAss";
-import { GLOW_CAPTION_STYLE } from "../../../../../common/utils/burnCaptionStyle";
+import { GLOW_CAPTION_STYLE, type BurnCaptionStyle } from "../../../../../common/utils/burnCaptionStyle";
 import { clampChars, clampWords } from "../../../../../common/utils/captionLimits";
 import { alignCaptionToWhisper } from "../../../../../common/utils/captionWhisperAlign";
 import { runWhisperOnVideo } from "./whisperRunner";
@@ -42,6 +42,8 @@ export interface AutoEditAudioSettings {
    * card, not only ones lacking reliable timing. Absent: Whisper's own words are used as-is.
    */
   transcriptWords?: TimedWord[];
+  /** The campaign's chosen look; Glow Caption when not given. */
+  burnCaptionStyle?: BurnCaptionStyle;
 }
 
 export interface AutoEditFromAudioResult {
@@ -113,7 +115,7 @@ export async function computeAutoEditFromAudio(
     const captionWords = keptRanges ? wordsInKeptRanges(words, keptRanges) : words;
     const captions = splitCaptions(captionWords, { maxChars: clampChars(settings.captionChars), maxWords: clampWords(settings.captionWords) });
     const canvas = settings.vertical ? { width: 1080, height: 1920 } : { width: 1920, height: 1080 };
-    if (captions.length > 0) captionsAss = buildCaptionAss(captions, GLOW_CAPTION_STYLE, canvas);
+    if (captions.length > 0) captionsAss = buildCaptionAss(captions, settings.burnCaptionStyle ?? GLOW_CAPTION_STYLE, canvas);
   }
 
   return { keptRanges, captionsAss, words };

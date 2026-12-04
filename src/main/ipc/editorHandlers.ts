@@ -48,7 +48,7 @@ export function registerEditorHandlers() {
       const aspect = typeof cropAspect === "number" && cropAspect > 0 ? cropAspect : 1080 / 1920;
       const ffmpegBin = resolveFfmpegPathNow();
       if (!ffmpegBin) return { ok: false, error: "ffmpeg isn't available, so Clipr can't track faces in this clip." };
-      const keyframes = await faceTrackKeyframes(file, aspect, { ffmpegBin });
+      const keyframes = await faceTrackKeyframes(file, aspect, { ffmpegBin }, { forFinalCut: true });
       return { ok: true, keyframes };
     }),
   );

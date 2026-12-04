@@ -13,7 +13,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { buildCaptionAss } from "../../../../../common/utils/burnCaptionAss";
-import { GLOW_CAPTION_STYLE } from "../../../../../common/utils/burnCaptionStyle";
+import { GLOW_CAPTION_STYLE, type BurnCaptionStyle } from "../../../../../common/utils/burnCaptionStyle";
 import { splitCaptions } from "../../../../../common/utils/captionSplit";
 import { clampChars, clampWords } from "../../../../../common/utils/captionLimits";
 import { childEnv, resolveFfmpegPathNow } from "../binaries";
@@ -47,6 +47,8 @@ export interface AutoCaptionUploadInput {
   destDir: string;
   captionChars?: number;
   captionWords?: number;
+  /** The campaign's chosen look; Glow Caption when not given. */
+  burnCaptionStyle?: BurnCaptionStyle;
 }
 
 export interface AutoCaptionUploadResult {
@@ -73,7 +75,7 @@ export async function autoCaptionUpload(input: AutoCaptionUploadInput, onStep?: 
     const dims = probeVideoDimensions(ffmpegBin, input.sourcePath);
     if (!dims) throw new Error("Could not read this video's frame size.");
     const assPath = path.join(workDir, "auto-caption.ass");
-    fs.writeFileSync(assPath, buildCaptionAss(captions, GLOW_CAPTION_STYLE, dims), "utf8");
+    fs.writeFileSync(assPath, buildCaptionAss(captions, input.burnCaptionStyle ?? GLOW_CAPTION_STYLE, dims), "utf8");
 
     const duration = probeDurationSec(ffmpegBin, input.sourcePath);
     if (!duration) throw new Error("Could not read this video's length.");

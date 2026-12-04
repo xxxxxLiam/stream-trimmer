@@ -26,6 +26,15 @@ export interface YunetStrideOutputs {
   obj: Float32Array;
   /** Flattened [dx, dy, dw, dh] per cell. Length rows*cols*4. */
   bbox: Float32Array;
+  /**
+   * Flattened [dx0,dy0, dx1,dy1, ..., dx4,dy4] per cell — 5 landmarks, each an offset decoded
+   * the same way as bbox's own dx/dy (added to the cell then scaled by stride). The model's own
+   * export (confirmed via `onnx.load(...).graph.output`, shape [1, cells, 10]) and OpenCV's
+   * FaceDetectorYN both order these right eye, left eye, nose tip, right mouth corner, left
+   * mouth corner — see FaceLandmarks5 in faceLandmarks.ts for the named indices. Optional because
+   * decodeFaces/decodeBestFace's existing callers (center-only tracking) never read it.
+   */
+  kps?: Float32Array;
 }
 
 export interface YunetOutputs {
@@ -34,11 +43,18 @@ export interface YunetOutputs {
   32: YunetStrideOutputs;
 }
 
+export interface Point {
+  x: number;
+  y: number;
+}
+
 export interface FaceDetection {
   /** Center, in the model's own 640x640 input space (pixels). */
   cx: number;
   cy: number;
   score: number;
+  /** 5 landmarks (right eye, left eye, nose tip, right mouth corner, left mouth corner), same 640x640 input space as cx/cy — present only when the stride's `kps` tensor was supplied. */
+  landmarks?: [Point, Point, Point, Point, Point];
 }
 
 function clamp01(v: number): number {
@@ -56,7 +72,7 @@ function clamp01(v: number): number {
 export function decodeFaces(outputs: YunetOutputs, scoreThreshold: number): FaceDetection[] {
   const out: FaceDetection[] = [];
   for (const stride of STRIDES) {
-    const { cls, obj, bbox } = outputs[stride];
+    const { cls, obj, bbox, kps } = outputs[stride];
     const grid = YUNET_INPUT_SIZE / stride;
     for (let r = 0; r < grid; r++) {
       for (let c = 0; c < grid; c++) {
@@ -66,11 +82,44 @@ export function decodeFaces(outputs: YunetOutputs, scoreThreshold: number): Face
         const bi = idx * 4;
         const cx = (c + bbox[bi]) * stride;
         const cy = (r + bbox[bi + 1]) * stride;
-        out.push({ cx, cy, score });
+        const face: FaceDetection = { cx, cy, score };
+        if (kps) {
+          const ki = idx * 10;
+          const pts: Point[] = [];
+          for (let p = 0; p < 5; p++) {
+            pts.push({ x: (c + kps[ki + p * 2]) * stride, y: (r + kps[ki + p * 2 + 1]) * stride });
+          }
+          face.landmarks = pts as [Point, Point, Point, Point, Point];
+        }
+        out.push(face);
       }
     }
   }
   return out;
+}
+
+/**
+ * Collapses `decodeFaces`'s own raw cluster of nearby entries (the file header's "small cluster
+ * of nearby entries rather than exactly one" per real face) down to one detection per real face —
+ * needed once a caller actually counts faces (speaker-crop brief item 1's multiple tracks), unlike
+ * `decodeBestFace`/`pickFace`, which only ever needed the single best point anyway. Greedy: highest
+ * score first, keeping it and dropping every other candidate within `minDistance` (model's own
+ * 640x640 pixel space) of it, then repeating on what's left — so two people's faces, which are far
+ * apart, each keep their own detection, while the handful of adjacent grid cells around ONE real
+ * face collapse to its single highest-scoring cell.
+ */
+export function suppressOverlapping(faces: readonly FaceDetection[], minDistance: number): FaceDetection[] {
+  const remaining = [...faces].sort((a, b) => b.score - a.score);
+  const kept: FaceDetection[] = [];
+  while (remaining.length > 0) {
+    const best = remaining.shift()!;
+    kept.push(best);
+    for (let i = remaining.length - 1; i >= 0; i--) {
+      const d = Math.hypot(remaining[i].cx - best.cx, remaining[i].cy - best.cy);
+      if (d <= minDistance) remaining.splice(i, 1);
+    }
+  }
+  return kept;
 }
 
 /** The single highest-confidence face across all three strides. Returns null when nothing clears `scoreThreshold`. */

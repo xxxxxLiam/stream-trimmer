@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { PURPLE_CAPTION_STYLE } from "../../../../common/utils/burnCaptionStyle";
 import { buildAutoEditPayload, toJoinedTimeline } from "./autoEditPayload";
 
 const w = (text: string, start: number, end: number) => ({ text, start, end });
@@ -53,6 +54,11 @@ test("vertical captions are built against the 1080x1920 canvas the crop leaves, 
   assert.match(vertical.captionsAss!, /PlayResY: 1920/);
 });
 
+test("a chosen style that isn't Glow Caption actually changes what's burned in", () => {
+  const p = buildAutoEditPayload({ transcript: lines, sections: [{ start: 0, end: 4 }], pauseSetting: "off", captionsOn: true, burnStyle: PURPLE_CAPTION_STYLE })!;
+  assert.match(p.captionsAss!, /HELLO THERE/, "Purple Caption's allCaps must actually run, not just sit unused on the style object");
+});
+
 test("nothing to bake AND nothing asked for is no payload at all", () => {
   assert.equal(buildAutoEditPayload({ transcript: lines, sections: [{ start: 0, end: 4 }], pauseSetting: "off", captionsOn: false }), undefined);
 });
@@ -66,6 +72,16 @@ test("nothing to bake here (no reliable word timing) still sends the settings, s
     buildAutoEditPayload({ transcript: undefined, sections: [{ start: 0, end: 4 }], pauseSetting: "natural", captionsOn: true }),
     { pauseSetting: "natural", captionsOn: true, captionChars: undefined, captionWords: undefined },
   );
+});
+
+test("the chosen style is sent alongside the raw settings too, so the engine's own audio-timing fallback (step 5) burns the right look instead of silently defaulting to Glow Caption", () => {
+  const p = buildAutoEditPayload({ transcript: undefined, sections: [{ start: 0, end: 4 }], pauseSetting: "off", captionsOn: true, burnStyle: PURPLE_CAPTION_STYLE });
+  assert.equal(p?.burnCaptionStyle?.id, "purple-caption");
+});
+
+test("Glow Caption is left out of the fallback payload — it's the engine's own default, so there's nothing new to send", () => {
+  const p = buildAutoEditPayload({ transcript: undefined, sections: [{ start: 0, end: 4 }], pauseSetting: "off", captionsOn: true });
+  assert.equal(p?.burnCaptionStyle, undefined);
 });
 
 test("App sends the payload only for the original track of a non-location campaign with Finished video ticked, and the download request carries it", async () => {

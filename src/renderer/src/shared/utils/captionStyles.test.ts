@@ -7,9 +7,30 @@
  */
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { captionSampleExport } from "../../../../common/utils/captionLook.fixture";
+import { GLOW_CAPTION_STYLE } from "../../../../common/utils/burnCaptionStyle";
 import { createCampaign, normalizeCampaigns, updateCampaign } from "./campaigns";
-import { CAPTION_EXAMPLE, GLOW_STYLE_ID, addCaptionStyle, captionCards, captionNameFromFile, captionStyleName, clampChars, clampWords, exampleChips, normalizeCaptionStyles } from "./captionStyles";
+import {
+  CAPTION_EXAMPLE,
+  GLOW_STYLE_ID,
+  PURPLE_STYLE_ID,
+  addCaptionStyle,
+  burnStyleFor,
+  captionCards,
+  captionNameFromFile,
+  captionStyleName,
+  clampChars,
+  clampWords,
+  exampleChips,
+  normalizeCaptionStyles,
+} from "./captionStyles";
+
+const MOTI_FIXTURE = readFileSync(
+  path.join(import.meta.dirname, "..", "..", "..", "..", "common", "utils", "__fixtures__", "moti", "purple-caption.moti"),
+  "utf8",
+);
 
 const ids = () => "c-1";
 
@@ -18,6 +39,7 @@ test("a Final Cut export with a caption becomes a style named from the file, and
   assert.ok(a.ok);
   if (!a.ok) return;
   assert.equal(a.saved.name, "Glow");
+  if (a.saved.kind === "moti") return;
   assert.deepEqual(a.saved.style.found, ["Glow Caption, Avenir Next Condensed"]);
   const b = addCaptionStyle(a.styles, { fileName: "Glow copy.fcpxml", text: captionSampleExport() }, 6, () => "c-2");
   assert.ok(b.ok);
@@ -63,6 +85,14 @@ test("a malformed saved style is dropped, a good one is kept", () => {
   assert.deepEqual(normalizeCaptionStyles("nope"), []);
 });
 
+test("a malformed saved Motion style is dropped, a good one is kept", () => {
+  const okMoti = { id: "c-1", name: "A", kind: "moti", addedAt: 1, burnStyle: { ...GLOW_CAPTION_STYLE, id: "c-1" } };
+  const badMoti = { id: "c-2", name: "B", kind: "moti", addedAt: 1, burnStyle: { id: "c-2" } };
+  const normalized = normalizeCaptionStyles([okMoti, badMoti]);
+  assert.equal(normalized.length, 1);
+  assert.equal(normalized[0].id, "c-1");
+});
+
 test("captions are off by default and every setting is kept per campaign", () => {
   const made = createCampaign([], { name: "Acme" });
   const two = createCampaign(made.campaigns, { name: "Nova" });
@@ -77,12 +107,48 @@ test("captions are off by default and every setting is kept per campaign", () =>
   assert.deepEqual([wild[0].captionChars, wild[0].captionWords], [40, 1]);
 });
 
-test("the cards are Glow Caption first, then every uploaded style; the chosen one is named", () => {
+test("the cards are the two built-in looks first, then every uploaded style; the chosen one is named", () => {
   const saved = [{ id: "c-1", name: "Neon" }];
-  assert.deepEqual(captionCards([]), [{ id: GLOW_STYLE_ID, name: "Glow Caption" }]);
-  assert.deepEqual(captionCards(saved).map((c) => c.name), ["Glow Caption", "Neon"]);
+  assert.deepEqual(captionCards([]), [{ id: GLOW_STYLE_ID, name: "Glow Caption" }, { id: PURPLE_STYLE_ID, name: "Purple Caption" }]);
+  assert.deepEqual(captionCards(saved).map((c) => c.name), ["Glow Caption", "Purple Caption", "Neon"]);
   assert.equal(captionStyleName(GLOW_STYLE_ID, saved), "Glow Caption");
   assert.equal(captionStyleName("c-1", saved), "Neon");
   assert.equal(captionStyleName("c-gone", saved), null);
   assert.equal(captionStyleName(undefined, saved), null);
+});
+
+test("a Motion template becomes a style read off the file itself, not off an applied Final Cut title — and the same file again is the same style", () => {
+  const a = addCaptionStyle([], { fileName: "Dr. Shadee Clips Subtitles.moti", text: MOTI_FIXTURE }, 5, ids);
+  assert.ok(a.ok);
+  if (!a.ok) return;
+  assert.equal(a.saved.name, "Dr. Shadee Clips Subtitles");
+  assert.equal(a.saved.kind, "moti");
+  if (a.saved.kind !== "moti") return;
+  assert.equal(a.saved.burnStyle.fontColor, "#7A3D88");
+  assert.equal(a.saved.burnStyle.fontFamily, "Avenir Next Condensed Bold");
+  const b = addCaptionStyle(a.styles, { fileName: "Dr. Shadee Clips Subtitles copy.moti", text: MOTI_FIXTURE }, 6, () => "c-2");
+  assert.ok(b.ok);
+  if (!b.ok) return;
+  assert.equal(b.styles.length, 1, "re-adding the same template doesn't duplicate it");
+  assert.equal(b.saved.id, a.saved.id);
+});
+
+test("burnStyleFor: Purple Caption and an uploaded Motion style both burn their own look; an uploaded Final Cut style and an unknown id fall back to Glow Caption", () => {
+  const added = addCaptionStyle([], { fileName: "Mine.moti", text: MOTI_FIXTURE }, 5, ids);
+  assert.ok(added.ok);
+  if (!added.ok) return;
+  const fcp = addCaptionStyle([], { fileName: "Glow.fcpxml", text: captionSampleExport() }, 5, () => "c-fcp");
+  assert.ok(fcp.ok);
+  if (!fcp.ok) return;
+  assert.equal(burnStyleFor(PURPLE_STYLE_ID, []).id, "purple-caption");
+  assert.equal(burnStyleFor("c-1", added.styles).fontColor, "#7A3D88");
+  assert.equal(burnStyleFor("c-fcp", fcp.styles).id, GLOW_CAPTION_STYLE.id, "an uploaded Final Cut style has no burned-in look of its own, same as before .moti import existed");
+  assert.equal(burnStyleFor("gone", []).id, GLOW_CAPTION_STYLE.id);
+  assert.equal(burnStyleFor(undefined, []).id, GLOW_CAPTION_STYLE.id);
+});
+
+test("a malformed Motion template is refused with a plain-words message, not accepted as a blank style", () => {
+  const bad = addCaptionStyle([], { fileName: "x.moti", text: "<!DOCTYPE ozxmlscene><ozml></ozml>" });
+  assert.equal(bad.ok, false);
+  if (!bad.ok) assert.match(bad.message, /Motion template/);
 });
