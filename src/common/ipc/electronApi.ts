@@ -235,6 +235,8 @@ export interface ElectronAPI {
   onFullScreen: (cb: (fullScreen: boolean) => void) => () => void;
   /** Opens the small always-on-top Symbols and phrases window (one instance). Esc closes it. */
   openSymbols: () => Promise<{ ok: boolean }>;
+  /** Shrinks the Symbols window to a small floating icon (true) or opens it again (false). The main window is untouched. */
+  setSymbolsCollapsed: (collapsed: boolean) => Promise<{ ok: boolean }>;
   checkForUpdates: () => Promise<{
     ok: boolean;
     version?: string;

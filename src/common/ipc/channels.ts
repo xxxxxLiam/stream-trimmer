@@ -51,6 +51,7 @@ export const IPC = {
   signInSignal: "signin:signal",
   signInStatus: "signin:status",
   symbolsOpen: "symbols:open",
+  symbolsCollapse: "symbols:collapse",
   windowChrome: "window:chrome",
   windowFullScreen: "window:fullScreen",
   systemBrowserOrder: "system:browserOrder",
