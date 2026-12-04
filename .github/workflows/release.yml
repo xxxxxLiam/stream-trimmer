@@ -51,6 +51,15 @@ jobs:
         run: npm ci
       - name: Typecheck
         run: npx tsc --noEmit
+      # Engine's real-ffmpeg tests (vertical crop render, face frame sampler)
+      # run resources/bin/ffmpeg; the verify job never bundles binaries, so
+      # fetch the same pinned build the installers use (tag b6.1.1).
+      - name: Fetch ffmpeg for tests
+        run: |
+          mkdir -p resources/bin
+          curl -fsSL "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1/ffmpeg-linux-x64.gz" | gunzip > resources/bin/ffmpeg
+          chmod +x resources/bin/ffmpeg
+          resources/bin/ffmpeg -version | head -1
       - name: Tests
         run: npm test
 

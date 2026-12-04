@@ -375,6 +375,16 @@ function whisperCmakeArgs() {
   ];
   // Metal is Mac-only; CPU (the default) is what Windows/Linux get, matching the brief.
   if (platform === "darwin") base.push("-DGGML_METAL=ON");
+  // Linux: a plain build dynamically links against the CI runner's own (very recent) glibc,
+  // libstdc++ and libgomp — Release found this crashes on start on an end user's older distro
+  // (GLIBC_2.38 was required; most real installs don't have it yet). A fully static binary has
+  // no runtime symbol-version requirement on ANY of those libs at all, since nothing is resolved
+  // dynamically. GGML_OPENMP=OFF is needed alongside -static because this build image only ships
+  // a shared libgomp.so, not libgomp.a, so the linker refuses `-static` with OpenMP on; ggml's own
+  // thread pool (used when OpenMP is off) still parallelizes fine without it.
+  if (platform === "linux") {
+    base.push("-DGGML_OPENMP=OFF", "-DCMAKE_EXE_LINKER_FLAGS=-static");
+  }
   return base;
 }
 
@@ -410,9 +420,14 @@ async function bundleWhisperCli() {
   if (res.status !== 0) throw new Error(`cmake --build failed for whisper-cli (${res.status})`);
 
   const outName = platform === "win32" ? "whisper-cli.exe" : "whisper-cli";
-  const built = path.join(cloneDir, "build", "bin", outName);
-  if (!fs.existsSync(built)) {
-    throw new Error(`Expected ${built} after the build but it is not there.`);
+  // Single-config generators (Makefiles, Ninja: macOS, Linux) write build/bin/<exe>; Visual
+  // Studio's multi-config generator (Windows) nests it one level deeper in build/bin/Release/.
+  const built = [
+    path.join(cloneDir, "build", "bin", outName),
+    path.join(cloneDir, "build", "bin", "Release", outName),
+  ].find((p) => fs.existsSync(p));
+  if (!built) {
+    throw new Error(`Expected ${outName} under ${path.join(cloneDir, "build", "bin")} after the build but it is not there.`);
   }
   const dst = path.join(outDir, outName);
   fs.copyFileSync(built, dst);
@@ -442,15 +457,12 @@ async function bundleWhisperCli() {
 const modelsOutDir = path.join(__dirname, "..", "resources", "models");
 const modelsCacheDir = path.join(modelsOutDir, ".cache");
 
-// Real, published SHA-256 pins. Deliberately left unset (not a placeholder value): huggingface.co
-// is not reachable from this dev/CI sandbox, so no run here has ever computed a trustworthy hash
-// to pin. Inventing one would be worse than leaving this empty — it would look like real tamper
-// protection while actually checking nothing meaningful. When unset, bundleWhisperModels() logs
-// the hash it actually downloaded so a human (or a follow-up PR, once a build WITH real network
-// access has run this) can fill it in here. Once set, a mismatch fails the build loudly.
+// Real, published SHA-256 pins. Read off the actual macOS release-workflow runner's log (this
+// dev/CI sandbox can't reach huggingface.co itself to compute them) — not invented. A mismatch
+// now fails the build loudly.
 const WHISPER_MODEL_SHA256 = {
-  "ggml-base.en-q5_1.bin": null,
-  "ggml-silero-v5.1.2.bin": null,
+  "ggml-base.en-q5_1.bin": "4baf70dd0d7c4247ba2b81fafd9c01005ac77c2f9ef064e00dcf195d0e2fdd2f",
+  "ggml-silero-v5.1.2.bin": "29940d98d42b91fbd05ce489f3ecf7c72f0a42f027e4875919a28fb4c04ea2cf",
 };
 
 const WHISPER_MODELS = [

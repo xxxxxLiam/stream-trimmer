@@ -110,11 +110,14 @@ test("the Final Cut page no longer holds the caption look: its Captions row, sty
   assert.doesNotMatch(read("features/settings/components/SettingsEditor.tsx"), /Captions/);
 });
 
-test("the ⋯ menu offers Auto-caption a video…, disabled while one is already running, and shows the running step", () => {
+test("Auto-caption a video… is in the panel header's ⋯ menu, not in a second ⋯ in the body; the body only shows the running step", () => {
   const h = html({});
-  assert.match(h, /aria-label="Captions menu"/);
-  const src = read("features/captions/components/CaptionsTab.tsx");
-  assert.match(src, /label: "Auto-caption a video…", disabled: p\.autoCaptionBusy, onSelect: p\.onAutoCaptionPick/);
+  assert.doesNotMatch(h, /Captions menu|aria-haspopup/);
+  const tab = read("features/captions/components/CaptionsTab.tsx");
+  assert.doesNotMatch(tab, /PopoverMenu|ThreeDots/);
+  const panel = read("features/captions/components/CaptionsPanel.tsx");
+  assert.match(panel, /usePanelMenuSource\("captions", \[\{ key: "auto-caption", label: "Auto-caption a video…", disabled: c\.autoCaptionBusy \|\| !c\.hasCampaign, onSelect: c\.onAutoCaptionPick \}\]\)/);
+  assert.match(read("modules/layout/components/PanelGroup.tsx"), /usePanelMenuFor\(activeDef\?\.id\)[\s\S]*\.\.\.panelItems/);
   const busy = html({ autoCaptionBusy: true, autoCaptionStatus: "Timing words" });
   assert.match(busy, /Timing words/);
   assert.doesNotMatch(html({}), /Timing words/);

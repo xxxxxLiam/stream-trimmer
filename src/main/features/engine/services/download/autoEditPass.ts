@@ -30,17 +30,19 @@ export function hasAutoEditWork(autoEdit: DownloadCtx["autoEdit"]): boolean {
 }
 
 /**
- * Word-timing brief step 5 fallback: true when the renderer asked for pause cuts and/or captions
- * but couldn't compute them itself (no reliable word timing — PR #365's gap), so it sent the raw
- * settings instead. Migrating clips that ALREADY have reliable caption timing onto whisper-first
- * too (so repeat-cuts can run on them, per the brief's "every auto-edited clip" card) is a
- * separate, larger follow-up — see this file's header comment and the PR this shipped in.
+ * Word-timing brief step 5: true whenever this clip should get Clipr's own Whisper timing.
+ * Pause cuts (Natural/Tight) always trigger it — Liam's card decided EVERY auto-edited clip with
+ * pause cuts on gets Clipr's own timing, specifically so repeat/false-start/filler cuts can run
+ * on a clip whose caption timing was already perfectly fine, not only ones lacking reliable
+ * timing (PR #365's original gap). Captions-only (no pause cuts) still only falls back to a
+ * Whisper run when the renderer genuinely couldn't compute them itself — there's no repeat-cut
+ * upside to re-timing a clip that only wants already-well-timed captions burned in.
  */
-function needsAudioFallback(autoEdit: DownloadCtx["autoEdit"]): boolean {
+function needsAudioTiming(autoEdit: DownloadCtx["autoEdit"]): boolean {
   if (!autoEdit) return false;
-  const wantsPauseCuts = Boolean(autoEdit.pauseSetting) && autoEdit.pauseSetting !== "off" && !autoEdit.keptRanges?.length;
-  const wantsCaptions = Boolean(autoEdit.captionsOn) && !autoEdit.captionsAss;
-  return wantsPauseCuts || wantsCaptions;
+  const pauseCutsOn = Boolean(autoEdit.pauseSetting) && autoEdit.pauseSetting !== "off";
+  const wantsCaptionsFallback = Boolean(autoEdit.captionsOn) && !autoEdit.captionsAss;
+  return pauseCutsOn || wantsCaptionsFallback;
 }
 
 /**
@@ -52,12 +54,17 @@ export async function applyAutoEdit(ctx: DownloadCtx, ws: Workspace): Promise<vo
   const { autoEdit, jobId, job, trackChild, totalSec, ext } = ctx;
   const { clipDir, outputPath } = ws;
 
-  // Step 5 fallback: time the downloaded clip's own audio with whisper-cli when the renderer
-  // couldn't compute cuts/captions itself. Never throws — a missing/failing whisper-cli falls
-  // back further to step 8's cruder ffmpeg silencedetect-based pause cut (captions still skip,
-  // with PR #365's existing plain-words warning explaining why), not a failed download.
+  // Step 5: times the downloaded clip's own audio with whisper-cli whenever pause cuts are on
+  // (every auto-edited clip, per Liam's card — not only ones lacking reliable caption timing),
+  // or captions were asked for but the renderer couldn't compute them itself. When the renderer
+  // already sent transcriptWords (reliable timing), the run is aligned against them so the
+  // caption's own spelling wins while Whisper's timing and repeat-cut detection still apply.
+  // Never throws — a missing/failing whisper-cli keeps whatever the renderer already computed
+  // (if any), or falls back further to step 8's cruder ffmpeg silencedetect-based pause cut when
+  // there was nothing to fall back to (captions still skip, with PR #365's existing plain-words
+  // warning explaining why) — never a failed download, and never worse than today's result.
   let effectiveAutoEdit = autoEdit;
-  if (needsAudioFallback(autoEdit)) {
+  if (needsAudioTiming(autoEdit)) {
     publishProgress(jobId, { phase: "processing", percent: 99, message: "Timing words", step: { name: "Timing words", index: 1, total: 1 } });
     const fromAudio = await computeAutoEditFromAudio(outputPath, clipDir, totalSec, {
       pauseSetting: autoEdit!.pauseSetting,
@@ -65,11 +72,16 @@ export async function applyAutoEdit(ctx: DownloadCtx, ws: Workspace): Promise<vo
       captionChars: autoEdit!.captionChars,
       captionWords: autoEdit!.captionWords,
       vertical: autoEdit!.vertical,
+      transcriptWords: autoEdit!.transcriptWords,
     });
     if (fromAudio) {
       effectiveAutoEdit = { ...autoEdit, keptRanges: fromAudio.keptRanges ?? autoEdit!.keptRanges, captionsAss: fromAudio.captionsAss ?? autoEdit!.captionsAss };
       ctx.autoEditWords = fromAudio.words; // step 7: saved with the clip for "Send to an editor" to reuse later.
-    } else {
+    } else if (!autoEdit!.keptRanges?.length && !autoEdit!.captionsAss) {
+      // Nothing usable existed before this attempt (the original gap) — fall back to a cruder
+      // pause cut rather than nothing. When the renderer HAD already computed good keptRanges/
+      // captionsAss (the "every clip" case, re-timing on top of an already-working result),
+      // keep those as-is instead — a failed re-time must never leave a clip worse off than before.
       const setting = autoEdit!.pauseSetting;
       if (setting && setting !== "off") {
         const viaSilence = await silenceCutRanges(resolvedFfmpeg as string, outputPath, totalSec, setting);

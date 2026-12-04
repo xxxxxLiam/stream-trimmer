@@ -95,15 +95,21 @@ export const downloadSchema = z.object({
       // Item 6: crop to vertical. Runs engine-side (face detection + crop render) on the
       // finished file; nothing to remap renderer-side, unlike keptRanges/captionsAss.
       vertical: z.boolean().optional(),
-      // Word-timing brief, step 5 fallback: the renderer's own settings, sent alongside whatever
-      // it could compute above. When the transcript had no reliable word timing (PR #365's gap),
-      // keptRanges/captionsAss above are absent even though cutting/captions were asked for — the
-      // engine then times the downloaded clip's own audio itself (whisper-cli) and computes them
-      // post-download instead. Ignored once keptRanges/captionsAss already carry real work.
+      // Word-timing brief, step 5: the renderer's own settings, sent alongside whatever it could
+      // compute above. Liam's card decided EVERY auto-edited clip with pause cuts on gets Clipr's
+      // own Whisper timing (not only clips lacking reliable caption timing, PR #365's original
+      // gap), so the engine always re-times when pauseSetting is on, using these to know what to
+      // compute and (via transcriptWords below) how to keep the caption's own spelling.
       pauseSetting: z.enum(["off", "natural", "tight"]).optional(),
       captionsOn: z.boolean().optional(),
       captionChars: z.number().optional(),
       captionWords: z.number().optional(),
+      // The caption's own timed words, in order, when the transcript already gave reliable
+      // timing — lets the engine align its Whisper run against them (captionWhisperAlign.ts) so
+      // the caption's spelling wins while Whisper's timing and repeat/filler detection still run.
+      // Absent when the transcript had no reliable timing of its own (nothing to align against;
+      // the engine uses Whisper's own words directly).
+      transcriptWords: z.array(z.object({ text: z.string(), start: z.number(), end: z.number() })).optional(),
     })
     .optional(),
 }).refine(
