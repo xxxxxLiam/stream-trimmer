@@ -50,6 +50,10 @@ export function sendClip(ctx: DownloadCtx, ws: Workspace, lowQuality: DeliveryRe
         size: stat.size,
         segments: segCount,
         ...(ctx.joinMethod ? { joinMethod: ctx.joinMethod } : {}),
+        // Word-timing brief step 7: only present when applyAutoEdit had to time this clip's own
+        // audio itself (no reliable timing from the renderer's transcript). "Send to an editor"
+        // can place these as editable Final Cut pieces later instead of re-deriving them.
+        ...(ctx.autoEditWords?.length ? { autoEditWords: ctx.autoEditWords } : {}),
         ...(lowQuality
           ? {
               warning: {

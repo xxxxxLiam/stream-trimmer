@@ -16,7 +16,7 @@ import { buildCaptionAss } from "../../../../../common/utils/burnCaptionAss";
 import { GLOW_CAPTION_STYLE } from "../../../../../common/utils/burnCaptionStyle";
 import { splitCaptions } from "../../../../../common/utils/captionSplit";
 import { clampChars, clampWords } from "../../../../../common/utils/captionLimits";
-import { childEnv, resolvedFfmpeg } from "../binaries";
+import { childEnv, resolveFfmpegPathNow } from "../binaries";
 import { rememberChild } from "../childRegistry";
 import { probeDurationSec, probeVideoDimensions, runProcess } from "../segments";
 import { renderAutoEdit } from "../download/autoEditRender";
@@ -59,7 +59,8 @@ export type AutoCaptionStepListener = (label: string) => void;
 export async function autoCaptionUpload(input: AutoCaptionUploadInput, onStep?: AutoCaptionStepListener): Promise<AutoCaptionUploadResult> {
   if (!fs.existsSync(input.sourcePath)) throw new Error("That video could not be found. It may have moved.");
   if (!isSupportedAutoCaptionVideo(input.sourcePath)) throw new Error("Auto-caption takes an MP4 or MOV video.");
-  if (!resolvedFfmpeg) throw new Error("ffmpeg isn't available, so Clipr can't read or caption this video.");
+  const ffmpegBin = resolveFfmpegPathNow();
+  if (!ffmpegBin) throw new Error("ffmpeg isn't available, so Clipr can't read or caption this video.");
 
   fs.mkdirSync(input.destDir, { recursive: true });
   const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "clipr-auto-caption-"));
@@ -69,21 +70,21 @@ export async function autoCaptionUpload(input: AutoCaptionUploadInput, onStep?: 
     if (words.length === 0) throw new Error("Clipr couldn't make out any words in this video's audio, so there's nothing to caption.");
 
     const captions = splitCaptions(words, { maxChars: clampChars(input.captionChars), maxWords: clampWords(input.captionWords) });
-    const dims = probeVideoDimensions(resolvedFfmpeg, input.sourcePath);
+    const dims = probeVideoDimensions(ffmpegBin, input.sourcePath);
     if (!dims) throw new Error("Could not read this video's frame size.");
     const assPath = path.join(workDir, "auto-caption.ass");
     fs.writeFileSync(assPath, buildCaptionAss(captions, GLOW_CAPTION_STYLE, dims), "utf8");
 
-    const duration = probeDurationSec(resolvedFfmpeg, input.sourcePath);
+    const duration = probeDurationSec(ffmpegBin, input.sourcePath);
     if (!duration) throw new Error("Could not read this video's length.");
 
     const outputPath = uniqueCaptionedOutputPath(input.destDir, path.basename(input.sourcePath));
-    const run = (args: string[]) => runProcess(resolvedFfmpeg as string, args, childEnv(), rememberChild);
+    const run = (args: string[]) => runProcess(ffmpegBin, args, childEnv(), rememberChild);
     await renderAutoEdit(
       { file: input.sourcePath, keptRanges: [{ start: 0, end: duration }], assPath },
       outputPath,
       workDir,
-      { run, probeDuration: (file) => probeDurationSec(resolvedFfmpeg as string, file), log: (m) => console.log(`[server] auto-caption ${m}`) },
+      { run, probeDuration: (file) => probeDurationSec(ffmpegBin, file), log: (m) => console.log(`[server] auto-caption ${m}`) },
       onStep,
     );
     return { outputPath };

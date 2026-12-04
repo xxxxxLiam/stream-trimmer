@@ -15,6 +15,7 @@ import { closedPanels } from "../utils/panelLayout";
 import { getPanel } from "../utils/panelRegistry";
 import type { MenuItem } from "./PopoverMenu";
 import { useCopyListFor } from "../hooks/copyListStore";
+import { usePanelMenuFor } from "../hooks/panelMenuStore";
 import { IconCopy, IconSaveFile } from "../../../shared/components/rowIcons";
 import { IconSelect } from "../../../shared/components/PanelIcons";
 import { clipCountText as countText } from "../../../shared/utils/clipListText";
@@ -101,8 +102,12 @@ export default function PanelGroup({ group }: { group: "left" | "right" }) {
         ...(selectItems.length > 0 ? [{ kind: "separator", key: "sep-list" } as MenuItem, ...selectItems] : []),
       ]
     : [];
+  // Rows a panel adds itself (Captions: Auto-caption a video…) sit in this same header menu, after the list rows.
+  const panelItems = usePanelMenuFor(activeDef?.id);
   const menuItems: MenuItem[] = [
     ...listItems,
+    ...(listItems.length > 0 && panelItems.length > 0 ? [{ kind: "separator", key: "sep-panel" } as MenuItem] : []),
+    ...panelItems,
   ];
 
   return (
