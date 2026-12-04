@@ -122,16 +122,26 @@ test("word-timing step 5 fallback: pauseSetting with no keptRanges tries to time
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test("negative control: needsAudioFallback only fires when settings ask for work the renderer didn't already compute — a clip with real keptRanges never re-triggers it", async () => {
+test("every auto-edited clip with pause cuts on re-times via Whisper, even one the renderer already cut well — but a failed/unbundled re-time never leaves the clip worse off than the renderer's own good result", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "auto-edit-pass-"));
   const outputPath = makeRealClip(dir);
   // Same pauseSetting as the fallback test above, but this time keptRanges ALREADY carries real
-  // work (as if the renderer's own transcript had reliable timing) — must take the normal path
-  // (the real ffmpeg cut), not try (and fail) to run whisper-cli, which isn't bundled here.
+  // work (as if the renderer's own transcript had reliable timing) — Liam's card means this now
+  // STILL attempts a Whisper re-time (so repeat-cuts could run on it too), but since whisper-cli
+  // isn't bundled in this sandbox, the attempt fails and must fall back to the renderer's own
+  // already-good keptRanges, not a cruder/worse silencedetect guess.
   const ctx = fakeCtx({ autoEdit: { pauseSetting: "natural", keptRanges: [{ start: 0, end: 1 }, { start: 2, end: 4 }] } });
+  // Capture every progress message published during the run (more happen after it, since the
+  // real cut still proceeds) — a fake SSE client is the only way getOrCreateJob exposes history.
+  const seen: (string | undefined)[] = [];
+  const fakeClient = { write: (chunk: string) => seen.push(/"message":"([^"]*)"/.exec(chunk)?.[1]) } as unknown as import("express").Response;
+  getOrCreateJob(ctx.jobId).clients.add(fakeClient);
   await applyAutoEdit(ctx, fakeWorkspace(dir, outputPath));
+  // Confirms the re-time was actually ATTEMPTED (this is the behavior change under test, not just
+  // that the end result happens to match the old "never triggers" assumption).
+  assert.ok(seen.includes("Timing words"), `expected a "Timing words" step among ${JSON.stringify(seen)}`);
   const duration = probeDurationSec(resolvedFfmpeg as string, outputPath);
-  assert.ok(duration !== undefined && Math.abs(duration - 3) < 0.3, `expected the real cut (~3s) to have run, got ${duration}`);
+  assert.ok(duration !== undefined && Math.abs(duration - 3) < 0.3, `expected the renderer's own cut (~3s) preserved, got ${duration}`);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 

@@ -8,9 +8,15 @@ const lines = [{ start: 0, end: 4, text: "hello there general kenobi", words: [w
 
 test("pauses cut: kept ranges come back on the joined clip's own timeline", () => {
   const p = buildAutoEditPayload({ transcript: lines, sections: [{ start: 0, end: 4 }], pauseSetting: "natural", captionsOn: false });
-  // pauseSetting is always carried alongside real work now (word-timing brief step 5): the
-  // engine ignores it once keptRanges already carries real cuts, as here.
-  assert.deepEqual(p, { keptRanges: [{ start: 0, end: 1.1 }, { start: 2.9, end: 4 }], pauseSetting: "natural" });
+  // pauseSetting and the transcript's own timed words are always carried alongside real work now
+  // (word-timing brief step 5): every auto-edited clip with pause cuts on also gets a Whisper
+  // re-time engine-side, aligned against these words, so repeat-cuts can run even on a clip this
+  // function already cut perfectly well itself.
+  assert.deepEqual(p, {
+    keptRanges: [{ start: 0, end: 1.1 }, { start: 2.9, end: 4 }],
+    pauseSetting: "natural",
+    transcriptWords: [w("hello", 0, 0.5), w("there", 0.5, 1), w("general", 3, 3.5), w("kenobi", 3.5, 4)],
+  });
 });
 
 test("two sections: the second section's ranges sit after the first's length", () => {

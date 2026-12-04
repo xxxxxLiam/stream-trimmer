@@ -23,6 +23,7 @@ import { splitCaptions } from "../../../../../common/utils/captionSplit";
 import { buildCaptionAss } from "../../../../../common/utils/burnCaptionAss";
 import { GLOW_CAPTION_STYLE } from "../../../../../common/utils/burnCaptionStyle";
 import { clampChars, clampWords } from "../../../../../common/utils/captionLimits";
+import { alignCaptionToWhisper } from "../../../../../common/utils/captionWhisperAlign";
 import { runWhisperOnVideo } from "./whisperRunner";
 import type { TimedWord } from "./whisperJson";
 
@@ -33,6 +34,14 @@ export interface AutoEditAudioSettings {
   captionWords?: number;
   /** Whether this clip also gets a vertical crop — captions must be built against ITS canvas (1080x1920), not the original 1920x1080, same reasoning as autoEditPayload.ts's VERTICAL_CANVAS: a caption built for the wrong canvas can land outside the cropped frame. */
   vertical?: boolean;
+  /**
+   * The transcript's own timed words, when it already had reliable timing (schemas.ts's matching
+   * field). When present, this run's Whisper words are aligned against them
+   * (captionWhisperAlign.ts) so the caption keeps the transcript's own spelling while Whisper's
+   * timing and its repeat/false-start/filler detection still run — the "every auto-edited clip"
+   * card, not only ones lacking reliable timing. Absent: Whisper's own words are used as-is.
+   */
+  transcriptWords?: TimedWord[];
 }
 
 export interface AutoEditFromAudioResult {
@@ -88,6 +97,7 @@ export async function computeAutoEditFromAudio(
     return undefined;
   }
   if (words.length === 0) return undefined;
+  if (settings.transcriptWords?.length) words = alignCaptionToWhisper(settings.transcriptWords, words);
 
   const fullRange = { start: 0, end: totalSec };
   const pauseCuts = pauseCutRanges(words, pauseSetting, fullRange);
