@@ -17,7 +17,16 @@ import { splitCaptions } from "../../../../common/utils/captionSplit";
 import { applyPauseCuts, type PauseSetting } from "./pauseCuts";
 import { captionWordsInRanges, type TimeRange } from "./transcriptWords";
 
-export type AutoEditPayload = { keptRanges?: TimeRange[]; captionsAss?: string; vertical?: boolean };
+export type AutoEditPayload = {
+  keptRanges?: TimeRange[];
+  captionsAss?: string;
+  vertical?: boolean;
+  /** Word-timing brief step 5 fallback — see schemas.ts's matching fields. */
+  pauseSetting?: PauseSetting;
+  captionsOn?: boolean;
+  captionChars?: number;
+  captionWords?: number;
+};
 
 /** The finished video's frame, which the ASS lays out against (libass scales it to the real size). */
 const CANVAS = { width: 1920, height: 1080 };
@@ -72,5 +81,14 @@ export function buildAutoEditPayload(opts: {
     if (captions.length > 0) out.captionsAss = buildCaptionAss(captions, GLOW_CAPTION_STYLE, opts.verticalOn ? VERTICAL_CANVAS : CANVAS);
   }
   if (opts.verticalOn) out.vertical = true;
-  return out.keptRanges || out.captionsAss || out.vertical ? out : undefined;
+  // Sent even when this function couldn't compute real cuts/captions itself (no reliable word
+  // timing), so the engine knows to time the downloaded clip's own audio and compute them there
+  // instead, rather than silently doing nothing (the gap PR #365 flagged).
+  if (setting !== "off") out.pauseSetting = setting;
+  if (opts.captionsOn) {
+    out.captionsOn = true;
+    out.captionChars = opts.captionChars;
+    out.captionWords = opts.captionWords;
+  }
+  return out.keptRanges || out.captionsAss || out.vertical || out.pauseSetting || out.captionsOn ? out : undefined;
 }

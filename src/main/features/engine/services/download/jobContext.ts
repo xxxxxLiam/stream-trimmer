@@ -49,6 +49,14 @@ export interface DownloadCtx extends DownloadRequest {
   runStderrRaw: string;
   verifiedSource: string | null;
   joinMethod: "copy" | "reencode" | null;
+  /**
+   * Word-timing brief step 7: the words whisper-cli actually timed, when `applyAutoEdit` had to
+   * run it itself (no reliable timing from the renderer's own transcript) — carried to the
+   * "path"-delivery response so the desktop app can save them with the clip for "Send to an
+   * editor" to place as editable pieces later, instead of re-deriving them. Undefined whenever
+   * the renderer's own (YouTube-caption-timed) ranges/captions were used instead.
+   */
+  autoEditWords?: import("../wordTiming/whisperJson").TimedWord[];
 }
 
 export function createDownloadCtx(req: Request, res: Response, input: DownloadRequest): DownloadCtx {
