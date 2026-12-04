@@ -6,7 +6,7 @@
  */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { decodeBestFace, decodeFaces, pickFace, YUNET_INPUT_SIZE, type FaceDetection, type YunetOutputs, type YunetStrideOutputs } from "./yunetDecode";
+import { decodeBestFace, decodeFaces, pickFace, suppressOverlapping, YUNET_INPUT_SIZE, type FaceDetection, type YunetOutputs, type YunetStrideOutputs } from "./yunetDecode";
 
 // Backing arrays are Float32Array (as the real model's outputs are), so values written as a JS
 // double get rounded to float32 precision on the way in — compare with a float32-sized tolerance.
@@ -17,7 +17,17 @@ function closeTo(actual: number, expected: number) {
 function emptyStride(stride: number): YunetStrideOutputs {
   const grid = YUNET_INPUT_SIZE / stride;
   const n = grid * grid;
-  return { cls: new Float32Array(n), obj: new Float32Array(n), bbox: new Float32Array(n * 4) };
+  return { cls: new Float32Array(n), obj: new Float32Array(n), bbox: new Float32Array(n * 4), kps: new Float32Array(n * 10) };
+}
+
+/** Sets cell (r,c)'s 5 landmark offsets, each [dx,dy] — e.g. [[rightEyeDx,rightEyeDy], ...]. */
+function setKps(s: YunetStrideOutputs, grid: number, r: number, c: number, offsets: readonly [number, number][]) {
+  const idx = r * grid + c;
+  const ki = idx * 10;
+  offsets.forEach(([dx, dy], p) => {
+    s.kps![ki + p * 2] = dx;
+    s.kps![ki + p * 2 + 1] = dy;
+  });
 }
 
 function emptyOutputs(): YunetOutputs {
@@ -109,4 +119,59 @@ test("pickFace with a previous center picks the NEAREST candidate, even when it 
   const right = face(900, 100, 0.6); // lower score, but right where the previous sample was
   assert.equal(pickFace([left, right], { cx: 880, cy: 100 }), right);
   assert.equal(pickFace([left, right], { cx: 120, cy: 100 }), left);
+});
+
+test("decodeFaces decodes the 5 landmarks (right eye, left eye, nose, right mouth, left mouth) the same way as bbox's own cx/cy", () => {
+  const out = emptyOutputs();
+  // stride 16, grid 40x40, cell (row 10, col 5) — same cell/stride as the single-cell test above.
+  setCell(out[16], 40, 10, 5, 0.9, 0.9, 0.25, -0.1);
+  setKps(out[16], 40, 10, 5, [
+    [-0.1, -0.1], // right eye
+    [0.1, -0.1], // left eye
+    [0, 0], // nose tip
+    [-0.08, 0.1], // right mouth corner
+    [0.08, 0.1], // left mouth corner
+  ]);
+  const [face0] = decodeFaces(out, 0.5);
+  assert.ok(face0.landmarks, "landmarks should decode when the stride's kps tensor is set");
+  const [rightEye, leftEye, nose, rightMouth, leftMouth] = face0.landmarks!;
+  closeTo(rightEye.x, (5 - 0.1) * 16);
+  closeTo(rightEye.y, (10 - 0.1) * 16);
+  closeTo(leftEye.x, (5 + 0.1) * 16);
+  closeTo(nose.x, 5 * 16);
+  closeTo(nose.y, 10 * 16);
+  closeTo(rightMouth.x, (5 - 0.08) * 16);
+  closeTo(rightMouth.y, (10 + 0.1) * 16);
+  closeTo(leftMouth.x, (5 + 0.08) * 16);
+});
+
+test("decodeFaces leaves landmarks undefined when a stride's kps tensor isn't supplied (center-only callers unaffected)", () => {
+  const out = emptyOutputs();
+  setCell(out[16], 40, 10, 5, 0.9, 0.9, 0, 0);
+  delete (out[16] as { kps?: Float32Array }).kps;
+  const [face0] = decodeFaces(out, 0.5);
+  assert.equal(face0.landmarks, undefined);
+});
+
+function fd(cx: number, cy: number, score: number): FaceDetection {
+  return { cx, cy, score };
+}
+
+test("suppressOverlapping collapses a tight cluster of nearby detections (one real face's own adjacent grid cells) down to its single highest-scoring member", () => {
+  const cluster = [fd(100, 100, 0.8), fd(102, 101, 0.9), fd(99, 103, 0.85)];
+  const result = suppressOverlapping(cluster, 60);
+  assert.equal(result.length, 1);
+  assert.equal(result[0].score, 0.9);
+});
+
+test("two real faces far apart each keep their own detection", () => {
+  const faces = [fd(100, 100, 0.9), fd(500, 100, 0.85)];
+  const result = suppressOverlapping(faces, 60);
+  assert.equal(result.length, 2, "two faces hundreds of pixels apart must not be merged into one");
+});
+
+test("negative control: without suppression (or too small a distance), the same tight cluster this brief's multi-track code depends on stays as several separate 'faces' instead of collapsing to one — exactly the bug a real two-person clip hit", () => {
+  const cluster = [fd(100, 100, 0.8), fd(102, 101, 0.9), fd(99, 103, 0.85)];
+  const unsuppressed = suppressOverlapping(cluster, 0); // distance 0 never merges anything
+  assert.equal(unsuppressed.length, 3, "with no effective suppression, one real face still looks like three candidates");
 });
