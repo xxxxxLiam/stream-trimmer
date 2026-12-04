@@ -45,25 +45,58 @@ function isSpecialToken(text: string): boolean {
 /**
  * BPE token pieces back into whole words: a piece starting with whitespace begins a new word
  * (whisper.cpp's tokenizer marks a word boundary this way); anything else continues the word
- * before it. Tokens with no offsets, or special tokens, are dropped.
+ * before it. Special tokens are dropped outright.
+ *
+ * A token missing `offsets` (whisper.cpp omits it when that one token's own timing wasn't
+ * resolved — see cli.cpp's `output_json`, which only writes "offsets" when a token's t0/t1 are
+ * both valid) must still start a new word when it carries the leading-space marker: the word
+ * boundary comes from the token's TEXT, not from whether whisper.cpp could time it. Deciding the
+ * boundary by offset-presence instead (the previous bug here) let an offset-less word's own
+ * leading-space token get skipped entirely, so a LATER continuation piece of that same word (one
+ * that does carry a timestamp, often well after the previous word actually ended) was wrongly
+ * read as still continuing the PREVIOUS word — stretching that previous word's `end` forward by
+ * however far ahead that continuation's timestamp was, which both merges two words' text together
+ * wrong and (via `captionSplit.ts`'s pause-based line breaks, which compare a word's `end` to the
+ * next word's `start`) can suppress a real pause long enough to glue several real words into one
+ * oversized caption — a plausible mechanism for Liam's "captions are very long" report, though it
+ * could not be reproduced against a live transcription here (see the file header).
+ *
+ * A word that never gets a single timestamped token is dropped (nothing to time it with) —
+ * same conservative behavior as before, just without corrupting an unrelated word to get there.
  */
 function mergeTokensIntoWords(tokens: readonly WhisperJsonToken[]): TimedWord[] {
   const words: TimedWord[] = [];
+  let text = "";
+  let start: number | null = null;
+  let end: number | null = null;
+  let open = false;
+
+  const flush = () => {
+    const cleaned = text.trim();
+    if (open && cleaned && start !== null && end !== null) words.push({ text: cleaned, start, end });
+    text = "";
+    start = null;
+    end = null;
+    open = false;
+  };
+
   for (const t of tokens) {
-    if (!t.offsets || isSpecialToken(t.text)) continue;
+    if (isSpecialToken(t.text)) continue;
     const cleaned = t.text.trim();
     if (!cleaned) continue;
-    const start = t.offsets.from / 1000;
-    const end = t.offsets.to / 1000;
-    const startsNewWord = words.length === 0 || /^\s/.test(t.text);
-    if (startsNewWord) {
-      words.push({ text: cleaned, start, end });
-    } else {
-      const last = words[words.length - 1];
-      last.text += cleaned;
-      last.end = Math.max(last.end, end);
+    if (!open || /^\s/.test(t.text)) {
+      flush();
+      open = true;
+    }
+    text += cleaned;
+    if (t.offsets) {
+      const s = t.offsets.from / 1000;
+      const e = t.offsets.to / 1000;
+      start = start === null ? s : Math.min(start, s);
+      end = end === null ? e : Math.max(end, e);
     }
   }
+  flush();
   return words;
 }
 
