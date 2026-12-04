@@ -7,6 +7,7 @@
  */
 import type { CookieBrowser } from "../constants/cookieBrowsers";
 import type { BurnCaptionStyle } from "../utils/burnCaptionStyle";
+import type { CaptionStyle } from "../utils/captionLook";
 import type { FcpLookFileResult } from "../types/fcpLook";
 import type { CookieCheck, ImportVerified, SignInSignal } from "../types/signIn";
 import type { RestartToUpdateResult, UpdateReady, VersionGateStatus } from "../types/updates";
@@ -55,10 +56,14 @@ export interface ElectronAPI {
     captionWords?: number;
     /** The campaign's chosen look, when it isn't Glow Caption (the default the engine falls back to). */
     burnCaptionStyle?: BurnCaptionStyle;
-    /** "finalcut": write only an .srt beside the source video, no re-rendered video — for a video
+    /** "finalcut": write only an .srt (plus an .fcpxml of styled titles when `captionStyle` is a
+     * real uploaded Final Cut style) beside the source video, no re-rendered video — for a video
      * already edited in an open Final Cut project. Omitted (or anything else): burn into a copy. */
     mode?: "finalcut";
-  }) => Promise<{ ok: true; outputPath: string } | { ok: false; error: string }>;
+    /** The campaign's chosen caption style, "finalcut" mode only. Omitted, or a built-in/`.moti`
+     * look with no Final Cut title XML of its own: only the .srt is written, same as before. */
+    captionStyle?: CaptionStyle;
+  }) => Promise<{ ok: true; outputPath: string; fcpxmlPath?: string } | { ok: false; error: string }>;
   /** Each named step ("Timing words", "Adding captions", ...) as auto-caption runs. */
   onAutoCaptionProgress?: (cb: (payload: { label: string }) => void) => () => void;
   /** A dragged file's real filesystem path (for a drop target that needs the path, not the contents). */

@@ -27,6 +27,21 @@ export interface CaptionStyle {
 
 export type CaptionStyleResult = { ok: true; style: CaptionStyle } | { ok: false; message: string };
 
+/** Narrow runtime check for a value crossing an IPC boundary claiming to be a CaptionStyle. */
+export function isCaptionStyle(v: unknown): v is CaptionStyle {
+  if (!v || typeof v !== "object") return false;
+  const s = v as Record<string, unknown>;
+  return (
+    typeof s.version === "string" &&
+    typeof s.effect === "string" &&
+    typeof s.title === "string" &&
+    typeof s.role === "string" &&
+    typeof s.lane === "string" &&
+    Array.isArray(s.found) &&
+    s.found.every((x) => typeof x === "string")
+  );
+}
+
 const NOT_AN_EXPORT =
   "That does not look like a Final Cut XML export. In Final Cut choose File, then Export XML, and choose that file here.";
 const NO_CAPTION =
