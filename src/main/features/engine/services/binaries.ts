@@ -330,6 +330,38 @@ export const resolvedWhisperModel = resolveModelFile("ggml-base.en-q5_1.bin");
 export const resolvedWhisperVadModel = resolveModelFile("ggml-silero-v5.1.2.bin");
 export const whisperModelOk = Boolean(whisperCliOk && resolvedWhisperModel);
 
+// --- Fresh-at-call-time resolution, for consumers outside the engine process ---
+//
+// Everything above this point is a module-level const, computed ONCE when this file is first
+// evaluated. That is safe for every consumer inside the engine itself: the engine is a separate
+// esbuild bundle (out/main/engine.cjs, see engineHost.ts's header comment) that is `require()`d
+// lazily, only AFTER `startBackend()` has set `process.env.ELECTRON_RESOURCES`.
+//
+// It is NOT safe for an IPC handler living in `src/main/ipc/`: that code is part of the Electron
+// MAIN bundle (`scripts/build-main.cjs`, entry `src/main/index.ts`), which `import`s this very
+// file statically — so its top-level consts run the moment the main bundle loads, which is before
+// `app.whenReady()`'s callback calls `registerHandlers()` and then `startBackend()`
+// (`src/main/index.ts`: `registerHandlers()` must precede `startBackend()` so no IPC message races
+// the backend's own startup). At that point `process.env.ELECTRON_RESOURCES` is still unset, so
+// `resolvedFfmpeg`/`resolvedWhisperCli`/`resolvedWhisperModel`/`resolvedWhisperVadModel` above get
+// frozen as null forever in the main bundle's copy of this module — "ffmpeg isn't available" even
+// though the SAME binary is right there and the engine's own copy resolves it fine a moment later.
+//
+// These re-run the same lazy lookups fresh on every call instead, so any `src/main/ipc/*` handler
+// gets the real, current path regardless of when it first imports this module. Prefer these from
+// any file under `src/main/ipc/` or `src/main/features/engine/services/wordTiming/`'s IPC-facing
+// entry points; the engine-internal consumers above are unaffected and unchanged.
+export function resolveFfmpegPathNow(): string | null {
+  return packagedBinary("ffmpeg") || devFfmpegFallback();
+}
+export function resolveWhisperCliPathNow(): string | null {
+  const dir = resolveBinDir();
+  return packagedBinary("whisper-cli") ?? (dir ? path.join(dir, process.platform === "win32" ? "whisper-cli.exe" : "whisper-cli") : null);
+}
+export function resolveWhisperModelPathsNow(): { model: string | null; vad: string | null } {
+  return { model: resolveModelFile("ggml-base.en-q5_1.bin"), vad: resolveModelFile("ggml-silero-v5.1.2.bin") };
+}
+
 // Read the actual video height / audio bitrate of a produced file by parsing
 // `ffmpeg -i <file>` stream info (ffprobe is not part of the bundled binaries).
 export function probeDelivered(

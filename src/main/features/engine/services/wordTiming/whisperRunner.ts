@@ -9,7 +9,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { childEnv, resolvedFfmpeg, resolvedWhisperCli, resolvedWhisperModel, resolvedWhisperVadModel, whisperModelOk } from "../binaries";
+import { childEnv, resolveFfmpegPathNow, resolveWhisperCliPathNow, resolveWhisperModelPathsNow } from "../binaries";
 import { rememberChild } from "../childRegistry";
 import { runProcess } from "../segments";
 import { parseWhisperWords, type TimedWord, type WhisperJsonOutput } from "./whisperJson";
@@ -20,8 +20,9 @@ function extractAudioArgs(source: string, outWav: string): string[] {
 
 /** Extracts `source`'s audio to a 16kHz mono 16-bit WAV at `outWav`. Throws a plain-words error on failure. */
 export async function extractAudioWav(source: string, outWav: string): Promise<void> {
-  if (!resolvedFfmpeg) throw new Error("ffmpeg isn't available, so Clipr can't read this video's audio.");
-  const { code, stderr } = await runProcess(resolvedFfmpeg, extractAudioArgs(source, outWav), childEnv(), rememberChild);
+  const ffmpegBin = resolveFfmpegPathNow();
+  if (!ffmpegBin) throw new Error("ffmpeg isn't available, so Clipr can't read this video's audio.");
+  const { code, stderr } = await runProcess(ffmpegBin, extractAudioArgs(source, outWav), childEnv(), rememberChild);
   if (code !== 0 || !fs.existsSync(outWav)) {
     const tail = stderr.trim().split(/\r?\n/).slice(-6).join("\n");
     throw new Error(tail || `ffmpeg could not read this video's audio (exit ${code}).`);
@@ -42,8 +43,10 @@ export interface WhisperDeps {
 
 /** The real bundled whisper-cli + its production model, as binaries.ts resolved them. */
 function defaultDeps(): WhisperDeps | null {
-  if (!whisperModelOk || !resolvedWhisperCli || !resolvedWhisperModel) return null;
-  return { whisperBin: resolvedWhisperCli, modelPath: resolvedWhisperModel, vadModelPath: resolvedWhisperVadModel };
+  const whisperBin = resolveWhisperCliPathNow();
+  const { model, vad } = resolveWhisperModelPathsNow();
+  if (!whisperBin || !model) return null;
+  return { whisperBin, modelPath: model, vadModelPath: vad };
 }
 
 /**
