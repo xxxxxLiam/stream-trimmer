@@ -410,9 +410,14 @@ async function bundleWhisperCli() {
   if (res.status !== 0) throw new Error(`cmake --build failed for whisper-cli (${res.status})`);
 
   const outName = platform === "win32" ? "whisper-cli.exe" : "whisper-cli";
-  const built = path.join(cloneDir, "build", "bin", outName);
-  if (!fs.existsSync(built)) {
-    throw new Error(`Expected ${built} after the build but it is not there.`);
+  // Single-config generators (Makefiles, Ninja: macOS, Linux) write build/bin/<exe>; Visual
+  // Studio's multi-config generator (Windows) nests it one level deeper in build/bin/Release/.
+  const built = [
+    path.join(cloneDir, "build", "bin", outName),
+    path.join(cloneDir, "build", "bin", "Release", outName),
+  ].find((p) => fs.existsSync(p));
+  if (!built) {
+    throw new Error(`Expected ${outName} under ${path.join(cloneDir, "build", "bin")} after the build but it is not there.`);
   }
   const dst = path.join(outDir, outName);
   fs.copyFileSync(built, dst);
