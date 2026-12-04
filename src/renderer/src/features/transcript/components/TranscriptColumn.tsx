@@ -25,7 +25,7 @@ import {
 } from "react";
 import { useCampaign } from "../../campaigns/hooks/CampaignContext";
 import { useClipperContext } from "../../../modules/clipper/hooks/ClipperContext";
-import { formatTimestamp, parseTimestamp } from "../../../shared/utils/clip";
+import { formatTimestamp, parseTimestamp, type TranscriptLine } from "../../../shared/utils/clip";
 import { formatClock } from "../../../shared/utils/clock";
 import { useSegmentsState } from "../../../shared/hooks/useSegmentsState";
 import {
@@ -108,6 +108,21 @@ function highlight(text: string, q: string): ReactNode {
  */
 export function pickActiveMatch<T>(matches: readonly T[], active: number): T | null {
   return active >= 0 && active < matches.length ? matches[active] : null;
+}
+
+/**
+ * Pause cuts, captions and punch-in zooms all need per-word times (fcpxml.ts, autoEditPayload.ts);
+ * a video whose only captions are hand-made/uploaded (no inline per-word tags) never has them, so
+ * auto-edit silently cuts nothing for it no matter which settings are on. True only once a
+ * transcript has actually loaded (an empty/unloaded one says nothing about word timing).
+ */
+export function missingWordTiming(
+  hasTranscript: boolean,
+  lines: readonly TranscriptLine[] | null,
+  campaign: { pauseSetting?: unknown; captionsOn?: boolean; zoomsOn?: boolean } | null,
+): boolean {
+  const wantsWordTiming = !!campaign && (!!campaign.pauseSetting || campaign.captionsOn === true || campaign.zoomsOn === true);
+  return hasTranscript && wantsWordTiming && !(lines ?? []).some((l) => l.words && l.words.length > 0);
 }
 
 function isInMarkedRange(line: Parameters<typeof lineOverlaps>[0], ranges: readonly TimeRange[]): boolean {
@@ -332,6 +347,7 @@ export default function TranscriptColumn({
   }, [w.matches, w.win.from, w.win.to]);
 
   const hasTranscript = w.total > 0;
+  const noWordTiming = missingWordTiming(hasTranscript, transcript, campaign);
   const noMatches = w.query.trim() !== "" && w.matches.length === 0;
 
   return (
@@ -420,6 +436,12 @@ export default function TranscriptColumn({
             {noMatches && (
               <p className="m-[0px] px-[14px] pb-[8px] text-meta text-fg-dim">
                 No lines match “{w.query.trim()}” anywhere in the transcript.
+              </p>
+            )}
+
+            {noWordTiming && (
+              <p role="alert" className="m-[0px] px-[14px] pb-[8px] text-meta text-fg-dim">
+                This video's captions don't carry word-by-word timing, so auto-edit's pause cuts, captions and zooms can't cut this clip.
               </p>
             )}
 
