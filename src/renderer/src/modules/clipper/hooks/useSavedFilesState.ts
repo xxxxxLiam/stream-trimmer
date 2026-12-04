@@ -14,12 +14,15 @@ import {
 
 export function useSavedFilesState(isElectron: boolean) {
   const [lastSavedPath, setLastSavedPath] = useState<string | null>(null);
-  // Confirmation notice for a completed save (clip or comments CSV).
+  // Confirmation notice for a completed save (clip, comments CSV, or an auto-captioned video) —
+  // also doubles as the auto-caption FAILURE notice ("auto-caption-failed"), since that job has
+  // no persistent row elsewhere (unlike a failed clip export, which stays visible on its own
+  // Export row) to fall back on if the person has switched away from the Captions tab.
   const [savedNotice, setSavedNotice] = useState<{
-    kind: "clip" | "comments";
+    kind: "clip" | "comments" | "auto-caption" | "auto-caption-failed";
     path: string;
     label: string;
-    /** Informational line, e.g. the resolution actually delivered. */
+    /** Informational line, e.g. the resolution actually delivered, or the failure's reason. */
     detail?: string;
   } | null>(null);
   const dismissSavedNotice = useCallback(() => setSavedNotice(null), []);

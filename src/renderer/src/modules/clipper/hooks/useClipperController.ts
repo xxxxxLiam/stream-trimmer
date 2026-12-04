@@ -171,6 +171,7 @@ export function useClipperController() {
     lastSavedPath: savedFiles.lastSavedPath,
     revealLastSaved: savedFiles.revealLastSaved,
     savedNotice: savedFiles.savedNotice,
+    setSavedNotice: savedFiles.setSavedNotice,
     dismissSavedNotice: savedFiles.dismissSavedNotice,
     revealSaved: savedFiles.revealSaved,
     cancelDownload: clipDownload.cancelDownload,
