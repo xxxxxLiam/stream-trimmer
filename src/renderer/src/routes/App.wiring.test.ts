@@ -98,3 +98,14 @@ test("Liam 28 Nov: Symbols and phrases has an icon among the top-right icons", (
   const app = readFileSync(new URL("./App.tsx", import.meta.url), "utf8");
   assert.match(app, /onOpenSymbols=\{\(\) => \(window\.electronAPI\?\.openSymbols/);
 });
+
+test("Liam 4 Dec (production bug): auto-caption's result shows as the SAME app-wide toast a saved clip uses, not only an in-tab line that disappears if you switch away", () => {
+  const app = readFileSync(new URL("./App.tsx", import.meta.url), "utf8");
+  // Success: same toast slot as "Clip saved"/"Comments exported", so it's visible however you started the job.
+  assert.match(app, /savedNotice\.kind === "auto-caption"\s*\n?\s*\?\s*"Captions added"/);
+  // Failure: the SAME toast (not a silently-swallowed error), styled with the error token, no reveal/drag-out
+  // (there's no real output file for a failed run) — this is the actual fix for "I don't even know if it's done".
+  assert.match(app, /isFailed = savedNotice\?\.kind === "auto-caption-failed"/);
+  assert.match(app, /canReveal = isElectron && !isFailed && Boolean\(savedNotice\?\.path\)/);
+  assert.match(app, /border-error/);
+});

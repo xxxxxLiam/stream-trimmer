@@ -39,6 +39,7 @@ const base: CaptionsTabProps = {
   onAutoCaptionShow: noop,
   onAutoCaptionDismiss: noop,
   onAutoCaptionPick: noop,
+  onAutoCaptionPickFinalCut: noop,
   onAutoCaptionDrop: noop,
 };
 const html = (p: Partial<CaptionsTabProps>) => renderToStaticMarkup(<CaptionsTab {...base} {...p} />);
@@ -120,7 +121,7 @@ test("Auto-caption a video… is in the panel header's ⋯ menu, not in a second
   const tab = read("features/captions/components/CaptionsTab.tsx");
   assert.doesNotMatch(tab, /PopoverMenu|ThreeDots/);
   const panel = read("features/captions/components/CaptionsPanel.tsx");
-  assert.match(panel, /usePanelMenuSource\("captions", \[\{ key: "auto-caption", label: "Auto-caption a video…", disabled: c\.autoCaption\.phase === "running" \|\| !c\.hasCampaign, onSelect: c\.onAutoCaptionPick \}\]\)/);
+  assert.match(panel, /key: "auto-caption", label: "Auto-caption a video…"[\s\S]{0,80}onSelect: c\.onAutoCaptionPick/);
   assert.match(read("modules/layout/components/PanelGroup.tsx"), /usePanelMenuFor\(activeDef\?\.id\)[\s\S]*\.\.\.panelItems/);
   const busy = html({ autoCaption: { phase: "running", fileName: "a.mp4", step: 1 } });
   assert.match(busy, /Timing words · step 2 of 4/);
@@ -148,4 +149,17 @@ test("auto-caption: done shows the file and Show in Finder; failed is error text
   const wait = html({ folderChosen: false, autoCaption: { phase: "needsFolder", filePath: "/v/a.mp4", fileName: "a.mp4" } });
   assert.match(wait, /Choose the folder/);
   assert.match(html({ folderChosen: true, autoCaption: { phase: "needsFolder", filePath: "/v/a.mp4", fileName: "a.mp4" } }), /Caption this video/);
+});
+
+test("Liam 4 Dec: a second ⋯ item auto-captions for Final Cut (.srt only, no re-rendered video) alongside the burned-video one", () => {
+  const panel = read("features/captions/components/CaptionsPanel.tsx");
+  assert.match(panel, /key: "auto-caption-fcp", label: "Auto-caption a video for Final Cut…"[\s\S]{0,80}onSelect: c\.onAutoCaptionPickFinalCut/);
+});
+
+test("auto-caption done for a Final Cut run (mode: \"finalcut\") says to import into Final Cut, not that a video was captioned", () => {
+  const fcpDone = html({ autoCaption: { phase: "done", fileName: "a.srt", outputPath: "/x/a.srt", mode: "finalcut" } });
+  assert.match(fcpDone, /Captions saved[\s\S]{0,80}Final Cut/);
+  assert.doesNotMatch(fcpDone, /Captioned video saved/);
+  const burnDone = html({ autoCaption: { phase: "done", fileName: "a captioned.mp4", outputPath: "/x/a captioned.mp4" } });
+  assert.match(burnDone, /Captioned video saved/);
 });

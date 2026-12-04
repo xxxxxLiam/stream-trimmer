@@ -55,6 +55,9 @@ export interface ElectronAPI {
     captionWords?: number;
     /** The campaign's chosen look, when it isn't Glow Caption (the default the engine falls back to). */
     burnCaptionStyle?: BurnCaptionStyle;
+    /** "finalcut": write only an .srt beside the source video, no re-rendered video — for a video
+     * already edited in an open Final Cut project. Omitted (or anything else): burn into a copy. */
+    mode?: "finalcut";
   }) => Promise<{ ok: true; outputPath: string } | { ok: false; error: string }>;
   /** Each named step ("Timing words", "Adding captions", ...) as auto-caption runs. */
   onAutoCaptionProgress?: (cb: (payload: { label: string }) => void) => () => void;
