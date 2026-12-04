@@ -46,7 +46,7 @@ export function registerEditorHandlers() {
       const { file, cropAspect } = (p ?? {}) as { file?: unknown; cropAspect?: unknown };
       if (typeof file !== "string" || !file) return { ok: false, error: "No clip file given." };
       const aspect = typeof cropAspect === "number" && cropAspect > 0 ? cropAspect : 1080 / 1920;
-      const keyframes = await faceTrackKeyframes(file, aspect, { ffmpegBin: resolvedFfmpeg as string });
+      const keyframes = await faceTrackKeyframes(file, aspect, { ffmpegBin: resolvedFfmpeg as string }, { forFinalCut: true });
       return { ok: true, keyframes };
     }),
   );
