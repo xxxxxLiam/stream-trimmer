@@ -10,10 +10,10 @@
  *   add nothing here. Nothing to do = no payload.
  */
 import type { TranscriptLine } from "./clip";
-import { buildCaptionAss } from "./burnCaptionAss";
-import { GLOW_CAPTION_STYLE } from "./burnCaptionStyle";
+import { buildCaptionAss } from "../../../../common/utils/burnCaptionAss";
+import { GLOW_CAPTION_STYLE } from "../../../../common/utils/burnCaptionStyle";
 import { clampChars, clampWords } from "./captionStyles";
-import { splitCaptions } from "./captionSplit";
+import { splitCaptions } from "../../../../common/utils/captionSplit";
 import { applyPauseCuts, type PauseSetting } from "./pauseCuts";
 import { captionWordsInRanges, type TimeRange } from "./transcriptWords";
 

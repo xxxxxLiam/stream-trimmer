@@ -44,6 +44,14 @@ export interface ElectronAPI {
   pickDirectory: () => Promise<string | null>; pickFcpLibrary?: () => Promise<string | null>;
   /** "Add to Final Cut": picks a library fresh every call, starting in the folder last used. */
   pickAssetsLibrary?: () => Promise<string | null>;
+  /** "Auto-caption a video…": a native picker filtered to .mp4/.mov. Null if cancelled. */
+  pickAutoCaptionVideo?: () => Promise<string | null>;
+  /** Times the video's words and burns captions into a copy, saved to `destDir` (the campaign's clipsDir). */
+  runAutoCaption?: (payload: { filePath: string; destDir: string; captionChars?: number; captionWords?: number }) => Promise<{ ok: true; outputPath: string } | { ok: false; error: string }>;
+  /** Each named step ("Timing words", "Adding captions", ...) as auto-caption runs. */
+  onAutoCaptionProgress?: (cb: (payload: { label: string }) => void) => () => void;
+  /** A dragged file's real filesystem path (for a drop target that needs the path, not the contents). */
+  pathForFile?: (file: File) => string;
   /** Folders to fall back to on a fresh install; null if they could not be made. */
   getDefaultFolders?: () => Promise<{ clipsDir: string; dataDir: string } | null>;
   saveFile: (payload: {

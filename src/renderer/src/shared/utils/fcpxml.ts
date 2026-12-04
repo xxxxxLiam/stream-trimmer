@@ -18,7 +18,7 @@
 
 import type { Look } from "../../../../common/utils/fcpLook";
 import type { CaptionStyle } from "../../../../common/utils/captionLook";
-import { splitCaptions, type Caption, type CaptionWord } from "./captionSplit";
+import { splitCaptions, type Caption, type CaptionWord } from "../../../../common/utils/captionSplit";
 import { pauseCutRanges, type PauseSetting } from "./pauseCuts";
 import { punchInZooms, type ZoomKeyframe } from "./autoZooms";
 

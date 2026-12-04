@@ -104,6 +104,19 @@ export function registerDialogHandlers() {
     return picked;
   });
 
+  // Auto-caption a video: a finished local MP4/MOV, picked for this release (a Final Cut
+  // project/compound clip as a drag-in source is a later follow-up, not built here).
+  ipcMain.handle(IPC.dialogPickAutoCaptionVideo, async () => {
+    const res = await dialog.showOpenDialog(getMainWindow(), {
+      title: "Choose a video to auto-caption",
+      message: "Pick a finished video. Clipr will time its words and burn captions into a copy.",
+      properties: ["openFile"],
+      filters: [{ name: "Video", extensions: ["mp4", "mov"] }],
+    });
+    if (res.canceled || res.filePaths.length === 0) return null;
+    return res.filePaths[0];
+  });
+
   ipcMain.handle(IPC.fcpLookPick, async () => {
     const res = await dialog.showOpenDialog(getMainWindow(), {
       title: "Choose your Final Cut export",
