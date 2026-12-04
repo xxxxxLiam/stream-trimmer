@@ -280,6 +280,56 @@ test("item 6: a vertical clip whose face track fails is still sent, just without
   }
 });
 
+test("item 6: a clip cut straight to Final Cut (never baked, so autoEdited is false) still gets its crop track, against its own file, no rebuild", async () => {
+  // Bug report (Liam, v20.1.0): a clip cut with destination = Final Cut Pro from the start never
+  // had the engine bake anything, so `autoEdited` is false — but the crop track was previously
+  // only ever computed inside the `autoEdited` (rebuild) branch, so vertical crop silently never
+  // ran for this clip even with the campaign's vertical setting on.
+  const H = await import("./EditorHandoff");
+  const { DEFAULT_EDITOR_SETTINGS } = await import("../../../shared/utils/fcpxml");
+  H.resetSessionHandoff();
+  writes.length = 0;
+  const w = (globalThis as any).window.electronAPI.editor;
+  const realCopyFiles = w.copyFiles;
+  const realFetch = (globalThis as any).fetch;
+  const requests: any[] = [];
+  (globalThis as any).fetch = async (_url: string, init: any) => {
+    requests.push(JSON.parse(init.body));
+    return { ok: true, json: async () => ({ path: "/engine-temp/job/clip.mp4" }) };
+  };
+  w.copyFiles = async () => ({ ok: true, copied: ["/c/rebuilt.mp4"] });
+  const seenFaceTrackArgs: unknown[] = [];
+  w.faceTrack = async (p: { file: string; cropAspect: number }) => {
+    seenFaceTrackArgs.push(p);
+    return { ok: true, keyframes: [{ t: 0, x: 0.3, y: 0.5 }] };
+  };
+  try {
+    const vertical = {
+      id: "A-32",
+      path: "/c/A-32.mp4",
+      segments: [{ start: 0, end: 5 }],
+      sourceUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      vertical: true,
+      // autoEdited deliberately absent: the engine never baked this clip.
+    };
+    const out = await H.runAfterCutting({ ...DEFAULT_EDITOR_SETTINGS, afterCutting: "finalcut" as const }, {
+      campaignId: "acme",
+      campaignName: "Acme",
+      clipsDir: "/c",
+      clips: [vertical],
+    });
+    assert.equal(out?.ok, true);
+    assert.equal(requests.length, 0, "no rebuild: the clip was never baked, so its own path is already the plain file");
+    assert.equal(seenFaceTrackArgs.length, 1);
+    assert.equal((seenFaceTrackArgs[0] as { file: string }).file, "/c/A-32.mp4", "the crop track runs against the clip's own file, not a rebuilt one");
+    assert.match(writes[0].contents, /<param name="position">/, "the crop keyframe landed in the FCPXML");
+  } finally {
+    w.copyFiles = realCopyFiles;
+    delete w.faceTrack;
+    (globalThis as any).fetch = realFetch;
+  }
+});
+
 test("CD2-1: an automatic outcome is tagged with the campaign it ran for", async () => {
   const H = await import("./EditorHandoff");
   const { DEFAULT_EDITOR_SETTINGS } = await import("../../../shared/utils/fcpxml");
