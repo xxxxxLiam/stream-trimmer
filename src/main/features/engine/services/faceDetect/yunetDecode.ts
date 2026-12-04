@@ -46,12 +46,15 @@ function clamp01(v: number): number {
 }
 
 /**
- * Finds the single highest-confidence face across all three strides. Returns null when nothing
- * clears `scoreThreshold` (OpenCV's own `FaceDetectorYN` default is 0.9; callers typically want
- * lower, since that default is tuned for precision over recall).
+ * Every face across all three strides that clears `scoreThreshold` (OpenCV's own `FaceDetectorYN`
+ * default is 0.9; callers typically want lower, since that default is tuned for precision over
+ * recall). No NMS (see the file header) — cells next to a real face's own all tend to clear
+ * threshold too, so a real face usually shows up as a small cluster of nearby entries rather than
+ * exactly one; a caller that only wants a single point (`decodeBestFace`, or `pickFace` favouring
+ * continuity with a previous frame) resolves the cluster itself.
  */
-export function decodeBestFace(outputs: YunetOutputs, scoreThreshold: number): FaceDetection | null {
-  let best: FaceDetection | null = null;
+export function decodeFaces(outputs: YunetOutputs, scoreThreshold: number): FaceDetection[] {
+  const out: FaceDetection[] = [];
   for (const stride of STRIDES) {
     const { cls, obj, bbox } = outputs[stride];
     const grid = YUNET_INPUT_SIZE / stride;
@@ -60,13 +63,39 @@ export function decodeBestFace(outputs: YunetOutputs, scoreThreshold: number): F
         const idx = r * grid + c;
         const score = Math.sqrt(clamp01(cls[idx]) * clamp01(obj[idx]));
         if (score < scoreThreshold) continue;
-        if (best && score <= best.score) continue;
         const bi = idx * 4;
         const cx = (c + bbox[bi]) * stride;
         const cy = (r + bbox[bi + 1]) * stride;
-        best = { cx, cy, score };
+        out.push({ cx, cy, score });
       }
     }
   }
+  return out;
+}
+
+/** The single highest-confidence face across all three strides. Returns null when nothing clears `scoreThreshold`. */
+export function decodeBestFace(outputs: YunetOutputs, scoreThreshold: number): FaceDetection | null {
+  const faces = decodeFaces(outputs, scoreThreshold);
+  let best: FaceDetection | null = null;
+  for (const f of faces) {
+    if (!best || f.score > best.score) best = f;
+  }
   return best;
+}
+
+/**
+ * Resolves a frame's candidate faces to the single one to track: nearest to `previous` (by
+ * straight-line distance in the model's own 640x640 input space) when one is given, so a shot
+ * with more than one person in frame keeps following the SAME face from one sample to the next
+ * instead of flickering onto whichever face happens to score highest that instant — two people of
+ * similar prominence can otherwise swap the "best" pick almost every sample, which averages out to
+ * a crop centered on neither (reported against a real two-person clip, phase 1 item 6). Falls back
+ * to the highest-scoring face when there's no `previous` yet (the track's very first detection) or
+ * no candidates at all.
+ */
+export function pickFace(faces: readonly FaceDetection[], previous?: { cx: number; cy: number } | null): FaceDetection | null {
+  if (faces.length === 0) return null;
+  if (!previous) return faces.reduce((best, f) => (f.score > best.score ? f : best));
+  const distSq = (f: FaceDetection) => (f.cx - previous.cx) ** 2 + (f.cy - previous.cy) ** 2;
+  return faces.reduce((best, f) => (distSq(f) < distSq(best) ? f : best));
 }
