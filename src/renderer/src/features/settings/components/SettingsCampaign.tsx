@@ -5,7 +5,7 @@
  *   Languages, Folder with Change and Open, one button for the ticked editor (opens its own page), and
  *   Delete campaign. No clip id fields, no format or quality.
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, Sliders } from "react-bootstrap-icons";
 import { MAX_RULE_SEC } from "../../../shared/utils/campaigns";
 import { formatClock } from "../../../shared/utils/clock";
@@ -24,6 +24,8 @@ export type SettingsCampaignProps = {
   folderLabel: string;
   /** The campaign has a folder of its own (chosen); until then it is the default and the button says Choose. */
   folderChosen?: boolean;
+  /** Opened from a prompt that needs the folder (Auto-caption): scroll to the Folder row and put the keyboard on its button. */
+  focusFolder?: boolean;
   /** The optional clip length rule in seconds (either end may be unset), and writing it. Never blocks Clip. */
   lengthRule: { min?: number; max?: number };
   onLengthRule: (patch: { lengthMinSec?: number; lengthMaxSec?: number }) => void;
@@ -52,6 +54,16 @@ const stepButton = "h-target w-target rounded-control border border-hairlineStro
 const fieldInput = "h-target min-w-0 rounded-control border border-hairlineStrong bg-panel px-[12px] text-body leading-[normal] text-fg outline-none focus:border-ice-tint-50";
 
 export default function SettingsCampaign(p: SettingsCampaignProps) {
+  const folderBtn = useRef<HTMLButtonElement | null>(null);
+  // After the drawer has put focus on its heading, bring the Folder row into view and focus its button.
+  useEffect(() => {
+    if (!p.focusFolder) return;
+    const t = window.setTimeout(() => {
+      folderBtn.current?.scrollIntoView?.({ block: "center" });
+      folderBtn.current?.focus();
+    }, 50);
+    return () => window.clearTimeout(t);
+  }, [p.focusFolder]);
   // Languages is one dropdown, many ticks: Original first, always on; the closed state names what is picked ("Original + ES").
   const langs = [{ code: "original", label: "Original" }, ...p.dubs];
   const langSummary = langs.filter((l) => p.prefs.languages.includes(l.code)).map((l) => (l.code === "original" ? "Original" : languageTag(l.code))).join(" + ") || "Original";
@@ -173,7 +185,7 @@ export default function SettingsCampaign(p: SettingsCampaignProps) {
           <span className="text-body leading-[normal]">Folder</span>
           <span className="truncate text-meta text-fg-dim">{p.folderLabel}</span>
         </div>
-        <button type="button" aria-label={`${p.folderChosen ? "Change" : "Choose"} the ${p.name} folder`} onClick={() => void p.onChangeFolder().then((e) => setFolderProblem(e ?? ""))} className={outlineButton}>
+        <button ref={folderBtn} type="button" aria-label={`${p.folderChosen ? "Change" : "Choose"} the ${p.name} folder`} onClick={() => void p.onChangeFolder().then((e) => setFolderProblem(e ?? ""))} className={outlineButton}>
           {p.folderChosen ? "Change" : "Choose"}
         </button>
         <button type="button" aria-label={`Open the ${p.name} folder`} onClick={() => void Promise.resolve(p.onOpenFolder()).then((n) => setFolderNote(n ?? ""))} className={outlineButton}>

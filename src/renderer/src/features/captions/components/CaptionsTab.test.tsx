@@ -32,8 +32,12 @@ const base: CaptionsTabProps = {
   onFile: noop,
   onChars: noop,
   onWords: noop,
-  autoCaptionBusy: false,
-  autoCaptionStatus: "",
+  autoCaption: { phase: "idle" },
+  folderChosen: true,
+  onAutoCaptionContinue: noop,
+  onAutoCaptionFolder: noop,
+  onAutoCaptionShow: noop,
+  onAutoCaptionDismiss: noop,
   onAutoCaptionPick: noop,
   onAutoCaptionDrop: noop,
 };
@@ -116,10 +120,11 @@ test("Auto-caption a video… is in the panel header's ⋯ menu, not in a second
   const tab = read("features/captions/components/CaptionsTab.tsx");
   assert.doesNotMatch(tab, /PopoverMenu|ThreeDots/);
   const panel = read("features/captions/components/CaptionsPanel.tsx");
-  assert.match(panel, /usePanelMenuSource\("captions", \[\{ key: "auto-caption", label: "Auto-caption a video…", disabled: c\.autoCaptionBusy \|\| !c\.hasCampaign, onSelect: c\.onAutoCaptionPick \}\]\)/);
+  assert.match(panel, /usePanelMenuSource\("captions", \[\{ key: "auto-caption", label: "Auto-caption a video…", disabled: c\.autoCaption\.phase === "running" \|\| !c\.hasCampaign, onSelect: c\.onAutoCaptionPick \}\]\)/);
   assert.match(read("modules/layout/components/PanelGroup.tsx"), /usePanelMenuFor\(activeDef\?\.id\)[\s\S]*\.\.\.panelItems/);
-  const busy = html({ autoCaptionBusy: true, autoCaptionStatus: "Timing words" });
-  assert.match(busy, /Timing words/);
+  const busy = html({ autoCaption: { phase: "running", fileName: "a.mp4", step: 1 } });
+  assert.match(busy, /Timing words · step 2 of 4/);
+  assert.match(busy, /role="progressbar"/);
   assert.doesNotMatch(html({}), /Timing words/);
 });
 
@@ -132,4 +137,15 @@ test("a dropped MP4/MOV runs auto-caption; a dropped .xml does not", () => {
 test("the Look line on the Auto-edit page opens this tab and closes Settings", () => {
   assert.match(read("routes/App.tsx"), /onOpenCaptions=\{\(\) => \{\s*closeSettings\(\);\s*openPanelById\("captions"\);\s*\}\}/);
   assert.match(read("features/settings/components/SettingsDrawer.tsx"), /onOpenLook=\{onOpenCaptions\}/);
+});
+
+test("auto-caption: done shows the file and Show in Finder; failed is error text; no folder prompts", () => {
+  const done = html({ autoCaption: { phase: "done", fileName: "a captioned.mp4", outputPath: "/x/a captioned.mp4" } });
+  assert.match(done, /a captioned\.mp4/);
+  assert.match(done, /Show in Finder/);
+  const bad = html({ autoCaption: { phase: "failed", fileName: "a.mp4", message: "No words." } });
+  assert.match(bad, /role="alert" class="m-\[0px\] text-meta text-error">\s*No words\./);
+  const wait = html({ folderChosen: false, autoCaption: { phase: "needsFolder", filePath: "/v/a.mp4", fileName: "a.mp4" } });
+  assert.match(wait, /Choose the folder/);
+  assert.match(html({ folderChosen: true, autoCaption: { phase: "needsFolder", filePath: "/v/a.mp4", fileName: "a.mp4" } }), /Caption this video/);
 });

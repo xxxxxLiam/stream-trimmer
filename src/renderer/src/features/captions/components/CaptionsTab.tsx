@@ -7,6 +7,8 @@
  *   file is one sentence in error red text. Arrow keys move across the cards. Logic-free.
  */
 import { useRef, useState } from "react";
+import AutoCaptionStatus from "./AutoCaptionStatus";
+import type { AutoCaptionRun } from "../utils/autoCaptionRun";
 import { CAPTION_CHARS, CAPTION_WORDS, type CaptionCard } from "../../../shared/utils/captionStyles";
 
 export type CaptionsTabProps = {
@@ -26,11 +28,15 @@ export type CaptionsTabProps = {
   onFile: (file: File) => void;
   onChars: (n: number) => void;
   onWords: (n: number) => void;
-  /** True while a video's words are being timed and captions burned in. */
-  autoCaptionBusy: boolean;
-  /** The step currently running, shown so the UI is never silently frozen. */
-  autoCaptionStatus: string;
+  /** The Auto-caption run: waiting for a folder, running, done or failed. */
+  autoCaption: AutoCaptionRun;
+  /** The open campaign has chosen its finished-videos folder. */
+  folderChosen: boolean;
   onAutoCaptionPick: () => void;
+  onAutoCaptionContinue: () => void;
+  onAutoCaptionFolder: () => void;
+  onAutoCaptionShow: () => void;
+  onAutoCaptionDismiss: () => void;
   /** A dropped MP4/MOV file, already resolved to its real filesystem path. */
   onAutoCaptionDrop: (file: File) => void;
 };
@@ -65,6 +71,7 @@ function isAutoCaptionFile(file: File): boolean {
 export default function CaptionsTab(p: CaptionsTabProps) {
   const grid = useRef<HTMLDivElement | null>(null);
   const [dragOver, setDragOver] = useState(false);
+  const busy = p.autoCaption.phase === "running";
   if (!p.hasCampaign) {
     return <p className="m-[0px] p-[16px] text-body text-fg-dim">Open a campaign to choose how its captions look.</p>;
   }
@@ -84,7 +91,7 @@ export default function CaptionsTab(p: CaptionsTabProps) {
     <div
       className="flex flex-col gap-[16px] p-[12px]"
       onDragOver={(e) => {
-        if (p.autoCaptionBusy) return;
+        if (busy) return;
         e.preventDefault();
         setDragOver(true);
       }}
@@ -92,16 +99,25 @@ export default function CaptionsTab(p: CaptionsTabProps) {
       onDrop={(e) => {
         e.preventDefault();
         setDragOver(false);
-        if (p.autoCaptionBusy) return;
+        if (busy) return;
         const file = [...e.dataTransfer.files].find(isAutoCaptionFile);
         if (file) p.onAutoCaptionDrop(file);
       }}
     >
-      {dragOver || p.autoCaptionBusy ? (
+      {dragOver ? (
         <span role="status" className="text-meta text-fg-dim">
-          {dragOver ? "Drop the video to auto-caption it" : p.autoCaptionStatus || "Auto-captioning…"}
+          Drop the video to auto-caption it
         </span>
       ) : null}
+      <AutoCaptionStatus
+        run={p.autoCaption}
+        folderChosen={p.folderChosen}
+        campaignName={p.campaignName}
+        onFolder={p.onAutoCaptionFolder}
+        onContinue={p.onAutoCaptionContinue}
+        onShow={p.onAutoCaptionShow}
+        onDismiss={p.onAutoCaptionDismiss}
+      />
       <input
         ref={p.inputRef}
         type="file"

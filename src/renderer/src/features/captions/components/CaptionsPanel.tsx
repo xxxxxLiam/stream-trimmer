@@ -10,6 +10,6 @@ import CaptionsTab from "./CaptionsTab";
 
 export default function CaptionsPanel() {
   const c = useCaptionsController();
-  usePanelMenuSource("captions", [{ key: "auto-caption", label: "Auto-caption a video…", disabled: c.autoCaptionBusy || !c.hasCampaign, onSelect: c.onAutoCaptionPick }]);
+  usePanelMenuSource("captions", [{ key: "auto-caption", label: "Auto-caption a video…", disabled: c.autoCaption.phase === "running" || !c.hasCampaign, onSelect: c.onAutoCaptionPick }]);
   return <CaptionsTab {...c} />;
 }
