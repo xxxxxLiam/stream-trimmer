@@ -21,11 +21,13 @@ export type AutoEditPayload = {
   keptRanges?: TimeRange[];
   captionsAss?: string;
   vertical?: boolean;
-  /** Word-timing brief step 5 fallback — see schemas.ts's matching fields. */
+  /** Word-timing brief step 5 — see schemas.ts's matching fields. */
   pauseSetting?: PauseSetting;
   captionsOn?: boolean;
   captionChars?: number;
   captionWords?: number;
+  /** The transcript's own timed words, when it had reliable timing — see schemas.ts. */
+  transcriptWords?: { text: string; start: number; end: number }[];
 };
 
 /** The finished video's frame, which the ASS lays out against (libass scales it to the real size). */
@@ -90,5 +92,12 @@ export function buildAutoEditPayload(opts: {
     out.captionChars = opts.captionChars;
     out.captionWords = opts.captionWords;
   }
+  // Liam's card: every auto-edited clip gets Clipr's own Whisper timing when pause cuts are on,
+  // not only ones lacking reliable caption timing — so the engine can also run repeat/false-start/
+  // filler cuts on a clip whose captions are already perfectly well timed. Send the transcript's
+  // own words (full joined timeline, unaffected by any cut this function already computed — the
+  // engine re-derives cuts from these against its own Whisper run) so the engine can align its
+  // transcription against them and keep the caption's own spelling.
+  if (timed && setting !== "off") out.transcriptWords = captionWordsInRanges(lines, opts.sections);
   return out.keptRanges || out.captionsAss || out.vertical || out.pauseSetting || out.captionsOn ? out : undefined;
 }

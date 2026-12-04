@@ -47,3 +47,26 @@ test("no speech found: whisper returns an empty array, which is also a safe no-o
   const result = await computeAutoEditFromAudio("v.mp4", "/tmp/x", 4, { pauseSetting: "natural" }, async () => []);
   assert.equal(result, undefined);
 });
+
+test("every clip step 5: transcriptWords aligns Whisper's own run, so the caption keeps the transcript's own spelling/casing while still using Whisper's real timing", async () => {
+  // Whisper's own ASR is flat lowercase, no punctuation. transcriptWords carries the transcript's
+  // actual text ("General Kenobi!") with bogus (zeroed) times of its own — captionWhisperAlign
+  // barely uses a caption word's own time (only as an interpolation fallback), so this also proves
+  // Whisper's real timing wins, not the transcript's placeholder zeros.
+  const misheard = [w("hello", 0, 0.5), w("there", 0.5, 1), w("general", 3, 3.5), w("kenobi", 3.5, 4)];
+  const transcriptWords = [w("Hello", 0, 0), w("there", 0, 0), w("General", 0, 0), w("Kenobi!", 0, 0)];
+  const result = await computeAutoEditFromAudio(
+    "v.mp4",
+    "/tmp/x",
+    4,
+    { pauseSetting: "off", captionsOn: true, transcriptWords },
+    async () => misheard,
+  );
+  // Before this change, transcriptWords didn't exist and had no effect: the caption would have
+  // been built straight from Whisper's own flat ASR text, so this assertion would have failed.
+  assert.match(result!.captionsAss!, /General Kenobi!/);
+  // And it's positioned where Whisper actually heard it (3s in), not at the transcript's own
+  // placeholder time of 0 — proof Whisper's timing, not the transcript's, drives the cut.
+  const generalLine = result!.captionsAss!.split("\n").find((l) => l.startsWith("Dialogue:") && l.includes("General"));
+  assert.ok(generalLine && !generalLine.includes("0:00:00"), `expected "General" timed at ~3s, got: ${generalLine}`);
+});
