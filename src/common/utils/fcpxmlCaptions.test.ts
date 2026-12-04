@@ -145,6 +145,14 @@ test("Glow Caption (no real Motion template exists for it) falls back to Final C
   assert.match(xml, /fontColor="1 1 1 1"/);
 });
 
+test("a built-in title carries a lane, same as a real uploaded style's title — Liam imported one of these and Final Cut showed no title clips at all, which a missing lane explains (every real export fixture always has one)", () => {
+  const moti = buildBuiltInCaptionsFcpxml({ sourcePath: "/Users/liam/Movies/clip.mov", media: NTSC, captions: CAPTIONS, source: MOTI_SOURCE });
+  const basic = buildBuiltInCaptionsFcpxml({ sourcePath: "/Users/liam/Movies/clip.mov", media: NTSC, captions: CAPTIONS, source: BASIC_SOURCE });
+  const titles = [...(moti.match(/<title\b[^>]*>/g) ?? []), ...(basic.match(/<title\b[^>]*>/g) ?? [])];
+  assert.equal(titles.length, 4);
+  for (const t of titles) assert.match(t, /\blane="1"/);
+});
+
 test("negative control: without the fontColor attribute, a reader checking the burned-in colour made it onto the Final Cut title would wrongly pass", () => {
   const withoutColor = '<text-style font="Avenir Next Condensed Medium" fontSize="85" alignment="center"/>';
   assert.ok(!/fontColor="1 1 1 1"/.test(withoutColor), "proves the assertion above isn't vacuous");
