@@ -35,7 +35,14 @@ import { GLOW_CAPTION_STYLE, type BurnCaptionStyle } from "../../../../../common
 import { splitCaptions } from "../../../../../common/utils/captionSplit";
 import { clampChars, clampWords } from "../../../../../common/utils/captionLimits";
 import { type CaptionStyle } from "../../../../../common/utils/captionLook";
-import { buildFinalCutCaptionsFcpxml, parseFfmpegInfo, ProbeError, type MediaInfo } from "../../../../../common/utils/fcpxmlCaptions";
+import {
+  buildBuiltInCaptionsFcpxml,
+  buildFinalCutCaptionsFcpxml,
+  parseFfmpegInfo,
+  ProbeError,
+  type BuiltInTitleSource,
+  type MediaInfo,
+} from "../../../../../common/utils/fcpxmlCaptions";
 import { childEnv, resolveFfmpegPathNow } from "../binaries";
 import { rememberChild } from "../childRegistry";
 import { probeDurationSec, probeVideoDimensions, runProcess } from "../segments";
@@ -113,14 +120,25 @@ export interface AutoCaptionToFinalCutInput {
   /** The campaign's chosen caption style, when it's a real uploaded Final Cut style (not one of
    * Clipr's built-in burn-only looks). Only then is an .fcpxml also written. */
   captionStyle?: CaptionStyle;
+  /** How to reference a Final Cut title for the campaign's chosen style when it is NOT a real
+   * uploaded Final Cut style (Glow/Purple Caption, or a saved `.moti` look) — only used when
+   * `captionStyle` above is absent. See `BuiltInTitleSource`'s own doc: a "moti" source is an
+   * UNVERIFIED assumption that a specific Motion template is installed on this Mac. */
+  builtInTitleSource?: BuiltInTitleSource;
 }
 
 export interface AutoCaptionToFinalCutResult {
   /** The .srt Final Cut imports via File > Import > Captions. */
   outputPath: string;
-  /** The styled, editable connected titles, written only when `captionStyle` was given AND the
-   * video's own format could be read. Undefined is not a failure — the .srt still came out. */
+  /** The styled, editable connected titles, written when either `captionStyle` or
+   * `builtInTitleSource` was given AND the video's own format could be read. Undefined is not a
+   * failure — the .srt still came out. */
   fcpxmlPath?: string;
+  /** True when `fcpxmlPath`'s titles reference an installed Motion template Clipr cannot verify
+   * is actually on this Mac (see `BuiltInTitleSource`'s "moti" case) — Final Cut will show the
+   * title as missing/offline if it isn't. Never true for a real uploaded style or the Basic Title
+   * fallback, neither of which depends on anything being installed. */
+  fcpxmlTemplateAssumed?: boolean;
 }
 
 /** Fired as each named stage starts, so the UI never sits silently frozen. */
@@ -210,15 +228,27 @@ async function runAutoCaptionToFinalCut(input: AutoCaptionToFinalCutInput, onSte
     log(`saved ${outputPath}`);
 
     let fcpxmlPath: string | undefined;
-    if (input.captionStyle) {
+    let fcpxmlTemplateAssumed = false;
+    if (input.captionStyle || input.builtInTitleSource) {
       const ffmpegBin = resolveFfmpegPathNow();
       const media = ffmpegBin ? probeMediaInfo(ffmpegBin, input.sourcePath) : undefined;
       if (media) {
         try {
           const xmlPath = uniqueFinalCutCaptionPath(input.destDir, path.basename(input.sourcePath), ".fcpxml");
-          fs.writeFileSync(xmlPath, buildFinalCutCaptionsFcpxml({ sourcePath: input.sourcePath, media, captions, style: input.captionStyle }), "utf8");
+          const xml = input.captionStyle
+            ? buildFinalCutCaptionsFcpxml({ sourcePath: input.sourcePath, media, captions, style: input.captionStyle })
+            : buildBuiltInCaptionsFcpxml({ sourcePath: input.sourcePath, media, captions, source: input.builtInTitleSource! });
+          fs.writeFileSync(xmlPath, xml, "utf8");
           fcpxmlPath = xmlPath;
-          log(`saved ${xmlPath}`);
+          if (!input.captionStyle && input.builtInTitleSource?.kind === "moti") {
+            fcpxmlTemplateAssumed = true;
+            log(
+              `saved ${xmlPath} — titles ASSUME "${input.builtInTitleSource.templateFileName}" is installed in this Mac's ` +
+                `Motion Templates folder (Clipr cannot verify this); if it isn't, Final Cut will show the title as missing/offline.`,
+            );
+          } else {
+            log(`saved ${xmlPath}`);
+          }
         } catch (err) {
           log(`FCPXML titles skipped: ${err instanceof Error ? err.message : String(err)}`);
         }
@@ -226,7 +256,7 @@ async function runAutoCaptionToFinalCut(input: AutoCaptionToFinalCutInput, onSte
         log("FCPXML titles skipped: could not read this video's format.");
       }
     }
-    return { outputPath, fcpxmlPath };
+    return { outputPath, fcpxmlPath, ...(fcpxmlTemplateAssumed ? { fcpxmlTemplateAssumed } : {}) };
   } finally {
     fs.rmSync(workDir, { recursive: true, force: true });
   }

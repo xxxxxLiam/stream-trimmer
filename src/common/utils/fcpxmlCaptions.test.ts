@@ -12,10 +12,21 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { GLOW_CAPTION_STYLE, PURPLE_CAPTION_STYLE } from "./burnCaptionStyle";
 import { parseCaptionStyle } from "./captionLook";
 import { captionSampleExport } from "./captionLook.fixture";
 import type { Caption } from "./captionSplit";
-import { buildFinalCutCaptionsFcpxml, formatTime, parseFfmpegInfo, secondsToFrames, xmlEscape, type MediaInfo } from "./fcpxmlCaptions";
+import {
+  buildBuiltInCaptionsFcpxml,
+  buildFinalCutCaptionsFcpxml,
+  formatTime,
+  isBuiltInTitleSource,
+  parseFfmpegInfo,
+  secondsToFrames,
+  xmlEscape,
+  type BuiltInTitleSource,
+  type MediaInfo,
+} from "./fcpxmlCaptions";
 
 const DTD = join(
   dirname(fileURLToPath(import.meta.url)),
@@ -108,4 +119,59 @@ test("DTD check can fail (mutation guard): a title with no ref is rejected", { s
 
 test("xmlEscape re-exported here matches the renderer's own escaping", () => {
   assert.equal(xmlEscape(`a & b "c" <d>`), "a &amp; b &quot;c&quot; &lt;d&gt;");
+});
+
+// ---------------------------------------------------------------------------
+// Built-in looks (Glow/Purple Caption) and .moti-sourced styles: an ASSUMED title reference
+// ---------------------------------------------------------------------------
+
+const MOTI_SOURCE: BuiltInTitleSource = { kind: "moti", templateFileName: "Dr. Shadee Clips Subtitles.moti", burnStyle: PURPLE_CAPTION_STYLE };
+const BASIC_SOURCE: BuiltInTitleSource = { kind: "basic", burnStyle: GLOW_CAPTION_STYLE };
+
+test("a .moti-sourced style (Purple Caption) writes titles referencing the installed-template convention, never a fabricated real-export style", () => {
+  const xml = buildBuiltInCaptionsFcpxml({ sourcePath: "/Users/liam/Movies/clip.mov", media: NTSC, captions: CAPTIONS, source: MOTI_SOURCE });
+  assert.match(xml, /<effect id="cfx1" name="Dr\. Shadee Clips Subtitles" uid="\.\.\.\/Dr\. Shadee Clips Subtitles\.moti"\/>/);
+  assert.match(xml, /<title ref="cfx1"/);
+  assert.match(xml, /fontColor="0\.478431 0\.239216 0\.533333 1"/);
+  const titles = xml.match(/<title\b[^>]*>/g) ?? [];
+  assert.equal(titles.length, 2);
+});
+
+test("Glow Caption (no real Motion template exists for it) falls back to Final Cut's own Basic Title, with Glow's font/colour/size set as its own text-style params", () => {
+  const xml = buildBuiltInCaptionsFcpxml({ sourcePath: "/Users/liam/Movies/clip.mov", media: NTSC, captions: CAPTIONS, source: BASIC_SOURCE });
+  assert.match(xml, /<effect id="cfx1" name="Basic Title" uid="\.\.\.\/Basic Title\.moti"\/>/);
+  assert.match(xml, /font="Avenir Next Condensed Medium"/);
+  assert.match(xml, /fontSize="85"/);
+  assert.match(xml, /fontColor="1 1 1 1"/);
+});
+
+test("negative control: without the fontColor attribute, a reader checking the burned-in colour made it onto the Final Cut title would wrongly pass", () => {
+  const withoutColor = '<text-style font="Avenir Next Condensed Medium" fontSize="85" alignment="center"/>';
+  assert.ok(!/fontColor="1 1 1 1"/.test(withoutColor), "proves the assertion above isn't vacuous");
+});
+
+test("allCaps styles (Purple Caption) upper-case the caption text in the built-in title, matching the burned-in video", () => {
+  const xml = buildBuiltInCaptionsFcpxml({ sourcePath: "/Users/liam/Movies/clip.mov", media: NTSC, captions: CAPTIONS, source: MOTI_SOURCE });
+  assert.match(xml, /<text-style ref="cts-a1-1">HELLO THERE<\/text-style>/);
+  assert.equal(/<text-style ref="cts-a1-1">Hello there<\/text-style>/.test(xml), false);
+});
+
+test("output validates against Apple's FCPXML 1.10 DTD (xmllint) for both the moti-template and Basic Title paths", { skip: !hasXmllint }, () => {
+  assert.equal(validate(buildBuiltInCaptionsFcpxml({ sourcePath: "/Users/liam/Movies/clip.mov", media: NTSC, captions: CAPTIONS, source: MOTI_SOURCE })), "");
+  assert.equal(validate(buildBuiltInCaptionsFcpxml({ sourcePath: "/Users/liam/Movies/clip.mov", media: NTSC, captions: CAPTIONS, source: BASIC_SOURCE })), "");
+});
+
+test("DTD check can fail (mutation guard): a built-in title with no ref is rejected", { skip: !hasXmllint }, () => {
+  const xml = buildBuiltInCaptionsFcpxml({ sourcePath: "/Users/liam/Movies/clip.mov", media: NTSC, captions: CAPTIONS, source: BASIC_SOURCE }).replace('<title ref="cfx1"', "<title");
+  assert.notEqual(validate(xml), "");
+});
+
+test("isBuiltInTitleSource accepts a well-formed moti/basic source and rejects a malformed one crossing IPC", () => {
+  assert.equal(isBuiltInTitleSource(MOTI_SOURCE), true);
+  assert.equal(isBuiltInTitleSource(BASIC_SOURCE), true);
+  assert.equal(isBuiltInTitleSource({ kind: "moti", burnStyle: PURPLE_CAPTION_STYLE }), false, "missing templateFileName");
+  assert.equal(isBuiltInTitleSource({ kind: "moti", templateFileName: "", burnStyle: PURPLE_CAPTION_STYLE }), false, "empty templateFileName");
+  assert.equal(isBuiltInTitleSource({ kind: "basic", burnStyle: { id: "x" } }), false, "malformed burnStyle");
+  assert.equal(isBuiltInTitleSource(null), false);
+  assert.equal(isBuiltInTitleSource("nope"), false);
 });
