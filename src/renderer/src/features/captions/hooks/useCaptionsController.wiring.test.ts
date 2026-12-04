@@ -14,7 +14,7 @@ import test from "node:test";
 const src = readFileSync(new URL("./useCaptionsController.ts", import.meta.url), "utf8");
 
 test("on success, setSavedNotice is called with kind auto-caption and the real output path", () => {
-  assert.match(src, /if \(res\?\.ok\) \{[\s\S]{0,120}setSavedNotice\(\{ kind: "auto-caption", path: res\.outputPath, label: baseName\(res\.outputPath\) \}\)/);
+  assert.match(src, /if \(panelIsShowing\(\)\) return;[\s\S]{0,120}if \(res\?\.ok && res\.outputPath\) setSavedNotice\(\{ kind: "auto-caption", path: res\.outputPath, label: baseName\(res\.outputPath\) \}\)/);
 });
 
 test("negative control: the check above would fail if the success branch only set the in-tab `problem` line", () => {
@@ -23,8 +23,9 @@ test("negative control: the check above would fail if the success branch only se
 });
 
 test("on failure (a thrown error OR an { ok: false } result), setSavedNotice is called with kind auto-caption-failed and the reason", () => {
-  assert.match(src, /setSavedNotice\(\{ kind: "auto-caption-failed", path: "", label: baseName\(filePath\), detail: message \}\)/);
-  assert.match(src, /\.catch\(\(\) => \{[\s\S]{0,200}setSavedNotice\(\{ kind: "auto-caption-failed"/);
+  assert.match(src, /setSavedNotice\(\{ kind: "auto-caption-failed", path: "", label: baseName\(filePath\), detail: res\?\.error \?\? "Auto-caption did not finish\." \}\)/);
+  // The store calls onFinish for a thrown error too ({ ok: false }), so one callback covers both.
+  assert.match(readFileSync(new URL("../utils/autoCaptionStore.ts", import.meta.url), "utf8"), /\.catch\(\(\) => \{[\s\S]{0,120}onFinish\?\.\(\{ ok: false \}\)/);
 });
 
 test("baseName (re-implemented here the same way) reads the file name off either a Windows or a POSIX path", () => {
