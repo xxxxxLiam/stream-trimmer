@@ -6,7 +6,7 @@
  *   how the open video's own words will break. A made-up sample stands in until a transcript is there. Pure.
  */
 import type { TranscriptLine } from "../../../shared/utils/clip";
-import { splitCaptionText } from "../../../shared/utils/captionSplit";
+import { splitCaptionText } from "../../../../../common/utils/captionSplit";
 import { clampChars, clampWords } from "../../../shared/utils/captionStyles";
 
 export const FALLBACK_SAMPLE = "the honest version";

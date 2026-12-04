@@ -53,6 +53,16 @@ try {
     pickDirectory: () => ipcRenderer.invoke(IPC.dialogPickDirectory), pickFcpLibrary: () => ipcRenderer.invoke(IPC.dialogPickFcpLibrary),
     // "Add to Final Cut": the library is picked fresh every call, starting in the folder last used.
     pickAssetsLibrary: () => ipcRenderer.invoke(IPC.dialogPickAssetsLibrary),
+    // "Auto-caption a video…": a native picker filtered to .mp4/.mov.
+    pickAutoCaptionVideo: () => ipcRenderer.invoke(IPC.dialogPickAutoCaptionVideo),
+    runAutoCaption: (payload: unknown) => ipcRenderer.invoke(IPC.autoCaptionRun, payload),
+    onAutoCaptionProgress: (cb: (payload: unknown) => void) => {
+      const listener = (_e: unknown, payload: unknown) => cb(payload);
+      ipcRenderer.on(IPC.autoCaptionProgress, listener);
+      return () => ipcRenderer.removeListener(IPC.autoCaptionProgress, listener);
+    },
+    // A file dragged onto the window: its real filesystem path (same mechanism readFinalCutLook already uses).
+    pathForFile: (file: File) => electron.webUtils.getPathForFile(file),
     // Ready-made folders for a fresh install; the renderer only asks when the
     // user has not chosen any. Returns null if they could not be created.
     getDefaultFolders: () => ipcRenderer.invoke(IPC.systemDefaultFolders),

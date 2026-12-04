@@ -318,6 +318,18 @@ export const resolvedWhisperCli =
   packagedBinary("whisper-cli") ?? (BIN_DIR ? path.join(BIN_DIR, process.platform === "win32" ? "whisper-cli.exe" : "whisper-cli") : null);
 export const whisperCliOk = Boolean(resolvedWhisperCli && fs.existsSync(resolvedWhisperCli));
 
+// whisper's model files are fetched at build time into resources/models (see bundle-binaries.cjs's
+// bundleWhisperModels), same packaged-vs-dev resolution as the YuNet ONNX model in faceDetector.ts.
+function resolveModelFile(name: string): string | null {
+  const packaged = process.env.ELECTRON_RESOURCES ? path.join(process.env.ELECTRON_RESOURCES, "models", name) : null;
+  if (packaged && fs.existsSync(packaged)) return packaged;
+  const dev = path.resolve(process.cwd(), "resources", "models", name);
+  return fs.existsSync(dev) ? dev : null;
+}
+export const resolvedWhisperModel = resolveModelFile("ggml-base.en-q5_1.bin");
+export const resolvedWhisperVadModel = resolveModelFile("ggml-silero-v5.1.2.bin");
+export const whisperModelOk = Boolean(whisperCliOk && resolvedWhisperModel);
+
 // Read the actual video height / audio bitrate of a produced file by parsing
 // `ffmpeg -i <file>` stream info (ffprobe is not part of the bundled binaries).
 export function probeDelivered(
@@ -349,9 +361,11 @@ function preflight(): boolean {
   // Not added to `problems`: whisper-cli is optional (see resolvedWhisperCli above), so its
   // absence is logged, never a startup-blocking failure.
   console.log(
-    whisperCliOk
-      ? `[server] whisper-cli ready: ${resolvedWhisperCli}`
-      : "[server] whisper-cli not bundled — local word timing unavailable, falling back to ffmpeg silencedetect for pause cuts",
+    whisperModelOk
+      ? `[server] whisper-cli ready: ${resolvedWhisperCli} (model: ${resolvedWhisperModel})`
+      : whisperCliOk
+        ? "[server] whisper-cli bundled but its model is missing — local word timing unavailable, falling back to ffmpeg silencedetect for pause cuts"
+        : "[server] whisper-cli not bundled — local word timing unavailable, falling back to ffmpeg silencedetect for pause cuts",
   );
 
   if (problems.length === 0) {
