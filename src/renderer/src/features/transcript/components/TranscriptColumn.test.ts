@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { searchTranscript } from "../utils/transcript";
-import { pickActiveMatch } from "./TranscriptColumn";
+import { missingWordTiming, pickActiveMatch } from "./TranscriptColumn";
 
 const lines = [
   { start: 0, end: 2, text: "the needle is here" },
@@ -41,4 +41,27 @@ test("B-1 wiring: the column derives its active match through pickActiveMatch", 
   const src = readFileSync(new URL("./TranscriptColumn.tsx", import.meta.url), "utf8");
   assert.match(src, /pickActiveMatch\(w\.matches, w\.active\)/);
   assert.doesNotMatch(src, /w\.matches\[w\.active\]/);
+});
+
+test("missingWordTiming: no transcript loaded yet says nothing, even with auto-edit on", () => {
+  assert.equal(missingWordTiming(false, [], { pauseSetting: "natural" }), false);
+});
+
+test("missingWordTiming: a transcript with no word times and auto-edit on is reported", () => {
+  const noWords = [{ start: 0, end: 2, text: "hello" }];
+  assert.equal(missingWordTiming(true, noWords, { pauseSetting: "natural" }), true);
+  assert.equal(missingWordTiming(true, noWords, { captionsOn: true }), true);
+  assert.equal(missingWordTiming(true, noWords, { zoomsOn: true }), true);
+});
+
+test("missingWordTiming: a transcript WITH word times is never reported, even with auto-edit on", () => {
+  const withWords = [{ start: 0, end: 2, text: "hello", words: [{ start: 0, end: 1, text: "hello" }] }];
+  assert.equal(missingWordTiming(true, withWords, { pauseSetting: "natural" }), false);
+});
+
+test("missingWordTiming: no auto-edit setting wants word timing (vertical only, or nothing on) is never reported", () => {
+  const noWords = [{ start: 0, end: 2, text: "hello" }];
+  assert.equal(missingWordTiming(true, noWords, { verticalOn: true } as any), false);
+  assert.equal(missingWordTiming(true, noWords, {}), false);
+  assert.equal(missingWordTiming(true, noWords, null), false);
 });
