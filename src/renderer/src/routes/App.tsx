@@ -307,6 +307,7 @@ function Layout({ active }: { active: boolean }) {
     flushAutoLoad,
     transcript,
     ensureTranscript,
+    getTranscript,
   } = useClipperContext();
   const {
     active: campaign,
@@ -400,6 +401,10 @@ function Layout({ active }: { active: boolean }) {
       autoEdited?: boolean,
       downloadSegments?: Segment[],
       vertical?: boolean,
+      // The transcript settled by cutClip/cutBankedNow right before this cut started, so a transcript
+      // still loading when Clip was pressed (whisper.cpp word timing can run well past the cut itself on
+      // a long source) never silently drops captionWords — see [[fcpxml-builtin-title-bugs]]-adjacent bug.
+      resolvedTranscript?: typeof transcript,
     ): SessionClip | null => {
       const newest = getDownloads().find((d) => d.kind === "clip");
       const finishedVideoNow =
@@ -438,9 +443,10 @@ function Layout({ active }: { active: boolean }) {
       // from whole-line text would misplace every word's own timing, so there is no fallback.
       // `useTranscriptQueries` drops the fetch's `wordTimings` flag, so a line's own `words` is
       // the only signal left that this transcript carries word-level times.
+      const liveTranscript = resolvedTranscript ?? transcript;
       const captionWords =
-        transcript && transcript.some((l) => l.words && l.words.length > 0)
-          ? captionWordsInRanges(transcript, segments)
+        liveTranscript && liveTranscript.some((l) => l.words && l.words.length > 0)
+          ? captionWordsInRanges(liveTranscript, segments)
           : undefined;
       const clip: SessionClip = {
         id: clipId,
@@ -491,11 +497,13 @@ function Layout({ active }: { active: boolean }) {
   // Auto-edit on with Finished video ticked: what the engine bakes in. Never for a location, and never for a
   // dub track (Liam, 3 Dec: dub clips are not pause-cut). Nothing to bake = undefined = today's download.
   const autoEditFor = useCallback(
-    (sections: Segment[], language: string | undefined) => {
+    // `resolvedTranscript`: the transcript cutClip/cutBankedNow settled right before this cut
+    // started, not the (possibly still-loading) one from render time — see recordSaved's own note.
+    (sections: Segment[], language: string | undefined, resolvedTranscript?: typeof transcript) => {
       if (language || !campaign || campaign.kind === "location") return undefined;
       if (effectiveDestination(getClipDestination(), autoEditSummary(campaign) !== "Off") !== "video") return undefined;
       return buildAutoEditPayload({
-        transcript: transcript ?? undefined,
+        transcript: (resolvedTranscript ?? transcript) ?? undefined,
         sections: sections.map((s) => ({ start: s.start, end: s.end })),
         pauseSetting: campaign.pauseSetting,
         captionsOn: campaign.captionsOn,
@@ -506,6 +514,13 @@ function Layout({ active }: { active: boolean }) {
       });
     },
     [campaign, transcript],
+  );
+  // Whether this campaign's Auto-edit could actually need word-timed captionWords (pauses, captions,
+  // zooms all read it) — the signal cutClip/cutBankedNow use to decide whether it is worth waiting for
+  // a transcript fetch still in flight, rather than racing it on every single Clip press.
+  const needsFreshTranscript = useCallback(
+    () => !!campaign && campaign.kind !== "location" && autoEditSummary(campaign) !== "Off",
+    [campaign],
   );
   // Item 6: whether this clip should carry a vertical crop track, independent of autoEditFor's
   // own destination gate above (which only decides whether the ENGINE bakes a crop into a
@@ -538,13 +553,17 @@ function Layout({ active }: { active: boolean }) {
       // Saved while it runs, so a quit or crash mid-cut does not lose the range the marks no longer hold (a waiting
       // moment is already in the bank).
       if (cutCampaignId && !moment) saveInFlightCut({ campaignId: cutCampaignId, videoId, name, segments });
+      // A transcript still loading when Clip was pressed (whisper.cpp word timing can run well past
+      // the cut itself on a long source) must not silently drop every auto-edit: wait for it here,
+      // once, rather than let autoEditFor/recordSaved race the fetch each against a stale closure.
+      const freshTranscript = needsFreshTranscript() ? (await getTranscript()).lines : transcript;
       // One clip per ticked language: the original keeps the plain name, a dub adds its tag.
       let madeAny = false;
       const made: SessionClip[] = [];
       try {
         for (const plan of languagePlansRef.current) {
           const fileName = nameForLanguage(name, plan);
-          const autoEdit = autoEditFor(toCut, plan.language);
+          const autoEdit = autoEditFor(toCut, plan.language, freshTranscript);
           const ok = await download({ segments: toCut, clipId: fileName, audioLanguage: plan.language, autoEdit });
           if (!ok) break;
           if (!madeAny && cutCampaignId) {
@@ -552,7 +571,7 @@ function Layout({ active }: { active: boolean }) {
             if (moment) bankStore.markCut(cutCampaignId, videoId, moment.id);
           }
           madeAny = true;
-          const saved = recordSaved(fileName, undefined, segments, undefined, groupId, made[0]?.id, plan.language, Boolean(autoEdit), toCut, verticalFor(plan.language));
+          const saved = recordSaved(fileName, undefined, segments, undefined, groupId, made[0]?.id, plan.language, Boolean(autoEdit), toCut, verticalFor(plan.language), freshTranscript);
           if (saved) made.push(saved);
         }
       } finally {
@@ -562,7 +581,7 @@ function Layout({ active }: { active: boolean }) {
         setMakingClipId(null);
       }
     },
-    [videoId, campaign, info?.title, downloads, duration, download, recordUse, recordSaved, handOff, autoEditFor, verticalFor],
+    [videoId, campaign, info?.title, downloads, duration, download, recordUse, recordSaved, handOff, autoEditFor, verticalFor, needsFreshTranscript, getTranscript, transcript],
   );
   // Clips are made one after another. Pressing Clip hands the marked sections over and clears them at
   // once, so the next clip can be marked while this one is making (a failed clip has its own Retry).
@@ -591,14 +610,17 @@ function Layout({ active }: { active: boolean }) {
       // The Making row names the clip in hand, and it is out of Waiting only while this runs (a stop puts it back).
       setMakingName(baseId);
       setMakingClipId(clip.id);
+      // Same wait as cutClip: a moment made the instant its transcript's word timing finishes loading
+      // must not lose its auto-edit to the race.
+      const freshTranscript = needsFreshTranscript() ? (await getTranscript()).lines : transcript;
       try {
         for (const plan of languagePlansRef.current) {
-          const autoEdit = autoEditFor(clip.segments, plan.language);
+          const autoEdit = autoEditFor(clip.segments, plan.language, freshTranscript);
           const ok = await download({ segments: clip.segments, clipId: nameForLanguage(baseId, plan), audioLanguage: plan.language, autoEdit });
           if (!ok) break;
           madeAny = true;
           // The Final Cut clip carries the clip's name, the file's, not the bank id.
-          const saved = recordSaved(nameForLanguage(baseId, plan), undefined, clip.segments, projectName, clip.id, made[0]?.id, plan.language, Boolean(autoEdit), undefined, verticalFor(plan.language));
+          const saved = recordSaved(nameForLanguage(baseId, plan), undefined, clip.segments, projectName, clip.id, made[0]?.id, plan.language, Boolean(autoEdit), undefined, verticalFor(plan.language), freshTranscript);
           if (saved) made.push(saved);
         }
       } finally {
@@ -608,7 +630,7 @@ function Layout({ active }: { active: boolean }) {
       }
       return madeAny;
     },
-    [download, recordSaved, handOff, campaign?.kind, autoEditFor, verticalFor],
+    [download, recordSaved, handOff, campaign?.kind, autoEditFor, verticalFor, needsFreshTranscript, getTranscript, transcript],
   );
   // The same line as Clip: a banked moment made while a clip is making waits its turn.
   const cutBanked = (clip: BankedClip, projectName?: string) => cutQueue.current.enqueue(() => cutBankedNow(clip, projectName));
