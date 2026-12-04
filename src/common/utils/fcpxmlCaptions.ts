@@ -386,7 +386,7 @@ function builtInTitleXml(source: BuiltInTitleSource, caption: Caption, fps: Rati
   const text = burnStyle.allCaps ? caption.text.toUpperCase() : caption.text;
   const textStyleAttrs = `font="${attrText(burnStyle.fontFamily)}" fontSize="${burnStyle.fontSizeBase}" fontColor="${hexToFcpColor(burnStyle.fontColor)}" alignment="center"`;
   return (
-    `              <title ref="cfx1" offset="${formatTime(startFrames, fps)}" ` +
+    `              <title ref="cfx1" lane="1" offset="${formatTime(startFrames, fps)}" ` +
     `name="${name}" start="3600s" duration="${formatTime(durFrames, fps)}">\n` +
     `                <text>\n                  <text-style ref="${uniqueId}">${xmlEscape(text)}</text-style>\n                </text>\n` +
     `                <text-style-def id="${uniqueId}">\n                  <text-style ${textStyleAttrs}/>\n                </text-style-def>\n` +
