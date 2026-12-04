@@ -12,6 +12,7 @@ import { usePanelHost } from "../../../modules/layout/hooks/PanelHostContext";
 import { addCaptionStyle, burnStyleFor, captionCards, captionStyleFor, clampChars, clampWords, finalCutTitleSourceFor, loadCaptionStyles, saveCaptionStyles, type SavedCaptionStyle } from "../../../shared/utils/captionStyles";
 import { GLOW_CAPTION_STYLE } from "../../../../../common/utils/burnCaptionStyle";
 import { sampleCaption } from "../utils/captionSample";
+import { captionPreviewStyle, type CaptionPreviewStyle } from "../utils/captionPreviewStyle";
 import { beginAutoCaption, dismissAutoCaption, holdForFolder, panelIsShowing, useAutoCaptionRun } from "../utils/autoCaptionStore";
 import { requestFolderSetup } from "../../../shared/utils/folderSetupRequest";
 import type { CaptionsTabProps } from "../components/CaptionsTab";
@@ -117,10 +118,15 @@ export function useCaptionsController(): CaptionsTabProps {
     [campaignId, update],
   );
 
+  const cards = captionCards(styles);
+  const cardLooks: Record<string, CaptionPreviewStyle> = {};
+  for (const c of cards) cardLooks[c.id] = captionPreviewStyle(c.id, styles);
+
   return {
     hasCampaign: !!active,
     campaignName: active?.name ?? "",
-    cards: captionCards(styles),
+    cards,
+    cardLooks,
     pickedId: active?.captionStyleId ?? null,
     sample: sampleCaption(transcript, playhead, chars, words),
     chars,

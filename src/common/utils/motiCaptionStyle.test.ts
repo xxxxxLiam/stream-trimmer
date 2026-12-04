@@ -38,6 +38,34 @@ test("a .moti with no text layer's Style factory is refused, not silently given 
   assert.equal(result.ok, false);
 });
 
+test("reads the real 'Purple Caption' source .moti's own Background layer: a real plate behind the text, not switched off, white fill, fully opaque", () => {
+  const result = parseMotiCaptionStyle(FIXTURE, "x", "Purple Caption");
+  assert.equal(result.ok, true);
+  if (!result.ok) return;
+  assert.deepEqual(result.style.background, { color: "#FFFFFF", opacity: 1 });
+  assert.ok(result.found.includes("a background"));
+});
+
+test("a template with no Background layer at all gets no background - not fabricated for every template", () => {
+  const noBackground = FIXTURE.replace('<layer name="Background" id="3336685305">', '<layer name="Not Background" id="3336685305">');
+  const result = parseMotiCaptionStyle(noBackground, "x", "Mine");
+  assert.equal(result.ok, true);
+  if (!result.ok) return;
+  assert.equal(result.style.background, undefined);
+});
+
+test("a Background layer whose shape is switched off (<enabled>0</enabled>) is not read as a visible background", () => {
+  const disabled = FIXTURE.replace(
+    '<layer name="Background" id="3336685305">\n\t\t\t<scenenode name="Shape" id="3336678548" factoryID="16" version="5">',
+    '<layer name="Background" id="3336685305">\n\t\t\t<scenenode name="Shape" id="3336678548" factoryID="16" version="5">\n\t\t\t\t<enabled>0</enabled>',
+  );
+  assert.notEqual(disabled, FIXTURE, "the replacement must actually have matched something, or this test proves nothing");
+  const result = parseMotiCaptionStyle(disabled, "x", "Mine");
+  assert.equal(result.ok, true);
+  if (!result.ok) return;
+  assert.equal(result.style.background, undefined);
+});
+
 test("buildCaptionAss actually uppercases the text when allCaps is set - the real effect of the parsed style, not just a flag nobody reads", async () => {
   const { buildCaptionAss } = await import("./burnCaptionAss");
   const { PURPLE_CAPTION_STYLE } = await import("./burnCaptionStyle");
