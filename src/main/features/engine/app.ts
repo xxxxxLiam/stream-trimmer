@@ -48,11 +48,13 @@ app.use(
     origin: (origin, cb) => cb(null, !origin || ALLOWED_ORIGINS.has(origin)),
   }),
 );
-// Request bodies are small JSON (a URL, a few ranges), so the cap is the
-// body-parser default made explicit: 100 KB, measured after any gzip inflation.
+// Request bodies are JSON on a loopback-only server: a URL and ranges, plus, for an auto-edited
+// clip, the transcript words, caption file and cuts of every section. A 24-section scripted clip
+// passed the old 100 KB cap (Liam, 5 Dec: body_too_large), so the cap is 8 MB, measured after any
+// gzip inflation. It is still a cap: nothing legitimate comes near it.
 // Anything larger, and any body that is not JSON, is answered by the error
 // handler registered after the routes, as JSON, never as an HTML stack trace.
-export const JSON_BODY_LIMIT = "100kb";
+export const JSON_BODY_LIMIT = "8mb";
 app.use(express.json({ limit: JSON_BODY_LIMIT }));
 
 // When packaged inside Electron, this same server also serves the built UI so
