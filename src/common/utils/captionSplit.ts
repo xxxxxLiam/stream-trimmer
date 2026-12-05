@@ -33,14 +33,12 @@ export interface Caption {
 const SENTENCE_END = /[.?!,;:]$/;
 
 /**
- * Words a caption must not end on: they lead into what follows, so the break goes BEFORE them
- * (conjunctions, prepositions, articles, possessives and demonstratives).
+ * Words a caption must not end on: the break goes BEFORE them, so they start the next caption. Read off
+ * Liam's finished Zuhd Ship edit (5 Dec): every "and" starts a caption ("being poor" | "and broke" | "and not
+ * having"), while articles and prepositions do end them ("this is the" | "misunderstanding", "means to get to"),
+ * so only the joining conjunctions are here.
  */
-const JOINING_WORDS = new Set(
-  ("and or but nor so yet because if when while although though unless until since as than that which who whom whose " +
-    "to of in on at for with from by about into onto over under between through during after before against without within " +
-    "the a an my your his her its our their this these those some any every each no").split(" "),
-);
+const JOINING_WORDS = new Set("and or but nor so yet because if although though unless while whereas".split(" "));
 
 /** The word as spoken, for rule lookups: no punctuation, lower case. */
 function bare(word: string): string {
@@ -63,10 +61,10 @@ function badBreak(prev: string, next: string): boolean {
   return isJoining(prev) || (isCapitalised(prev) && isCapitalised(next));
 }
 
-/** A caption's text: no punctuation, capitals kept. Apostrophes and hyphens inside a word stay (don't, well-known). */
+/** A caption's text: no punctuation but a question mark (his finished edit shows "means?" and "any money?"), capitals kept. Apostrophes and hyphens inside a word stay (don't, well-known). */
 export function plainCaptionText(text: string): string {
   return text
-    .replace(/[^\p{L}\p{N}\s'’\-%$]/gu, "")
+    .replace(/[^\p{L}\p{N}\s'’\-%$?]/gu, "")
     .replace(/(^|\s)['’\-]+/g, "$1")
     .replace(/['’\-]+(?=\s|$)/g, "")
     .replace(/\s+/g, " ")

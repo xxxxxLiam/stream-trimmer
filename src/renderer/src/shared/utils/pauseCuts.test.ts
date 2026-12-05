@@ -72,16 +72,17 @@ test("unordered words are sorted by start before gaps are measured", () => {
   ]);
 });
 
-for (const setting of ["natural", "tight"] as const satisfies readonly PauseSetting[]) {
-  test(`${setting}: a gap too small to leave anything after both pads is left uncut`, () => {
-    // 0.2s gap with Natural's 0.35s threshold never reaches this branch; this exercises the
-    // "fits the threshold but the pads would meet or cross" guard directly at Tight's own edge.
-    const words = [w(0, 1), w(1.2, 2)]; // exactly 0.2s gap: pads of 0.1s each meet with nothing between
-    const out = pauseCutRanges(words, setting, { start: 0, end: 2 });
-    if (setting === "tight") assert.deepEqual(out, [{ start: 0, end: 2 }], "pads would meet exactly: no cut made");
-    else assert.deepEqual(out, [{ start: 0, end: 2 }], "under Natural's threshold: no cut made");
-  });
-}
+test("natural: a 0.2s gap is under the 0.35s threshold and is left uncut", () => {
+  assert.deepEqual(pauseCutRanges([w(0, 1), w(1.2, 2)], "natural", { start: 0, end: 2 }), [{ start: 0, end: 2 }]);
+});
+
+test("tight (Liam's finished Zuhd Ship edit has no silence over ~0.1s): a 0.2s gap is cut to 0.1s, a 0.12s gap is left", () => {
+  assert.deepEqual(pauseCutRanges([w(0, 1), w(1.2, 2)], "tight", { start: 0, end: 2 }), [
+    { start: 0, end: 1.05 },
+    { start: 1.15, end: 2 },
+  ]);
+  assert.deepEqual(pauseCutRanges([w(0, 1), w(1.12, 2)], "tight", { start: 0, end: 2 }), [{ start: 0, end: 2 }], "under the 0.15s threshold");
+});
 
 // --- applyPauseCuts: item 2, wiring the cuts to a clip's own section ranges -------------------
 

@@ -14,7 +14,7 @@ const lines = [
 ];
 
 test("the sample is the first caption of the line at the playhead", () => {
-  assert.equal(sampleCaption(lines, 5, 16, 3), "that is");
+  assert.equal(sampleCaption(lines, 5, 16, 3), "that is a");
   assert.equal(sampleCaption(lines, 1, 16, 3), "welcome back");
 });
 
