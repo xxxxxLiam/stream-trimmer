@@ -396,6 +396,23 @@ function builtInEffectXml(source: BuiltInTitleSource): string {
   return `    <effect id="cfx1" name="Basic Title" uid="${BASIC_TITLE_UID}"/>`;
 }
 
+/**
+ * A built-in look as the same `CaptionStyle` shape an uploaded export gives, so the project
+ * writer (`buildFcpxml`) can place it like any other style: `effect` is the `<effect id="cfx1">`
+ * resource and `title` the text-style definition it reinserts each caption's words into.
+ * Everything the effect's reference does and does not verify is on `BuiltInTitleSource`.
+ */
+export function builtInCaptionStyle(source: BuiltInTitleSource): CaptionStyle {
+  return {
+    version: FCPXML_VERSION,
+    effect: builtInEffectXml(source).trim(),
+    title: `                <text-style-def id="cts-builtin">\n                  <text-style ${builtInTextStyleAttrs(source.burnStyle)}/>\n                </text-style-def>\n`,
+    role: "",
+    lane: "1",
+    found: [builtInEffectName(source)],
+  };
+}
+
 function builtInEffectName(source: BuiltInTitleSource): string {
   if (source.kind === "glow") return "Glow Caption";
   return source.kind === "moti" ? source.templateFileName.replace(/\.moti$/i, "") : "Basic Title";

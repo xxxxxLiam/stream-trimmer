@@ -40,7 +40,9 @@ import { rebuildUncutClip } from "../../../shared/utils/handoffRebuild";
 import { parseLook } from "../../../../../common/utils/fcpLook";
 import { normalizeCampaigns } from "../../../shared/utils/campaigns";
 import { KEY_LOOK_MIGRATED, loadSavedLooks, lookForCampaign } from "../../../shared/utils/fcpLooks";
-import { loadCaptionStyles } from "../../../shared/utils/captionStyles";
+import { loadCaptionStyles, PURPLE_STYLE_ID } from "../../../shared/utils/captionStyles";
+import { builtInCaptionStyle } from "../../../../../common/utils/fcpxmlCaptions";
+import { GLOW_CAPTION_STYLE } from "../../../../../common/utils/burnCaptionStyle";
 import { readSetting } from "../../../shared/utils/persist";
 
 type Result = { ok: boolean; error?: string; missing?: string; path?: string };
@@ -64,6 +66,11 @@ export interface EditorBridge {
    * rebuilt clip, so the crop matches what Final Cut will actually show). Absent bridge method,
    * or a failure: the clip is still sent, just without a crop pan — never blocks the handoff.
    */
+  /**
+   * Offline word timing (whisper.cpp) for this clip file, timed from its own start. Absent or a
+   * failure: the clip is still sent, just without pause cuts, zooms and captions that need words.
+   */
+  wordTiming?: (p: { file: string }) => Promise<{ ok: true; words: { text: string; start: number; end: number }[] } | { ok: false; error: string }>;
   faceTrack?: (p: { file: string; cropAspect: number }) => Promise<{ ok: true; keyframes: { t: number; x: number; y: number }[] } | { ok: false; error: string }>;
 }
 
@@ -118,7 +125,26 @@ export function projectOptions(
     // error into a failed outcome.
     ...(lookForCampaignId(ctx.campaignId, settings) ? { look: lookForCampaignId(ctx.campaignId, settings) } : {}),
     ...captionOptionsForCampaignId(ctx.campaignId),
+    ...autoEditOptionsForCampaignId(ctx.campaignId),
   };
+}
+
+function campaignById(campaignId: string | null | undefined) {
+  return normalizeCampaigns(readSetting<unknown>("clipper.campaigns", [])).find((c) => c.id === campaignId);
+}
+
+/** The campaign's pause cuts and Zooms switch (a location campaign has neither). */
+function autoEditOptionsForCampaignId(campaignId: string | null | undefined): Pick<FcpxmlProject, "pauseSetting" | "zooms"> {
+  const campaign = campaignById(campaignId);
+  if (!campaign || campaign.kind === "location" || !campaign.pauseSetting) return {};
+  return { pauseSetting: campaign.pauseSetting, zooms: campaign.zoomsOn === true };
+}
+
+/** Whether this campaign's Final Cut document needs the clip's spoken words (captions or pause cuts). */
+function campaignNeedsWords(campaignId: string | null | undefined): boolean {
+  const campaign = campaignById(campaignId);
+  if (!campaign || campaign.kind === "location") return false;
+  return campaign.captionsOn === true || Boolean(campaign.pauseSetting);
 }
 
 function lookForCampaignId(campaignId: string | null | undefined, settings: EditorHandoffSettings) {
@@ -140,17 +166,20 @@ function captionOptionsForCampaignId(
   campaignId: string | null | undefined,
 ): Pick<FcpxmlProject, "captionStyle" | "captionMaxChars" | "captionMaxWords"> {
   const campaign = normalizeCampaigns(readSetting<unknown>("clipper.campaigns", [])).find((c) => c.id === campaignId);
-  if (!campaign?.captionsOn || !campaign.captionStyleId) return {};
-  const saved = loadCaptionStyles().find((s) => s.id === campaign.captionStyleId);
-  // A "moti" style (read off a Motion template) has no Final Cut effect/title resource of its
-  // own — same as Clipr's built-in looks (Glow Caption, Purple Caption): burned into the video,
-  // not an editable Final Cut title. See motiCaptionStyle.ts's header for why.
-  if (!saved || saved.kind === "moti") return {};
-  return {
-    captionStyle: saved.style,
+  if (!campaign?.captionsOn || campaign.kind === "location") return {};
+  const limits = {
     ...(campaign.captionChars !== undefined ? { captionMaxChars: campaign.captionChars } : {}),
     ...(campaign.captionWords !== undefined ? { captionMaxWords: campaign.captionWords } : {}),
   };
+  if (campaign.captionStyleId === PURPLE_STYLE_ID) return {};
+  const saved = campaign.captionStyleId ? loadCaptionStyles().find((s) => s.id === campaign.captionStyleId) : undefined;
+  // No style chosen (or the saved one is gone): Clipr's own Glow Caption, the same default the burn-in uses.
+  if (!saved) return { captionStyle: builtInCaptionStyle({ kind: "glow", burnStyle: GLOW_CAPTION_STYLE }), ...limits };
+  // A "moti" style (read off a Motion template) has no Final Cut effect/title resource of its
+  // own — same as Clipr's built-in looks (Glow Caption, Purple Caption): burned into the video,
+  // not an editable Final Cut title. See motiCaptionStyle.ts's header for why.
+  if (saved.kind === "moti") return {};
+  return { captionStyle: saved.style, ...limits };
 }
 
 export interface HandoffContext {
@@ -234,6 +263,15 @@ async function exportNamed(
     // Runs against the plain file so the crop keyframes match the footage Final Cut actually
     // opens. A detection failure never blocks the clip itself — it is still sent, just without
     // the crop pan.
+    // Word timing: a clip with none of its own (YouTube's transcript often has no word-level data) is
+    // timed offline on the plain file, so the pause cuts, zooms and captions the campaign switched on
+    // actually reach Final Cut. Never blocks the handoff on failure.
+    let words = working.captionWords;
+    if ((!words || words.length === 0) && !working.parentId && api.wordTiming && campaignNeedsWords(ctx.campaignId)) {
+      const timed = await api.wordTiming({ file: working.path }).catch(() => undefined);
+      if (timed?.ok && timed.words.length > 0) words = timed.words;
+    }
+    if (words !== working.captionWords) working = { ...working, captionWords: words };
     const track = working.vertical && api.faceTrack ? await api.faceTrack({ file: working.path, cropAspect: VERTICAL_SIZE.width / VERTICAL_SIZE.height }) : undefined;
     clips.push({ ...working, ...(track?.ok ? { verticalCropKeyframes: track.keyframes } : {}) });
   }

@@ -23,6 +23,10 @@ import {
 } from "../features/editor/services/editorOpen";
 import { resolveFfmpegPathNow } from "../features/engine/services/binaries";
 import { faceTrackKeyframes } from "../features/engine/services/faceDetect/faceTrack";
+import { runWhisperOnVideo } from "../features/engine/services/wordTiming/whisperRunner";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const { ipcMain, shell } = electron;
 
@@ -50,6 +54,22 @@ export function registerEditorHandlers() {
       if (!ffmpegBin) return { ok: false, error: "ffmpeg isn't available, so Clipr can't track faces in this clip." };
       const keyframes = await faceTrackKeyframes(file, aspect, { ffmpegBin }, { forFinalCut: true });
       return { ok: true, keyframes };
+    }),
+  );
+  // Word timing for "Send to Final Cut": the same offline whisper.cpp timing the baked-video path
+  // uses, run on the plain clip about to be sent, so pause cuts, zooms and captions do not depend on
+  // YouTube having word-level data. A failure comes back as { ok:false } and the clip is sent anyway.
+  ipcMain.handle(
+    IPC.editorWordTiming,
+    guard(async (p: unknown) => {
+      const { file } = (p ?? {}) as { file?: unknown };
+      if (typeof file !== "string" || !file) return { ok: false, error: "No clip file given." };
+      const workDir = await mkdtemp(join(tmpdir(), "clipr-words-"));
+      try {
+        return { ok: true, words: await runWhisperOnVideo(file, workDir) };
+      } finally {
+        await rm(workDir, { recursive: true, force: true }).catch(() => {});
+      }
     }),
   );
   const checked = (kind: EditorRequest, run: (payload: unknown) => unknown) =>
