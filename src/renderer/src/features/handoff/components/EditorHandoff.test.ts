@@ -473,6 +473,18 @@ test("Final Cut path: a clip with no word timing of its own is timed with whispe
     assert.match(xml, /<title ref="cfx1"/);
     assert.match(xml, /Glow Caption/);
     assert.match(xml, /<param name="scale">/);
+    // The real document, checked against Apple's DTD (what Final Cut itself does on import).
+    const { spawnSync } = await import("node:child_process");
+    const { mkdtempSync, writeFileSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    if (spawnSync("xmllint", ["--version"]).status === 0) {
+      const f = join(mkdtempSync(join(tmpdir(), "handoff-")), "t.fcpxml");
+      writeFileSync(f, xml);
+      const dtd = new URL("../../../shared/utils/fixtures/fcpxml-1.10.dtd", import.meta.url).pathname;
+      const r = spawnSync("xmllint", ["--noout", "--dtdvalid", dtd, f], { encoding: "utf8" });
+      assert.equal(r.status, 0, r.stderr);
+    }
   } finally {
     delete w.wordTiming;
     localStore.delete("clipper.campaigns");

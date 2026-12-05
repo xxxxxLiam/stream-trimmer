@@ -753,6 +753,18 @@ export function clipNotes(clip: Pick<FcpClip, "sourceUrl" | "segments">): string
 // Project names, timeline and library targeting
 // ---------------------------------------------------------------------------
 
+/**
+ * A look's clip children split where its filters begin. Final Cut's DTD wants a clip's children in
+ * this order: adjust-*, then connected items (titles, dub clips), then filter-video/filter-audio.
+ * So captions and dubs go BETWEEN the two halves, never after the filters (Final Cut refuses the
+ * whole file otherwise: "Element asset-clip content does not follow the DTD").
+ */
+function splitLookAtFilters(look: string | undefined): [string, string] {
+  if (!look) return ["", ""];
+  const at = look.search(/<filter-/);
+  return at < 0 ? [look, ""] : [look.slice(0, at).trimEnd(), look.slice(at)];
+}
+
 export interface FcpxmlProject {
   /** The user's own Final Cut look, copied onto every project clip. */
   look?: Look;
@@ -1114,6 +1126,7 @@ export function buildFcpxml(input: FcpxmlInput): string {
       if (tlFrames < 1) throw new Error(`${clip.id}: the file is shorter than one timeline frame`);
       const tlDuration = formatTime(tlFrames, tl.fps);
       const lookClip = input.project.look?.clip;
+      const [lookHead, lookFilters] = splitLookAtFilters(lookClip);
       // A dub's own timing was never built against pause cuts (a different language's speech
       // doesn't share the same gaps), so a clip with a dub never gets cut at all: Liam's own
       // decision (plans/decisions-current.md, 3 Dec) is to keep it whole and in sync, with a
@@ -1183,7 +1196,7 @@ export function buildFcpxml(input: FcpxmlInput): string {
             `            <asset-clip ref="${assetId}" offset="0s" name="${name}" start="0s" ` +
             `duration="${tlDuration}" tcFormat="NDF"` +
             (lookClip || dubLines.length > 0 || captionLines.length > 0 || projectNotes || transformBlock
-              ? `>${projectNotes ? `\n              <note>${xmlEscape(noEmDash(projectNotes))}</note>` : ""}${transformBlock ? `\n${transformBlock}` : ""}${lookClip ? `\n${lookClip}` : ""}\n${[...dubLines, ...captionLines].join("\n")}${dubLines.length || captionLines.length ? "\n" : ""}            </asset-clip>`
+              ? `>${projectNotes ? `\n              <note>${xmlEscape(noEmDash(projectNotes))}</note>` : ""}${transformBlock ? `\n${transformBlock}` : ""}${lookHead ? `\n${lookHead}` : ""}${dubLines.length || captionLines.length ? `\n${[...dubLines, ...captionLines].join("\n")}` : ""}${lookFilters ? `\n${lookFilters}` : ""}\n            </asset-clip>`
               : note("            "));
         }
       } else {
@@ -1239,7 +1252,7 @@ export function buildFcpxml(input: FcpxmlInput): string {
               `duration="${segDuration}">${body}\n            </ref-clip>`
             );
           }
-          const body = `${noteLine}${transformBlock ? `\n${transformBlock}` : ""}${lookClip ? `\n${lookClip}` : ""}${segCaptionLines.length ? `\n${segCaptionLines.join("\n")}` : ""}`;
+          const body = `${noteLine}${transformBlock ? `\n${transformBlock}` : ""}${lookHead ? `\n${lookHead}` : ""}${segCaptionLines.length ? `\n${segCaptionLines.join("\n")}` : ""}${lookFilters ? `\n${lookFilters}` : ""}`;
           return (
             `            <asset-clip ref="${assetId}" offset="${segOffset}" name="${name}" start="${segStart}" ` +
             `duration="${segDuration}" tcFormat="NDF"` +
