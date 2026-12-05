@@ -24,6 +24,7 @@ export const IPC = {
   editorAssetsLibraryRecordAdded: "editor:assetsLibraryRecordAdded",
   editorCopyFiles: "editor:copyFiles",
   editorFaceTrack: "editor:faceTrack",
+  editorWordTiming: "editor:wordTiming",
   editorInstalled: "editor:installed",
   editorOpenWith: "editor:openWith",
   editorPathExists: "editor:pathExists",

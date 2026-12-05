@@ -1000,6 +1000,15 @@ test("the punch-in zoom becomes a keyframed scale on the piece after the cut: 1x
   ]);
 });
 
+test("zooms: false still cuts the pauses but leaves out the punch-in zoom (the campaign's Zooms switch)", () => {
+  const base = { eventName: "Raw", clips: [{ ...clip(), captionWords: PAUSE_WORDS }] };
+  const on = buildFcpxml({ ...base, project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural" } });
+  const off = buildFcpxml({ ...base, project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural", zooms: false } });
+  assert.match(on, /<param name="scale">/);
+  assert.doesNotMatch(off, /<param name="scale">/);
+  assert.equal([...off.matchAll(/<asset-clip ref="a1"/g)].length, [...on.matchAll(/<asset-clip ref="a1"/g)].length, "same cuts either way");
+});
+
 test("negative control: without pauseSetting (off, no cut), there is no zoom at all", () => {
   const xml = buildFcpxml({
     eventName: "Raw",
