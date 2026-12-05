@@ -11,7 +11,7 @@
  *   A section under 90% matched is never guessed: it keeps its whole span with normal pause cuts
  *   and is reported in `sectionsSkipped`. Pure: no I/O, used by main and renderer.
  */
-import { PAD_SECONDS, PAUSE_THRESHOLDS, pauseCutRanges, type PauseSetting, type TimeRange } from "./pauseCuts";
+import { padFor, PAUSE_THRESHOLDS, pauseCutRanges, type PauseSetting, type TimeRange } from "./pauseCuts";
 
 export interface TimedWord {
   text: string;
@@ -286,8 +286,8 @@ export function scriptCuts(sections: readonly ScriptSection[], whisperWords: rea
       // A pad never reaches into a neighbouring word that is being cut.
       const before = heardWords[r.first - 1];
       const after = heardWords[r.last + 1];
-      const start = Math.max(span.start, before ? before.end : -Infinity, r.start - (k === 0 ? LEAD_SECONDS : PAD_SECONDS));
-      const end = Math.min(span.end, after ? after.start : Infinity, r.end + (k === runs.length - 1 ? TAIL_SECONDS : PAD_SECONDS));
+      const start = Math.max(span.start, before ? before.end : -Infinity, r.start - (k === 0 ? LEAD_SECONDS : padFor(pauseSetting)));
+      const end = Math.min(span.end, after ? after.start : Infinity, r.end + (k === runs.length - 1 ? TAIL_SECONDS : padFor(pauseSetting)));
       if (end > start) kept.push({ start, end });
     });
     words.push(...timed.map(({ text, start, end }) => ({ text, start, end })));

@@ -11,7 +11,7 @@
  */
 import { childEnv } from "../binaries";
 import { runProcess } from "../segments";
-import { PAD_SECONDS, PAUSE_THRESHOLDS, type PauseSetting, type TimeRange } from "../../../../../common/utils/pauseCuts";
+import { padFor, PAUSE_THRESHOLDS, type PauseSetting, type TimeRange } from "../../../../../common/utils/pauseCuts";
 
 const SILENCE_NOISE_DB = "-30dB";
 
@@ -31,12 +31,12 @@ function parseSilenceSpans(stderr: string): TimeRange[] {
 }
 
 /** Inverts silence spans into the ranges to keep, same padding/skip-tiny-cut rules as `pauseCutRanges`. */
-function keptRangesFromSilence(spans: readonly TimeRange[], totalSec: number): TimeRange[] {
+function keptRangesFromSilence(spans: readonly TimeRange[], totalSec: number, pad: number): TimeRange[] {
   const out: TimeRange[] = [];
   let segmentStart = 0;
   for (const s of spans) {
-    const cutStart = s.start + PAD_SECONDS;
-    const cutEnd = s.end - PAD_SECONDS;
+    const cutStart = s.start + pad;
+    const cutEnd = s.end - pad;
     if (cutEnd <= cutStart || cutStart <= segmentStart) continue;
     out.push({ start: segmentStart, end: cutStart });
     segmentStart = cutEnd;
@@ -61,6 +61,6 @@ export async function silenceCutRanges(
   const { stderr } = await run(ffmpegBin, silenceArgs(videoPath, PAUSE_THRESHOLDS[setting]));
   const spans = parseSilenceSpans(stderr);
   if (spans.length === 0) return undefined;
-  const kept = keptRangesFromSilence(spans, totalSec);
+  const kept = keptRangesFromSilence(spans, totalSec, padFor(setting));
   return kept.length > 1 ? kept : undefined;
 }

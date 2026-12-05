@@ -51,8 +51,8 @@ test("decisions-current (2 Dec): a 6th word never joins, even though it would st
 test("decisions-current (2 Dec): a 5th word that would break the character limit still starts a new caption", () => {
   assert.deepEqual(
     splitCaptionText("he is up at constantly"),
-    ["he is up", "at constantly"],
-    "'at' would be the 5th word and 'constantly' overflows 16 chars, so a break lands there; 'at' may not end a caption, so it starts the next one",
+    ["he is up at", "constantly"],
+    "11 + 1 + 10 = 22 chars: over the 16-char limit, so the 5th word may not join despite room under the word cap",
   );
 });
 
@@ -73,7 +73,7 @@ test("splitCaptions breaks before a word that follows a pause of 0.35s or more, 
   const out = splitCaptions(words);
   assert.deepEqual(
     out.map((c) => c.text),
-    ["There is an", "encouragement", "to have somebody", "wake you up"],
+    ["There is an", "encouragement", "to have somebody", "wake you up?"],
   );
 });
 
@@ -139,8 +139,11 @@ test("the break lands before 'and', not after it: limits alone would have given 
   assert.deepEqual(splitCaptions(seq("we went home then slept"), { maxWords: 1, maxChars: 40 }).map((c) => c.text), ["we went home", "then slept"]);
 });
 
-test("articles and prepositions are not left at a caption's end either", () => {
-  for (const word of ["the", "to", "of", "with", "because", "but"]) {
+test("conjunctions are not left at a caption's end either, but articles and prepositions may end one (as in his edit: 'this is the | misunderstanding')", () => {
+  const ends = splitCaptions(seq("this is the misunderstanding"), { maxWords: 3, maxChars: 16 }).map((c) => c.text);
+  assert.deepEqual(ends, ["this is the", "misunderstanding"]);
+  assert.equal(splitCaptions(seq("means to get to your goal"), { maxWords: 4, maxChars: 16 }).map((c) => c.text)[0], "means to get to");
+  for (const word of ["or", "because", "but", "so"]) {
     const out = splitCaptions(seq(`one two three ${word} fourth fifth`), { maxWords: 4, maxChars: 40 }).map((c) => c.text);
     assert.ok(out.every((t) => t.split(" ").slice(-1)[0] !== word), `${word}: ${JSON.stringify(out)}`);
   }
@@ -158,7 +161,8 @@ test("a sentence end or a pause still breaks even after a joining word (the spea
 
 test("no punctuation reaches a caption; capitals, apostrophes and inner hyphens stay", () => {
   const out = splitCaptions([w(0, 0.3, "Don't."), w(0.3, 0.6, "\"well-known\""), w(0.6, 0.9, "Allah,")], { maxChars: 40, maxWords: 5 }).map((c) => c.text);
-  assert.ok(out.every((t) => !/[.,?!;:"]/.test(t)), JSON.stringify(out));
+  assert.ok(out.every((t) => !/[.,!;:"]/.test(t)), JSON.stringify(out));
+  assert.equal(splitCaptions([w(0, 0.3, "any"), w(0.3, 0.6, "money?")]).map((c) => c.text)[0], "any money?", "a question mark stays, as in his edit");
   assert.ok(out.join(" ").includes("Don't") && out.join(" ").includes("well-known") && out.join(" ").includes("Allah"));
 });
 
