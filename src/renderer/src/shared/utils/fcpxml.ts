@@ -374,12 +374,13 @@ function positionParamXml(
   sourceHeight: number,
   fillScale: number,
   fps: Rational,
+  timeBase = 0,
 ): string {
   const inRange = keyframes.filter((k) => k.t >= pieceStart && k.t < pieceEnd);
   if (inRange.length === 0) return "";
   const points = inRange
     .map((k): [number, string] => {
-      const frame = secondsToFrames(k.t - pieceStart, fps);
+      const frame = secondsToFrames(k.t - pieceStart + timeBase, fps);
       const px = (0.5 - k.x) * sourceWidth * fillScale;
       const py = (k.y - 0.5) * sourceHeight * fillScale;
       return [frame, `${round2(px)} ${round2(py)}`];
@@ -1223,22 +1224,29 @@ export function buildFcpxml(input: FcpxmlInput): string {
           const segStart = formatTime(secondsToFrames(r.start, tl.fps), tl.fps);
           const segDuration = formatTime(segFrames, tl.fps);
           offsetFrames += segFrames;
+          // Times inside a clip are in that clip's own local time. An asset-clip's local time is the
+          // source's (it begins at its `start`), but a ref-clip's begins at 0. So titles and
+          // keyframes are placed from `base`: r.start on an asset-clip piece, 0 on a ref-clip one.
+          const zoom = zooms.find((z) => z.start === r.start);
+          const hasCrop = cropKeyframes.some((k) => k.t >= r.start && k.t < r.end);
+          const isRef = Boolean((zoom || hasCrop) && lookClip);
+          const base = isRef ? 0 : r.start;
           const segCaptionLines = allCaptions
             .filter((c) => c.start >= r.start && c.start < r.end)
             .map((c, ci) =>
               captionTitleXml(
                 input.project!.captionStyle as CaptionStyle,
-                { start: c.start - r.start, end: c.end - r.start, text: c.text },
+                { start: c.start - r.start + base, end: Math.min(c.end, r.end) - r.start + base, text: c.text },
                 tl.fps,
                 `cts-${assetId}-${i + 1}-${ci + 1}`,
               ),
             );
           const noteLine = i === 0 && projectNotes ? `\n              <note>${xmlEscape(noEmDash(projectNotes))}</note>` : "";
-          const zoom = zooms.find((z) => z.start === r.start);
-          const scaleParam = zoom ? scaleParamXml(zoom, r.end, tl.fps) : "";
-          const positionParam = cropKeyframes.length > 0 ? positionParamXml(cropKeyframes, r.start, r.end, m.width, m.height, fillScale, tl.fps) : "";
+          const shift = base - r.start;
+          const scaleParam = zoom ? scaleParamXml({ ...zoom, start: zoom.start + shift, end: zoom.end + shift }, r.end + shift, tl.fps) : "";
+          const positionParam = hasCrop ? positionParamXml(cropKeyframes, r.start, r.end, m.width, m.height, fillScale, tl.fps, base) : "";
           const transformBlock = transformXml([scaleParam, positionParam].filter(Boolean), Boolean(positionParam));
-          if ((zoom || positionParam) && lookClip) {
+          if (isRef) {
             const mediaId = `comp-${assetId}-${i + 1}`;
             compoundMedia.push(
               `    <media id="${mediaId}" name="${name}">\n` +

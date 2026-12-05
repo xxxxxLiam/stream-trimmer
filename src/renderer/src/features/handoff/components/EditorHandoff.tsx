@@ -71,7 +71,7 @@ export interface EditorBridge {
    * failure: the clip is still sent, just without pause cuts, zooms and captions that need words.
    */
   wordTiming?: (p: { file: string }) => Promise<{ ok: true; words: { text: string; start: number; end: number }[] } | { ok: false; error: string }>;
-  faceTrack?: (p: { file: string; cropAspect: number }) => Promise<{ ok: true; keyframes: { t: number; x: number; y: number }[] } | { ok: false; error: string }>;
+  faceTrack?: (p: { file: string; cropAspect: number; words?: { text: string; start: number; end: number }[] }) => Promise<{ ok: true; keyframes: { t: number; x: number; y: number }[] } | { ok: false; error: string }>;
 }
 
 function bridge(): EditorBridge | undefined {
@@ -246,6 +246,7 @@ async function exportNamed(
   // plain joined clip, which was never saved (Liam's decision), so it is rebuilt fresh here. A
   // clip that cannot be rebuilt is skipped, never sent as the baked file pretending to be raw media.
   const rebuildSkipped: { id: string; reason: string }[] = [];
+  const trackProblems: string[] = [];
   const clips: SessionClip[] = [];
   for (const c of named) {
     let working = c;
@@ -272,7 +273,14 @@ async function exportNamed(
       if (timed?.ok && timed.words.length > 0) words = timed.words;
     }
     if (words !== working.captionWords) working = { ...working, captionWords: words };
-    const track = working.vertical && api.faceTrack ? await api.faceTrack({ file: working.path, cropAspect: VERTICAL_SIZE.width / VERTICAL_SIZE.height }) : undefined;
+    // The clip's words (YouTube's or whisper's, above) let the crop switch to whoever is speaking.
+    const track =
+      working.vertical && api.faceTrack
+        ? await api
+            .faceTrack({ file: working.path, cropAspect: VERTICAL_SIZE.width / VERTICAL_SIZE.height, ...(working.captionWords?.length ? { words: working.captionWords } : {}) })
+            .catch((err: unknown) => ({ ok: false as const, error: err instanceof Error ? err.message : String(err) }))
+        : undefined;
+    if (track && !track.ok) trackProblems.push(track.error);
     clips.push({ ...working, ...(track?.ok ? { verticalCropKeyframes: track.keyframes } : {}) });
   }
   if (clips.length === 0) {
@@ -309,13 +317,15 @@ async function exportNamed(
   if (!written.ok || !written.path) {
     return { ok: false, message: written.error ?? "The editor file could not be saved.", skipped };
   }
+  // A face-track failure never blocks the send, but it is said, so a missing crop has a reason.
+  const trackNote = trackProblems.length > 0 ? ` Face tracking did not run: ${trackProblems[0]}` : "";
   const count = `${built.included} ${built.included === 1 ? "clip" : "clips"}`;
   const projects =
     built.projectNames.length > 0
       ? ` and ${built.projectNames.length} ${built.projectNames.length === 1 ? "project" : "projects"}`
       : "";
   if (!openWith) {
-    return { ok: true, message: `Saved ${written.path.split(/[\\/]/).pop() ?? built.filename} with ${count}${projects}.`, skipped, path: written.path };
+    return { ok: true, message: `Saved ${written.path.split(/[\\/]/).pop() ?? built.filename} with ${count}${projects}.${trackNote}`, skipped, path: written.path };
   }
   const opened = await api.openWith({ app: openWith, file: written.path });
   if (!opened.ok) {
@@ -323,7 +333,7 @@ async function exportNamed(
   }
   return {
     ok: true,
-    message: `Saved ${built.filename} with ${count}${projects} and sent it to Final Cut Pro.`,
+    message: `Saved ${built.filename} with ${count}${projects} and sent it to Final Cut Pro.${trackNote}`,
     skipped,
     path: written.path,
   };
