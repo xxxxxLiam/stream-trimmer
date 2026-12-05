@@ -42,7 +42,8 @@ function cleanSegments(raw: unknown): Segment[] {
     const start = Number((s as Segment)?.start);
     const end = Number((s as Segment)?.end);
     if (Number.isFinite(start) && Number.isFinite(end) && end > start && start >= 0) {
-      out.push({ start, end });
+      const script = typeof (s as Segment).script === "string" ? (s as Segment).script!.trim() : "";
+      out.push(script ? { start, end, script } : { start, end });
     }
   }
   return out;

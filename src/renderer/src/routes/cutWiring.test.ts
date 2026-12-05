@@ -126,3 +126,8 @@ test("a transcript still loading when Clip is pressed cannot silently drop capti
     /recordSaved\(nameForLanguage\(baseId, plan\), undefined, clip\.segments, projectName, clip\.id, made\[0\]\?\.id, plan\.language, Boolean\(autoEdit\), undefined, verticalFor\(plan\.language\), freshTranscript\)/,
   );
 });
+
+test("a section's script never rides along in the download request: only start and end go to the engine", () => {
+  const dl = readFileSync("src/renderer/src/modules/clipper/hooks/useClipDownloadMutations.ts", "utf8");
+  assert.match(dl, /segments: segs\.map\(\(x\) => \(\{ start: x\.start, end: x\.end \}\)\)/);
+});

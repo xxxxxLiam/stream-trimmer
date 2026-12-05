@@ -10,7 +10,12 @@
 /** A range of the SOURCE video, in seconds. */
 export type Range = { start: number; end: number };
 
-export type Segment = Range;
+/**
+ * One section of a clip. `script` (from the import's script column) is the words that should be
+ * spoken in this section: a clip whose sections carry a script is cut to those words on its way to
+ * Final Cut (plans/script-cut-plan.md). Absent: the section is kept as marked.
+ */
+export type Segment = Range & { script?: string };
 
 export type Clip = {
   id: string;
