@@ -455,7 +455,7 @@ const WORDS = [
   { text: "kenobi", start: 3.5, end: 4 },
 ];
 
-test("Final Cut path: a clip with no word timing of its own is timed with whisper on its own file, and gets pause cuts, a zoom and Glow captions", async () => {
+test("Final Cut path: a clip with no word timing of its own is timed with whisper on its own file, and gets pause cuts and Glow captions (no zoom on a clip this short)", async () => {
   const H = await import("./EditorHandoff");
   const { DEFAULT_EDITOR_SETTINGS } = await import("../../../shared/utils/fcpxml");
   H.resetSessionHandoff();
@@ -472,7 +472,7 @@ test("Final Cut path: a clip with no word timing of its own is timed with whispe
     assert.equal([...xml.matchAll(/<asset-clip ref="a1"/g)].length >= 2, true, "the 2s silence is cut into separate pieces");
     assert.match(xml, /<title ref="cfx1"/);
     assert.match(xml, /Glow Caption/);
-    assert.match(xml, /<param name="scale">/);
+    assert.doesNotMatch(xml, /<param name="scale">/, "a short clip is not zoomed: the picture holds for 6 s before it may change");
     // The real document, checked against Apple's DTD (what Final Cut itself does on import).
     const { spawnSync } = await import("node:child_process");
     const { mkdtempSync, writeFileSync } = await import("node:fs");
@@ -703,10 +703,12 @@ test("script cuts: the campaign's Zooms switch still decides zooms on a scripted
   const H = await import("./EditorHandoff");
   const { DEFAULT_EDITOR_SETTINGS } = await import("../../../shared/utils/fcpxml");
   const w = (globalThis as any).window.electronAPI.editor;
-  const heard = [...talk("first line of the talk", 0.2), ...talk("um aside here", 2.5), ...talk("second line of the talk", 5)];
+  // The first line runs 6.4 s and ends a sentence, so the cut after it is where the calm rule changes the picture.
+  const first = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen done.";
+  const heard = [...talk(first, 0.2), ...talk("um aside here", 7.5), ...talk("second line of the talk", 9)];
   w.wordTiming = async () => ({ ok: true, words: heard });
-  const restoreProbe = longProbe(w);
-  const section = [{ spanStart: 0, spanEnd: 8, script: "first line of the talk second line of the talk" }];
+  const restoreProbe = longProbe(w, 12);
+  const section = [{ spanStart: 0, spanEnd: 12, script: `${first} second line of the talk` }];
   try {
     for (const [zoomsOn, expect] of [[true, true], [false, false]] as const) {
       H.resetSessionHandoff();

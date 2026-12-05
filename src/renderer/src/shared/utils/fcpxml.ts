@@ -314,33 +314,19 @@ export function secondsToFrames(seconds: number, fps: Rational): number {
 }
 
 /**
- * A `punchInZooms()` result as a keyframed `scale` param: 1x right up to the cut, a snap to
- * `zoom.scale` one frame later, held through `zoom.end`, then released back to 1x a frame
- * after that if the piece runs past it (otherwise it just holds to the piece's own end, same
- * as `punchInZooms` itself does when there's no sentence end to release on). Uses
- * `param name="scale"` rather than a Motion-template `key` id, since "scale" is one of
- * `adjust-transform`'s own documented attributes (DTD: "if key does not exist, name is used")
- * — the DTD validates this, but it has not been checked against a real Final Cut (macOS only).
+ * A zoomed piece (see `punchInZooms`) as a `scale` param held at `zoom.scale` for the whole piece: one
+ * keyframe at the piece's start and nothing after it, so there is no animation inside a piece, the
+ * level changes only on the cut itself. Uses `param name="scale"` rather than a Motion-template `key`
+ * id, since "scale" is one of `adjust-transform`'s own documented attributes (DTD: "if key does not
+ * exist, name is used") — the DTD validates this, but it has not been checked against a real Final Cut
+ * (macOS only).
  */
-function scaleParamXml(zoom: ZoomKeyframe, pieceEndSec: number, fps: Rational): string {
-  const scaleValue = `${zoom.scale} ${zoom.scale}`;
-  const startFrame = secondsToFrames(zoom.start, fps);
-  const zoomEndFrame = secondsToFrames(zoom.end, fps);
-  const pieceEndFrame = secondsToFrames(pieceEndSec, fps);
-  const snapFrame = Math.min(startFrame + 1, zoomEndFrame);
-  const releaseFrame = zoomEndFrame + 1;
-  const points: [number, string][] = [
-    [startFrame, "1 1"],
-    [snapFrame, scaleValue],
-  ];
-  if (zoomEndFrame > snapFrame) points.push([zoomEndFrame, scaleValue]);
-  if (releaseFrame < pieceEndFrame) points.push([releaseFrame, "1 1"]);
-  const lines = points
-    .filter((p, i) => i === 0 || p[0] !== points[i - 1][0])
-    .map(([frame, value]) => `                    <keyframe time="${formatTime(frame, fps)}" value="${value}"/>`);
+function scaleParamXml(zoom: ZoomKeyframe, _pieceEndSec: number, fps: Rational): string {
   return (
     `              <param name="scale">\n` +
-    `                <keyframeAnimation>\n${lines.join("\n")}\n                </keyframeAnimation>\n` +
+    `                <keyframeAnimation>\n` +
+    `                    <keyframe time="${formatTime(secondsToFrames(zoom.start, fps), fps)}" value="${zoom.scale} ${zoom.scale}"/>\n` +
+    `                </keyframeAnimation>\n` +
     `              </param>`
   );
 }
