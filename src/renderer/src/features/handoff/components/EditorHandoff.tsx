@@ -28,6 +28,7 @@ import {
   libraryLocation,
   importLayout,
   resolveProjectNames,
+  parseProbe,
   type AfterCutting,
   type FcpxmlProject,
   type TimelineKind,
@@ -44,7 +45,7 @@ import { loadCaptionStyles, PURPLE_STYLE_ID } from "../../../shared/utils/captio
 import type { SpeakerSpan } from "../../../../../common/utils/captionRuns";
 import { builtInCaptionStyle } from "../../../../../common/utils/fcpxmlCaptions";
 import { scriptCuts } from "../../../../../common/utils/scriptCuts";
-import { scriptMarkers, scriptSkippedLines } from "../../../shared/utils/scriptPlan";
+import { scaleSectionsTo, scriptMarkers, scriptSkippedLines } from "../../../shared/utils/scriptPlan";
 import { alignCaptionToWhisper } from "../../../../../common/utils/captionWhisperAlign";
 import { withoutSpeakerMarks } from "../../../../../common/utils/captionSplit";
 import { GLOW_CAPTION_STYLE } from "../../../../../common/utils/burnCaptionStyle";
@@ -287,9 +288,18 @@ async function exportNamed(
       const timed = api.wordTiming ? await api.wordTiming({ file: working.path }).catch((err: unknown) => ({ ok: false as const, error: err instanceof Error ? err.message : String(err) })) : undefined;
       if (timed?.ok && timed.words.length > 0) {
         const pause = campaignById(ctx.campaignId)?.pauseSetting ?? "off";
-        const cut = scriptCuts(working.scriptSections, timed.words, pause);
-        scriptLines.push(...scriptSkippedLines(name, cut, working.scriptSections.length));
-        const markers = scriptMarkers(cut, working.scriptSections);
+        // The file's real length, so the sections' spans follow the audio through a long run of pieces.
+        let fileSeconds: number | undefined;
+        try {
+          const raw = await api.probe(working.path);
+          if (raw.ok) fileSeconds = parseProbe(raw).durationSec;
+        } catch {
+          /* the spans stay as asked for */
+        }
+        const sections = scaleSectionsTo(working.scriptSections, fileSeconds);
+        const cut = scriptCuts(sections, timed.words, pause);
+        scriptLines.push(...scriptSkippedLines(name, cut, sections.length));
+        const markers = scriptMarkers(cut, sections);
         working = { ...working, keptRanges: cut.keptRanges, captionWords: cut.words, ...(markers.length ? { markers } : {}) };
         words = cut.words;
       } else {

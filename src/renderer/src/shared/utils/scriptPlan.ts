@@ -33,6 +33,19 @@ export function widenForScript(segments: readonly Segment[], videoDuration?: num
   return { segments: out, sections };
 }
 
+/**
+ * The sections' spans were worked out from the lengths that were asked for. Each cut piece lands on a
+ * frame and a packet, so the real joined file is a few tens of milliseconds per piece longer, and the
+ * spans slide off the audio a little more with every section (0.6 s by the 24th, Liam 5 Dec). The drift
+ * is spread evenly over the pieces, so the spans are scaled to the file's real length.
+ */
+export function scaleSectionsTo(sections: readonly ScriptSection[], actualSeconds: number | undefined): ScriptSection[] {
+  const nominal = sections.length > 0 ? sections[sections.length - 1].spanEnd : 0;
+  if (!(actualSeconds && actualSeconds > 0) || !(nominal > 0) || Math.abs(actualSeconds - nominal) < 0.01) return [...sections];
+  const k = actualSeconds / nominal;
+  return sections.map((s) => ({ ...s, spanStart: s.spanStart * k, spanEnd: s.spanEnd * k }));
+}
+
 /** "Check" markers for script words Whisper never heard: one per spot, the words that share it joined. */
 export function scriptMarkers(result: ScriptCutResult, sections: readonly ScriptSection[]): { at: number; text: string }[] {
   const out: { at: number; text: string }[] = [];
