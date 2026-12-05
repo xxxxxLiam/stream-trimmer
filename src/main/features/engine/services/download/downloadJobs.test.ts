@@ -647,8 +647,8 @@ test("G2-4: a malformed or oversized body is answered with JSON, never an HTML s
       ["null", "invalid_json", 400],
       ['"hi"', "invalid_json", 400],
       ["42", "invalid_json", 400],
-      [JSON.stringify({ url: "x".repeat(200_000) }), "body_too_large", 413],
-      ["x".repeat(10_000_000), "body_too_large", 413],
+      [JSON.stringify({ url: "x".repeat(9_000_000) }), "body_too_large", 413],
+      ["x".repeat(12_000_000), "body_too_large", 413],
     ];
     for (const route of routes) {
       for (const [body, code, status] of bodies) {
@@ -670,8 +670,21 @@ test("G2-4: a malformed or oversized body is answered with JSON, never an HTML s
     assert.match((await (await fetch(`${h.baseUrl}/api/download`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: "x".repeat(200_000),
-    })).json()).error, /100kb/, "the limit is not named");
+      body: "x".repeat(9_000_000),
+    })).json()).error, /8mb/, "the limit is not named");
+
+    // 5 Dec: a 24-section scripted clip sent well over the old 100 KB; a few hundred KB of valid JSON is
+    // answered by the route's own validation, never by the size cap, and the too-big answer names its cause honestly.
+    const big = await fetch(`${h.baseUrl}/api/download`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url: "not a url", autoEdit: { transcriptWords: Array.from({ length: 6000 }, (_, i) => ({ text: `word${i}`, start: i, end: i + 0.5 })) } }),
+    });
+    assert.notEqual((await big.json()).code, "body_too_large", "a 400 KB body is under the cap");
+    const huge = await (await fetch(`${h.baseUrl}/api/download`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "x".repeat(9_000_000) })).json();
+    assert.equal(huge.row?.state, "failed-final");
+    assert.match(huge.row.reason, /too big/);
+    assert.doesNotMatch(huge.row.reason, /YouTube stopped/);
 
     // an unknown API path is JSON too
     const missing = await fetch(`${h.baseUrl}/api/nope`, { method: "POST" });

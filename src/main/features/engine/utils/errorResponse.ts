@@ -4,10 +4,11 @@
  * Description: Maps an error that reached Express to a status and a stack-free body.
  */
 import { JSON_BODY_LIMIT } from "../app";
+import type { ClipRowState } from "../../../../common/types/clipRowState";
 
 export function errorResponseFor(err: unknown): {
   status: number;
-  body: { error: string; code: string };
+  body: { error: string; code: string; row?: ClipRowState };
 } {
   const e = (err ?? {}) as { type?: string; status?: number; statusCode?: number };
   switch (e.type) {
@@ -26,6 +27,8 @@ export function errorResponseFor(err: unknown): {
         body: {
           error: `The request body is larger than the ${JSON_BODY_LIMIT} this server accepts.`,
           code: "body_too_large",
+          // Not YouTube's doing: say so, instead of the generic "YouTube stopped the download".
+          row: { state: "failed-final", reason: "This clip is too big for Clipr to hand to its own download engine. Nothing was sent to YouTube." },
         },
       };
     case "encoding.unsupported":
