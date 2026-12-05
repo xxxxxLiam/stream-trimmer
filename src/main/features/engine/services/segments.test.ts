@@ -174,6 +174,28 @@ test("a good stream copy is kept and nothing is re-encoded", async () => {
   fs.rmSync(h.dir, { recursive: true, force: true });
 });
 
+test("5 Dec: a 24-segment join that comes out 0.6 s long (a frame and a packet per piece) is kept, not thrown away", async () => {
+  const files = Array.from({ length: 24 }, (_, i) => `seg-${i}.mp4`);
+  const h = joinHarness({ copyDuration: 296.6 });
+  const r = await joinSegments(files, path.join(h.dir, "o.mp4"), path.join(h.dir, "l.txt"), 296, { isAudio: false }, h.deps);
+  assert.equal(r.method, "copy");
+  assert.equal(r.durationOk, true);
+  fs.rmSync(h.dir, { recursive: true, force: true });
+});
+
+test("a two-piece join 1 s over is still rejected, and a wrong clip is still a failure at any piece count", async () => {
+  const h = joinHarness({ copyDuration: 91, encodeDuration: 91 });
+  const r = await joinSegments(["a", "b"], path.join(h.dir, "o.mp4"), path.join(h.dir, "l.txt"), 90, { isAudio: false }, h.deps);
+  assert.equal(r.method, "reencode");
+  assert.equal(r.durationOk, false);
+  fs.rmSync(h.dir, { recursive: true, force: true });
+  const files = Array.from({ length: 24 }, (_, i) => `seg-${i}.mp4`);
+  const h2 = joinHarness({ copyDuration: 296 + 12, encodeDuration: 296 + 12 });
+  const r2 = await joinSegments(files, path.join(h2.dir, "o.mp4"), path.join(h2.dir, "l.txt"), 296, { isAudio: false }, h2.deps);
+  assert.equal(r2.durationOk, false, "12 s over is a wrong clip however many pieces");
+  fs.rmSync(h2.dir, { recursive: true, force: true });
+});
+
 test("a copy that fails falls back to a re-encode, and the log says so", async () => {
   const h = joinHarness({ copyCode: 1 });
   const r = await joinSegments(["a", "b"], path.join(h.dir, "o.mp4"), path.join(h.dir, "l.txt"), 90, { isAudio: false }, h.deps);

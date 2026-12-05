@@ -23,8 +23,21 @@ export interface Segment {
 /** Liam's scripted imports run to 24 sections and more (5 Dec: "at most 20 segments" stopped one), so the cap is far above any real clip. */
 export const MAX_SEGMENTS = 100;
 
-/** How far the joined file may drift from the sum of its segments (seconds). */
+/** How far the joined file may drift from the sum of its segments (seconds), before any per-segment slack. */
 export const DURATION_TOLERANCE_SEC = 0.5;
+
+/**
+ * Each cut piece lands on a frame and an audio packet boundary, so it comes out a few tens of milliseconds
+ * long (a video frame is 33 ms, an AAC packet 23 ms), and the joined file carries all of them. Liam's
+ * 24-section clip joined 0.60 s over (5 Dec) and a fixed 0.5 s check threw away ten minutes of good
+ * downloads. The slack is allowed per segment, a frame and a packet and a little more.
+ */
+export const SEGMENT_DRIFT_SEC = 0.06;
+
+/** The joined file's allowed difference from the marked total, for a join of `count` segments. */
+export function joinToleranceSec(count: number): number {
+  return DURATION_TOLERANCE_SEC + Math.max(0, count) * SEGMENT_DRIFT_SEC;
+}
 
 // --- request -------------------------------------------------------------
 
@@ -249,7 +262,7 @@ export async function joinSegments(
   const copy = await deps.run(concatCopyArgs(listPath, output, opts));
   if (copy.code === 0 && fs.existsSync(output)) {
     const actual = deps.probeDuration(output);
-    if (durationMatches(actual, expectedSec)) {
+    if (durationMatches(actual, expectedSec, joinToleranceSec(files.length))) {
       deps.log(
         `join: stream copy ok (${files.length} segments, ${actual?.toFixed(2)}s, expected ${expectedSec.toFixed(2)}s)`,
       );
@@ -280,7 +293,7 @@ export async function joinSegments(
     throw err;
   }
   const actual = deps.probeDuration(output);
-  const ok = durationMatches(actual, expectedSec);
+  const ok = durationMatches(actual, expectedSec, joinToleranceSec(files.length));
   deps.log(
     `join: re-encode done (${actual?.toFixed(2) ?? "?"}s, expected ${expectedSec.toFixed(2)}s${ok ? "" : ", STILL OFF"})`,
   );
