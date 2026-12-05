@@ -12,24 +12,24 @@ test("a clip with no script is not touched at all", () => {
   assert.equal(widenForScript([{ start: 10, end: 40, script: "   " }], 600), null);
 });
 
-test("a scripted section downloads 1.5s each side, and its place in the joined file is worked out from the widened lengths", () => {
+test("a scripted section downloads 1s each side, and its place in the joined file is worked out from the widened lengths", () => {
   const w = widenForScript([{ start: 10, end: 40, script: "the main part" }, { start: 100, end: 110, script: "the hook" }], 600)!;
-  assert.deepEqual(w.segments, [{ start: 8.5, end: 41.5 }, { start: 98.5, end: 111.5 }]);
+  assert.deepEqual(w.segments, [{ start: 9, end: 41 }, { start: 99, end: 111 }]);
   assert.deepEqual(w.sections, [
-    { spanStart: 0, spanEnd: 33, script: "the main part" },
-    { spanStart: 33, spanEnd: 46, script: "the hook" },
+    { spanStart: 0, spanEnd: 32, script: "the main part" },
+    { spanStart: 32, spanEnd: 44, script: "the hook" },
   ]);
 });
 
 test("widening is clamped to the start of the video and to its end", () => {
   const w = widenForScript([{ start: 0.5, end: 4, script: "a" }, { start: 98, end: 100, script: "b" }], 100)!;
-  assert.deepEqual(w.segments, [{ start: 0, end: 5.5 }, { start: 96.5, end: 100 }]);
-  assert.deepEqual(w.sections.map((s) => [s.spanStart, s.spanEnd]), [[0, 5.5], [5.5, 9]]);
+  assert.deepEqual(w.segments, [{ start: 0, end: 5 }, { start: 97, end: 100 }]);
+  assert.deepEqual(w.sections.map((s) => [s.spanStart, s.spanEnd]), [[0, 5], [5, 8]]);
 });
 
 test("a mixed clip: sections without a script are downloaded as marked and carry an empty script", () => {
   const w = widenForScript([{ start: 20, end: 30 }, { start: 50, end: 60, script: "words" }], 600)!;
-  assert.deepEqual(w.segments, [{ start: 20, end: 30 }, { start: 48.5, end: 61.5 }]);
+  assert.deepEqual(w.segments, [{ start: 20, end: 30 }, { start: 49, end: 61 }]);
   assert.deepEqual(w.sections.map((s) => s.script), ["", "words"]);
 });
 

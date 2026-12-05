@@ -500,7 +500,7 @@ function Layout({ active }: { active: boolean }) {
   );
 
   // Cut: the clip's name (typed on the lane, else suggested) is the file's name, the row's name and
-  // the editor project's name. Marked sections get 5 seconds at both ends; the
+  // the editor project's name. Marked sections get 1 second at both ends; the
   // ranges recorded as used are the marked ones. A range that is a waiting moment marks it cut.
   // Auto-edit on with Finished video ticked: what the engine bakes in. Never for a location, and never for a
   // dub track (Liam, 3 Dec: dub clips are not pause-cut). Nothing to bake = undefined = today's download.
