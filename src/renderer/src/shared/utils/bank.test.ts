@@ -285,3 +285,18 @@ test("a saved bank from before: made (cut or published) clips are dropped on loa
   });
   assert.deepEqual(clipsFor(loaded, "c1", "v1").map((c) => c.id), ["w"]);
 });
+
+test("script cuts: writing a loaded moment's ranges back from the timeline keeps each section's script", async () => {
+  // Found by the packaged-app run: the bottom Clip with a waiting moment loaded writes the timeline's
+  // plain ranges back to the moment, which dropped the import's script so the clip was sent uncut.
+  const { setClipSegments } = await import("./bank");
+  const d0 = normalizeBank({ c1: { v1: [{ id: "B01", label: "hook", status: "banked", segments: [{ start: 10, end: 20, script: "so the plan works" }, { start: 60, end: 70, script: "and that is why" }] }] } });
+  const same = clipsFor(setClipSegments(d0, "c1", "v1", "B01", [{ start: 10, end: 20 }, { start: 60, end: 70 }]), "c1", "v1")[0];
+  assert.deepEqual(same.segments.map((s) => s.script), ["so the plan works", "and that is why"], "plain ranges, same sections");
+  const trimmed = clipsFor(setClipSegments(d0, "c1", "v1", "B01", [{ start: 9, end: 21 }, { start: 61, end: 70 }]), "c1", "v1")[0];
+  assert.deepEqual(trimmed.segments.map((s) => s.script), ["so the plan works", "and that is why"], "trimmed edges keep their words");
+  const dropped = clipsFor(setClipSegments(d0, "c1", "v1", "B01", [{ start: 60, end: 70 }]), "c1", "v1")[0];
+  assert.deepEqual(dropped.segments, [{ start: 60, end: 70, script: "and that is why" }], "the section left keeps its own words, not the first one's");
+  const fresh = clipsFor(setClipSegments(d0, "c1", "v1", "B01", [{ start: 10, end: 20 }, { start: 100, end: 110 }]), "c1", "v1")[0];
+  assert.deepEqual(fresh.segments.map((s) => s.script), ["so the plan works", undefined], "a new section has no script");
+});

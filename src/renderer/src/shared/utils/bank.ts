@@ -250,8 +250,31 @@ export function renameClip(data: BankData, campaignId: string, videoId: string, 
 export function setClipSegments(data: BankData, campaignId: string, videoId: string, clipId: string, segments: readonly Segment[]): BankData {
   const list = clipsFor(data, campaignId, videoId);
   const next = cleanSegments(segments);
-  if (!next.length || !list.some((c) => c.id === clipId)) return data;
-  return withClips(data, campaignId, videoId, list.map((c) => (c.id === clipId ? { ...c, segments: next } : c)));
+  const existing = list.find((c) => c.id === clipId);
+  if (!next.length || !existing) return data;
+  return withClips(data, campaignId, videoId, list.map((c) => (c.id === clipId ? { ...c, segments: keepScripts(existing.segments, next) } : c)));
+}
+
+/**
+ * The timeline only knows ranges, so a section written back from it has lost its import script.
+ * A section without one takes the script of the old section it overlaps most (each old script used
+ * once), so trimming or adding a section never drops the words the clip is cut to.
+ */
+function keepScripts(old: readonly Segment[], next: Segment[]): Segment[] {
+  const claimed = new Set<number>();
+  return next.map((seg) => {
+    if (seg.script) return seg;
+    let best = -1;
+    let bestOverlap = 0;
+    old.forEach((o, i) => {
+      if (!o.script || claimed.has(i)) return;
+      const overlap = Math.min(o.end, seg.end) - Math.max(o.start, seg.start);
+      if (overlap > bestOverlap) { best = i; bestOverlap = overlap; }
+    });
+    if (best < 0) return seg;
+    claimed.add(best);
+    return { ...seg, script: old[best].script };
+  });
 }
 
 /** Put a made clip back in the bank at its old place, waiting again (Undo of a clip just made). */
