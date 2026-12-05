@@ -100,6 +100,19 @@ export function alignCaptionToWhisper(captionWords: readonly TimedWord[], whispe
   let lastKnownTime = whisperWords[0]?.start ?? captionWords[0].start;
 
   const flushGap = (capEndExclusive: number, whiEndExclusive: number, boundaryTime: number) => {
+    // The same number of words on both sides of a gap is a mishearing ("zood" for "Zuhd"), not an
+    // extra plus a missing word: each caption word takes its Whisper word's time.
+    const capGap = capEndExclusive - capCursor;
+    if (capGap > 0 && capGap === whiEndExclusive - whiCursor) {
+      for (let k = 0; k < capGap; k++) {
+        const wh = whisperWords[whiCursor + k];
+        out.push({ text: captionWords[capCursor + k].text, start: wh.start, end: wh.end });
+      }
+      lastKnownTime = whisperWords[whiEndExclusive - 1].end;
+      capCursor = capEndExclusive;
+      whiCursor = whiEndExclusive;
+      return;
+    }
     // Whisper-only words in the gap: real extras, kept with their own real timing.
     for (; whiCursor < whiEndExclusive; whiCursor++) {
       out.push({ ...whisperWords[whiCursor], extra: true });
