@@ -4,10 +4,15 @@
  * Description: The transcript: on-demand load, search, the range view, copy and click-to-set-range.
  */
 import { isStreamSource } from "../../../shared/utils/videoSource";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatTimestamp, normalizeYouTubeUrl, parseJson, apiUrl, type TranscriptLine, type TranscriptResponse } from "../../../shared/utils/clip";
 import { transcriptOutcome, type TranscriptOutcome } from "../../../shared/utils/transcriptOutcome";
 import { cookiePayload } from "../../../shared/utils/youtubeConnection";
+import { transcriptLinesFromWords } from "../../../shared/utils/phraseLines";
+import { cancelWhisperTranscript, pollWhisperTranscript, startWhisperTranscript, whisperStatusLine, type WhisperStatus } from "../../../shared/utils/whisperTranscript";
+
+/** How often the engine is asked how far Clipr's own transcript is. */
+export const WHISPER_POLL_MS = 2000;
 
 export function useTranscriptQueries({
   url,
@@ -41,6 +46,10 @@ export function useTranscriptQueries({
   const [transcriptKind, setTranscriptKind] = useState<string | null>(null);
   const [loadingTranscript, setLoadingTranscript] = useState(false);
   const [transcriptQuery, setTranscriptQuery] = useState("");
+  // Clipr's own transcript (Whisper), made in the background for a YouTube video. Once its words arrive they
+  // ARE the transcript (the tab, search, copy and the clips' caption words), and YouTube's never replaces them.
+  const [whisper, setWhisper] = useState<WhisperStatus | null>(null);
+  const whisperDone = useRef(false);
 
   // Reset transcript whenever the video changes.
   useEffect(() => {
@@ -49,7 +58,49 @@ export function useTranscriptQueries({
     setTranscriptKind(null);
     setShowTranscript(false);
     setTranscriptQuery("");
+    setWhisper(null);
+    whisperDone.current = false;
   }, [videoId]);
+
+  // Start Clipr's own transcript for the open video and follow it until it is done, failed or the video changes.
+  useEffect(() => {
+    if (!url || !videoId || isStreamSource(videoId)) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const apply = (s: WhisperStatus) => {
+      if (stopped) return true;
+      setWhisper(s);
+      if (s.state === "done" && s.words && s.words.length > 0) {
+        whisperDone.current = true;
+        setTranscript(transcriptLinesFromWords(s.words));
+        setTranscriptError(null);
+        setTranscriptKind("whisper");
+        return true;
+      }
+      return s.state === "failed" || s.state === "none";
+    };
+    const tick = async () => {
+      try {
+        if (apply(await pollWhisperTranscript(videoId))) return;
+      } catch {
+        return;
+      }
+      timer = setTimeout(() => void tick(), WHISPER_POLL_MS);
+    };
+    void (async () => {
+      try {
+        if (apply(await startWhisperTranscript(url, videoId))) return;
+      } catch {
+        return;
+      }
+      timer = setTimeout(() => void tick(), WHISPER_POLL_MS);
+    })();
+    return () => {
+      stopped = true;
+      if (timer) clearTimeout(timer);
+      void cancelWhisperTranscript(videoId);
+    };
+  }, [url, videoId]);
 
   const loadTranscript = useCallback(async (): Promise<TranscriptOutcome> => {
     if (!url) return { lines: [], error: null };
@@ -74,9 +125,12 @@ export function useTranscriptQueries({
       });
       const data = await parseJson<TranscriptResponse>(res);
       const out = transcriptOutcome(data);
-      setTranscript(out.lines);
-      setTranscriptError(out.error);
-      setTranscriptKind(out.kind ?? null);
+      // Clipr's own transcript already in the tab is never replaced by YouTube's.
+      if (!whisperDone.current) {
+        setTranscript(out.lines);
+        setTranscriptError(out.error);
+        setTranscriptKind(out.kind ?? null);
+      }
       return out;
     } catch {
       const out = transcriptOutcome(null);
@@ -99,7 +153,7 @@ export function useTranscriptQueries({
 
   /** Try the transcript again now (after a sign-in, or when the person asks). */
   const retryTranscript = useCallback(() => {
-    if (loadingTranscript) return;
+    if (loadingTranscript || whisperDone.current) return;
     setTranscript(null);
     setTranscriptError(null);
     setTranscriptKind(null);
@@ -181,5 +235,6 @@ export function useTranscriptQueries({
     requestSeek,
     rangeTranscriptText,
     copyTranscript,
+    whisperLine: whisperStatusLine(whisper),
   };
 }

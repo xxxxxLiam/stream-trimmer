@@ -393,6 +393,11 @@ export default function TranscriptColumn({
         </label>
         <TranscriptCopyMenu lines={w.all} />
       </div>
+      {clipper.whisperLine && (
+        <p role="status" data-testid="transcript-whisper-line" className="m-[0px] px-[14px] pb-[6px] text-meta text-fg-dim">
+          {clipper.whisperLine}
+        </p>
+      )}
 
       <div
         id="ui-transcript-lines"
