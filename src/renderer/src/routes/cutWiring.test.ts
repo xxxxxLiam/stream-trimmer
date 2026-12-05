@@ -142,3 +142,10 @@ test("the import's hook rides from the banked clip to the saved clip, for the or
   assert.match(app, /\.\.\.\(hook\?\.trim\(\) \? \{ hook: hook\.trim\(\) \} : \{\}\)/);
   assert.match(app, /!plan\.language \? clip\.hook : undefined/);
 });
+
+test("5 Dec: the vertical flag is on every saved clip, not only baked ones, so a clip cut straight to Final Cut gets its face-track crop", () => {
+  const rec = app.slice(app.indexOf("const clip: SessionClip = {"), app.indexOf("setSessionByCampaign((prev) => addSessionClip"));
+  const v = rec.indexOf("...(vertical ? { vertical: true } : {})");
+  const baked = rec.indexOf("...(autoEdited");
+  assert.ok(v >= 0 && baked >= 0 && v < baked, "the flag is written before, so outside, the autoEdited block");
+});

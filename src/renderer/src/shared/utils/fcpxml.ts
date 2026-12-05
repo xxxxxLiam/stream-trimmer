@@ -1483,10 +1483,10 @@ export interface SessionClip {
   quality?: string;
   audioLanguage?: string;
   /**
-   * Item 6: this clip was cut with the campaign's vertical crop on. Set only alongside
-   * `autoEdited` — it says whether EditorHandoff.tsx should ask the engine (via the
-   * `editor:faceTrack` IPC bridge) for this clip's own crop track once it has rebuilt the plain
-   * uncut file, not whether `verticalCropKeyframes` is already filled in.
+   * Item 6: this clip was cut with the campaign's vertical crop on, baked or not (a clip cut
+   * straight to Final Cut is not baked, and is the one that needs it). It says whether
+   * EditorHandoff.tsx should ask the engine (via the `editor:faceTrack` IPC bridge) for this
+   * clip's own crop track against the plain file, not whether `verticalCropKeyframes` is already filled in.
    */
   vertical?: boolean;
   /**

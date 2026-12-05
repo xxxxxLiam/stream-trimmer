@@ -467,6 +467,10 @@ function Layout({ active }: { active: boolean }) {
         ...(captionWords && captionWords.length > 0 ? { captionWords } : {}),
         ...(hook?.trim() ? { hook: hook.trim() } : {}),
         ...(scriptSections ? { scriptSections, ...(downloadSegments ? { downloadSegments: downloadSegments.map((s) => ({ start: s.start, end: s.end })) } : {}) } : {}),
+        // The vertical flag rides on every clip, baked or not: a clip cut straight to Final Cut (never baked, so
+        // `autoEdited` is false) is the one that needs it, as the handoff runs the face track from this flag.
+        // Inside the autoEdited block it was dropped there, so Liam's Final Cut exports never had a crop pan.
+        ...(vertical ? { vertical: true } : {}),
         ...(autoEdited
           ? {
               autoEdited: true,
@@ -474,7 +478,6 @@ function Layout({ active }: { active: boolean }) {
               quality,
               ...(audioLanguage ? { audioLanguage } : {}),
               ...(downloadSegments ? { downloadSegments: downloadSegments.map((s) => ({ start: s.start, end: s.end })) } : {}),
-              ...(vertical ? { vertical: true } : {}),
             }
           : {}),
       };
