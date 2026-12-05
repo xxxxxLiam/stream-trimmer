@@ -24,7 +24,7 @@ test("a taken name (any case, padded) shows the message; editing may keep its ow
 test("A-4: the form is Name, Clips a day and Folder, with none of the old fields", () => {
   const form = src("./CampaignForm.tsx");
   for (const word of ["Name", "Clips a day", "Folder"]) assert.match(form, new RegExp(word));
-  assert.doesNotMatch(form, /Extra seconds|extraSeconds/, "the padding is a fixed 5 seconds");
+  assert.doesNotMatch(form, /Extra seconds|extraSeconds/, "the padding is a fixed 1 second");
   assert.doesNotMatch(form, /Aim for at least|Never longer than|MP3|Research folder|Data folder|Format|prefix|pattern/i);
   assert.match(form, /dailyQuota: quota/);
 });

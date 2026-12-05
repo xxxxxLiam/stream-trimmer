@@ -10,7 +10,7 @@ import type { ScriptCutResult, ScriptSection } from "../../../../common/utils/sc
 import type { Segment } from "./segments";
 
 /** Added each side of a scripted section when it is downloaded. */
-export const SCRIPT_WIDEN_SEC = 1.5;
+export const SCRIPT_WIDEN_SEC = 1;
 
 /**
  * For a clip with at least one scripted section: the ranges to download (scripted sections widened,

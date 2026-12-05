@@ -87,7 +87,7 @@ test("one campaign: quota, languages, folder; no id pattern, format or quality",
   const h = renderToStaticMarkup(<SettingsCampaign {...campaign} />);
   assert.match(h, /Clips a day/);
   assert.match(h, /aria-label="One more clip a day"/);
-  // Liam, 25 Nov: the padding is a fixed 5 seconds, so there is no choice to show.
+  // Liam, 25 Nov: the padding is a fixed 1 second, so there is no choice to show.
   assert.doesNotMatch(h, /Extra seconds|aria-label="\d seconds"/);
   // Liam, 25 Nov: Languages is one dropdown (many ticks), closed it names what is picked.
   assert.match(h, /aria-label="Languages: Original \+ ES"/);
