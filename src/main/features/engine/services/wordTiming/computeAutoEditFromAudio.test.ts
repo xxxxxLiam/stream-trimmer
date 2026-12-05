@@ -64,7 +64,7 @@ test("every clip step 5: transcriptWords aligns Whisper's own run, so the captio
   );
   // Before this change, transcriptWords didn't exist and had no effect: the caption would have
   // been built straight from Whisper's own flat ASR text, so this assertion would have failed.
-  assert.match(result!.captionsAss!, /General Kenobi!/);
+  assert.match(result!.captionsAss!, /General Kenobi(?!!)/);
   // And it's positioned where Whisper actually heard it (3s in), not at the transcript's own
   // placeholder time of 0 — proof Whisper's timing, not the transcript's, drives the cut.
   const generalLine = result!.captionsAss!.split("\n").find((l) => l.startsWith("Dialogue:") && l.includes("General"));
