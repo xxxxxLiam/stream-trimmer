@@ -1059,6 +1059,75 @@ test("every combination of look, captions, pause cuts, zooms, vertical crop, a d
   assert.equal(n, 4 * 3 * 3 * 2 * 2 * 2);
 });
 
+// ---- script cuts: explicit kept ranges and markers -------------------------------------------
+
+const SCRIPT_RANGES = [{ start: 0, end: 1.05 }, { start: 2.5, end: 4.02 }];
+const scripted = (over: object = {}) => ({ ...clip(), captionWords: PAUSE_WORDS, keptRanges: SCRIPT_RANGES, ...over });
+
+test("keptRanges replace the pause calculation: pieces follow the given ranges, even with pause cuts off", () => {
+  const xml = buildFcpxml({ eventName: "Raw", clips: [scripted()], project: { ...PROJECT, captionStyle: CAPTION_STYLE } });
+  const pieces = [...xml.matchAll(/<asset-clip ref="a1" offset="([^"]+)"[^>]*start="([^"]+)" duration="([^"]+)"/g)];
+  assert.equal(pieces.length, 2);
+  const f = { num: 30, den: 1 };
+  assert.equal(pieces[1][2], formatTime(secondsToFrames(2.5, f), f), "second piece starts at 2.5s of the file");
+});
+
+test("frame rounding keeps kept words whole: a range's end rounds up, never down", () => {
+  // 1.01s is 30.3 frames at 30fps (nearest would give 30, shaving the word's tail), 4.02s is
+  // 120.6: both ends must round UP (31 and 121).
+  const xml = buildFcpxml({ eventName: "Raw", clips: [scripted({ keptRanges: [{ start: 0, end: 1.01 }, { start: 2.5, end: 4.02 }] })], project: PROJECT });
+  const durs = [...xml.matchAll(/<asset-clip ref="a1" offset="[^"]+"[^>]*start="[^"]+" duration="([^"]+)"/g)].map((m) => m[1]);
+  const f = { num: 30, den: 1 };
+  assert.equal(durs[0], formatTime(31, f), "0 to 1.01s keeps frames 0..31");
+  assert.equal(durs[1], formatTime(121 - 75, f), "2.5s (frame 75) to 4.02s keeps through frame 121");
+});
+
+test("a single kept range that is not the whole file still trims it", () => {
+  const xml = buildFcpxml({ eventName: "Raw", clips: [scripted({ keptRanges: [{ start: 1, end: 3 }] })], project: PROJECT });
+  const piece = [...xml.matchAll(/<asset-clip ref="a1" offset="[^"]+"[^>]*start="([^"]+)" duration="([^"]+)"/g)][0];
+  const f = { num: 30, den: 1 };
+  assert.equal(piece[1], formatTime(30, f));
+  assert.equal(piece[2], formatTime(60, f));
+});
+
+test("a clip with a dub is never cut, keptRanges or not", () => {
+  const dub: FcpClip = { ...clip({ id: "B", path: "/x/b.mp4", parentId: "M-abc-01" }), captionWords: undefined };
+  const xml = buildFcpxml({ eventName: "Raw", clips: [scripted(), dub], project: PROJECT });
+  assert.equal([...xml.matchAll(/<asset-clip ref="a1" offset="0s" name="[^"]*" start="0s"/g)].length >= 1, true);
+  assert.doesNotMatch(xml, /offset="[^"0][^"]*" name="[^"]*" start="(?!0s)/, "no second piece");
+});
+
+test("markers land in the piece holding their spot, in that piece's own local time, with the text", () => {
+  const xml = buildFcpxml({
+    eventName: "Raw",
+    clips: [scripted({ markers: [{ at: 0.5, text: "Check: 'ten' not heard" }, { at: 3, text: "Script didn't match here" }] })],
+    project: PROJECT,
+  });
+  const marks = [...xml.matchAll(/<marker start="([^"]+)" duration="[^"]+" value="([^"]*)"\/>/g)];
+  assert.equal(marks.length, 2);
+  const f = { num: 30, den: 1 };
+  assert.equal(marks[0][1], formatTime(15, f), "0.5s is 0.5s into the first piece, which starts at 0s of the file");
+  assert.equal(marks[1][1], formatTime(90, f), "an asset-clip's local time is the file's, so 3s is frame 90");
+  assert.match(marks[0][2], /Check: &apos;ten&apos; not heard/);
+});
+
+test("scripted clips with markers, captions, zooms, crop, a look and a dub-free project validate against the DTD in every arrangement", { skip: !hasXmllint }, () => {
+  const looks = [undefined, parseLook(sampleExport({ version: "1.10" })), parseLook(sampleExport({ version: "1.10", clipChildren: REAL_LOOK_CHILDREN }))];
+  const crop = [{ t: 0.2, x: 0.5, y: 0.5 }, { t: 2.6, x: 0.7, y: 0.5 }];
+  let n = 0;
+  for (const look of looks) for (const ranges of [SCRIPT_RANGES, [{ start: 1, end: 3 }], [{ start: 0, end: 5 }]]) for (const captions of [false, true]) for (const zooms of [true, false]) for (const vertical of [false, true]) for (const markers of [false, true]) {
+    const xml = buildFcpxml({
+      eventName: "Raw",
+      clips: [{ ...clip(), captionWords: PAUSE_WORDS, keptRanges: ranges, ...(markers ? { markers: [{ at: 0.4, text: "Check: 'x' not heard" }, { at: 4.5, text: "late" }] } : {}), ...(vertical ? { verticalCropKeyframes: crop } : {}) }],
+      project: { ...PROJECT, ...(look ? { look } : {}), ...(captions ? { captionStyle: CAPTION_STYLE } : {}), pauseSetting: "natural", zooms },
+    });
+    const err = validate(xml.replace(/<fcpxml version="[\d.]+">/, '<fcpxml version="1.10">'));
+    assert.equal(err, "", `look=${!!look} ranges=${JSON.stringify(ranges)} captions=${captions} zooms=${zooms} vertical=${vertical} markers=${markers}\n${err}`);
+    n++;
+  }
+  assert.equal(n, 3 * 3 * 2 * 2 * 2 * 2);
+});
+
 test("negative control: without pauseSetting (off, no cut), there is no zoom at all", () => {
   const xml = buildFcpxml({
     eventName: "Raw",
