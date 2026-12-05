@@ -704,6 +704,12 @@ test("the look's DTD check can fail (mutation guard: an element the DTD does not
 
 // D-6: a look export whose clip carries a connected clip or a title still gives valid projects.
 const TITLE_EFFECT = '    <effect id="r6" name="Basic Title" uid=".../Basic Title.moti"/>';
+const REAL_LOOK_CHILDREN = `
+              <adjust-transform scale="3.5 3.5"/>
+              <audio-channel-source srcCh="1, 2" role="dialogue.dialogue-1"/>
+              <filter-video ref="r3" name="Color Board"><param name="Exposure" key="1" value="0.1"/></filter-video>
+              <filter-video ref="r3" name="Color Board"><param name="Exposure" key="1" value="0.2"/></filter-video>`;
+
 const BUSY_EXPORTS: Record<string, { clipChildren: string; effects?: string }> = {
   "a connected clip": {
     clipChildren: `<adjust-transform scale="1.2 1.2"/>
@@ -1026,7 +1032,14 @@ test("a look (with its filters) plus captions validates against the DTD: connect
 });
 
 test("every combination of look, captions, pause cuts, zooms, vertical crop, a dub and a note validates against Apple's DTD", { skip: !hasXmllint }, () => {
-  const looks = [undefined, parseLook(sampleExport({ version: "1.10" })), parseLook(sampleExport({ version: "1.10", clipChildren: BUSY_EXPORTS["nested clips two deep"].clipChildren }))];
+  const looks = [
+    undefined,
+    parseLook(sampleExport({ version: "1.10" })),
+    parseLook(sampleExport({ version: "1.10", clipChildren: BUSY_EXPORTS["nested clips two deep"].clipChildren })),
+    // The shape of Liam's real look (Zuhd Ship, 5 Dec): scale, then an audio-channel-source, then
+    // two filters. The audio-channel-source sat before the captions and Final Cut refused the file.
+    parseLook(sampleExport({ version: "1.10", clipChildren: REAL_LOOK_CHILDREN })),
+  ];
   const crop = [{ t: 0.2, x: 0.5, y: 0.5 }, { t: 1.2, x: 0.7, y: 0.5 }];
   let n = 0;
   for (const look of looks) for (const captions of [undefined, CAPTION_STYLE, builtInCaptionStyle({ kind: "glow", burnStyle: GLOW_CAPTION_STYLE })]) for (const pauseSetting of [undefined, "natural", "tight"] as const) for (const zooms of [true, false]) for (const vertical of [false, true]) for (const dub of [false, true]) {
@@ -1041,7 +1054,7 @@ test("every combination of look, captions, pause cuts, zooms, vertical crop, a d
     assert.equal(err, "", `look=${!!look} captions=${captions?.found} pause=${pauseSetting} zooms=${zooms} vertical=${vertical} dub=${dub}\n${err}`);
     n++;
   }
-  assert.equal(n, 3 * 3 * 3 * 2 * 2 * 2);
+  assert.equal(n, 4 * 3 * 3 * 2 * 2 * 2);
 });
 
 test("negative control: without pauseSetting (off, no cut), there is no zoom at all", () => {
