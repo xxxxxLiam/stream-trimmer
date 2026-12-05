@@ -42,6 +42,8 @@ import { normalizeCampaigns } from "../../../shared/utils/campaigns";
 import { KEY_LOOK_MIGRATED, loadSavedLooks, lookForCampaign } from "../../../shared/utils/fcpLooks";
 import { loadCaptionStyles, PURPLE_STYLE_ID } from "../../../shared/utils/captionStyles";
 import { builtInCaptionStyle } from "../../../../../common/utils/fcpxmlCaptions";
+import { alignCaptionToWhisper } from "../../../../../common/utils/captionWhisperAlign";
+import { withoutSpeakerMarks } from "../../../../../common/utils/captionSplit";
 import { GLOW_CAPTION_STYLE } from "../../../../../common/utils/burnCaptionStyle";
 import { readSetting } from "../../../shared/utils/persist";
 
@@ -267,10 +269,17 @@ async function exportNamed(
     // Word timing: a clip with none of its own (YouTube's transcript often has no word-level data) is
     // timed offline on the plain file, so the pause cuts, zooms and captions the campaign switched on
     // actually reach Final Cut. Never blocks the handoff on failure.
+    // Always timed with whisper when the campaign needs words, even when YouTube gave some: YouTube's
+    // word times only mark where each word starts (each "ends" where the next begins), so a real
+    // second of silence is invisible and pause cuts miss it. YouTube's spelling is kept where the
+    // two agree; whisper's timing (and any word only whisper heard) wins.
     let words = working.captionWords;
-    if ((!words || words.length === 0) && !working.parentId && api.wordTiming && campaignNeedsWords(ctx.campaignId)) {
+    if (!working.parentId && api.wordTiming && campaignNeedsWords(ctx.campaignId)) {
       const timed = await api.wordTiming({ file: working.path }).catch(() => undefined);
-      if (timed?.ok && timed.words.length > 0) words = timed.words;
+      if (timed?.ok && timed.words.length > 0) {
+        const own = withoutSpeakerMarks(words ?? []);
+        words = own.length > 0 ? alignCaptionToWhisper(own, timed.words).map(({ text, start, end }) => ({ text, start, end })) : timed.words;
+      }
     }
     if (words !== working.captionWords) working = { ...working, captionWords: words };
     // The clip's words (YouTube's or whisper's, above) let the crop switch to whoever is speaking.
