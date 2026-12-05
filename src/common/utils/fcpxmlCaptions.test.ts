@@ -18,6 +18,7 @@ import { captionSampleExport } from "./captionLook.fixture";
 import type { Caption } from "./captionSplit";
 import {
   buildBuiltInCaptionsFcpxml,
+  builtInCaptionStyle,
   buildFinalCutCaptionsFcpxml,
   formatTime,
   isBuiltInTitleSource,
@@ -204,4 +205,12 @@ test("isBuiltInTitleSource accepts a well-formed moti/basic source and rejects a
   assert.equal(isBuiltInTitleSource({ kind: "basic", burnStyle: { id: "x" } }), false, "malformed burnStyle");
   assert.equal(isBuiltInTitleSource(null), false);
   assert.equal(isBuiltInTitleSource("nope"), false);
+});
+
+test("builtInCaptionStyle: a built-in look becomes a CaptionStyle whose effect and title the project writer can use", () => {
+  const style = builtInCaptionStyle({ kind: "glow", burnStyle: GLOW_CAPTION_STYLE });
+  assert.match(style.effect, /<effect id="cfx1" name="Glow Caption"/);
+  assert.match(style.title, /<text-style-def id="[^"]+">/);
+  assert.match(style.title, /font="Avenir Next Condensed Medium"/);
+  assert.equal(style.lane, "1");
 });

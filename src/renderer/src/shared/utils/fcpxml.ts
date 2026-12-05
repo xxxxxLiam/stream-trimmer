@@ -770,6 +770,8 @@ export interface FcpxmlProject {
    * are only ever attached when there is no cut (see auto-edit-phase1 memory).
    */
   pauseSetting?: PauseSetting;
+  /** The campaign's Zooms switch: `false` leaves out the punch-in zoom on each cut; anything else keeps it. */
+  zooms?: boolean;
   /** Event that will hold the projects. */
   eventName: string;
   namePattern: string;
@@ -1196,7 +1198,7 @@ export function buildFcpxml(input: FcpxmlInput): string {
         // should still apply even when a look is set, not be skipped. Not checked against a real
         // Final Cut yet (macOS only, see mac-test-list.md); the crop's own position sign
         // convention is a further best-effort guess, flagged on positionParamXml itself.
-        const zooms = punchInZooms(clip.captionWords!, kept);
+        const zooms = input.project.zooms === false ? [] : punchInZooms(clip.captionWords!, kept);
         let offsetFrames = 0;
         const pieces = kept.map((r, i) => {
           const segFrames = secondsToFrames(r.end - r.start, tl.fps);

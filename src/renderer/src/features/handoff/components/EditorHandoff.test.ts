@@ -416,17 +416,104 @@ test("projectOptions: Captions off leaves the caption fields unset even with a s
   localStore.delete("clipper.captionStyles");
 });
 
-test("projectOptions: Captions on but no style chosen yet (or a removed style) leaves the caption fields unset", async () => {
+test("projectOptions: Captions on but no style chosen yet (or a removed style) gets the built-in Glow Caption", async () => {
   const { projectOptions } = await import("./EditorHandoff");
   const { DEFAULT_EDITOR_SETTINGS } = await import("../../../shared/utils/fcpxml");
   localStore.set("clipper.campaigns", JSON.stringify([{ id: "acme", name: "Acme", captionsOn: true }]));
   localStore.set("clipper.captionStyles", JSON.stringify([]));
   let project = projectOptions(DEFAULT_EDITOR_SETTINGS, { campaignId: "acme", campaignName: "Acme" });
-  assert.equal(project?.captionStyle, undefined);
+  assert.match(project?.captionStyle?.effect ?? "", /Glow Caption/, "no style chosen means Clipr's own Glow Caption, the same default the burn-in uses");
 
   localStore.set("clipper.campaigns", JSON.stringify([{ id: "acme", name: "Acme", captionsOn: true, captionStyleId: "gone" }]));
   project = projectOptions(DEFAULT_EDITOR_SETTINGS, { campaignId: "acme", campaignName: "Acme" });
-  assert.equal(project?.captionStyle, undefined, "a style id that no longer exists is treated the same as none chosen");
+  assert.match(project?.captionStyle?.effect ?? "", /Glow Caption/, "a style id that no longer exists falls back to Glow Caption too");
   localStore.delete("clipper.campaigns");
   localStore.delete("clipper.captionStyles");
+});
+
+test("projectOptions: the campaign's pause setting and Zooms switch reach the project", async () => {
+  const { projectOptions } = await import("./EditorHandoff");
+  const { DEFAULT_EDITOR_SETTINGS } = await import("../../../shared/utils/fcpxml");
+  localStore.set("clipper.campaigns", JSON.stringify([{ id: "acme", name: "Acme", pauseSetting: "natural", zoomsOn: true }]));
+  let project = projectOptions(DEFAULT_EDITOR_SETTINGS, { campaignId: "acme", campaignName: "Acme" });
+  assert.equal(project?.pauseSetting, "natural");
+  assert.notEqual(project?.zooms, false);
+  localStore.set("clipper.campaigns", JSON.stringify([{ id: "acme", name: "Acme", pauseSetting: "tight" }]));
+  project = projectOptions(DEFAULT_EDITOR_SETTINGS, { campaignId: "acme", campaignName: "Acme" });
+  assert.equal(project?.pauseSetting, "tight");
+  assert.equal(project?.zooms, false, "Zooms off in the campaign means no punch-in even with pause cuts on");
+  localStore.set("clipper.campaigns", JSON.stringify([{ id: "acme", name: "Acme" }]));
+  project = projectOptions(DEFAULT_EDITOR_SETTINGS, { campaignId: "acme", campaignName: "Acme" });
+  assert.equal(project?.pauseSetting, undefined);
+  localStore.delete("clipper.campaigns");
+});
+
+const WORDS = [
+  { text: "hello", start: 0, end: 0.5 },
+  { text: "there", start: 0.5, end: 1 },
+  { text: "general", start: 3, end: 3.5 },
+  { text: "kenobi", start: 3.5, end: 4 },
+];
+
+test("Final Cut path: a clip with no word timing of its own is timed with whisper on its own file, and gets pause cuts, a zoom and Glow captions", async () => {
+  const H = await import("./EditorHandoff");
+  const { DEFAULT_EDITOR_SETTINGS } = await import("../../../shared/utils/fcpxml");
+  H.resetSessionHandoff();
+  writes.length = 0;
+  localStore.set("clipper.campaigns", JSON.stringify([{ id: "acme", name: "Acme", captionsOn: true, pauseSetting: "natural", zoomsOn: true }]));
+  const w = (globalThis as any).window.electronAPI.editor;
+  const seen: string[] = [];
+  w.wordTiming = async (p: { file: string }) => (seen.push(p.file), { ok: true, words: WORDS });
+  try {
+    const out = await H.runAfterCutting({ ...DEFAULT_EDITOR_SETTINGS, afterCutting: "finalcut" as const }, ctx(["W-01"]));
+    assert.equal(out?.ok, true);
+    assert.deepEqual(seen, ["/c/W-01.mp4"]);
+    const xml = writes[0].contents;
+    assert.equal([...xml.matchAll(/<asset-clip ref="a1"/g)].length >= 2, true, "the 2s silence is cut into separate pieces");
+    assert.match(xml, /<title ref="cfx1"/);
+    assert.match(xml, /Glow Caption/);
+    assert.match(xml, /<param name="scale">/);
+  } finally {
+    delete w.wordTiming;
+    localStore.delete("clipper.campaigns");
+  }
+});
+
+test("Final Cut path: whisper is not asked when the clip already has words, or nothing needs them", async () => {
+  const H = await import("./EditorHandoff");
+  const { DEFAULT_EDITOR_SETTINGS } = await import("../../../shared/utils/fcpxml");
+  const w = (globalThis as any).window.electronAPI.editor;
+  let calls = 0;
+  w.wordTiming = async () => (calls++, { ok: true, words: WORDS });
+  try {
+    localStore.set("clipper.campaigns", JSON.stringify([{ id: "acme", name: "Acme", captionsOn: true, pauseSetting: "natural" }]));
+    H.resetSessionHandoff();
+    await H.runAfterCutting({ ...DEFAULT_EDITOR_SETTINGS, afterCutting: "finalcut" as const }, { ...ctx(["W-02"]), clips: [{ ...mk("W-02"), captionWords: WORDS }] });
+    assert.equal(calls, 0, "the clip already has its own words");
+    localStore.set("clipper.campaigns", JSON.stringify([{ id: "acme", name: "Acme" }]));
+    H.resetSessionHandoff();
+    await H.runAfterCutting({ ...DEFAULT_EDITOR_SETTINGS, afterCutting: "finalcut" as const }, ctx(["W-03"]));
+    assert.equal(calls, 0, "the campaign has captions, pause cuts and zooms all off");
+  } finally {
+    delete w.wordTiming;
+    localStore.delete("clipper.campaigns");
+  }
+});
+
+test("Final Cut path: if whisper fails the clip is still sent, just without the timed edits", async () => {
+  const H = await import("./EditorHandoff");
+  const { DEFAULT_EDITOR_SETTINGS } = await import("../../../shared/utils/fcpxml");
+  H.resetSessionHandoff();
+  writes.length = 0;
+  localStore.set("clipper.campaigns", JSON.stringify([{ id: "acme", name: "Acme", captionsOn: true, pauseSetting: "natural" }]));
+  const w = (globalThis as any).window.electronAPI.editor;
+  w.wordTiming = async () => ({ ok: false, error: "nope" });
+  try {
+    const out = await H.runAfterCutting({ ...DEFAULT_EDITOR_SETTINGS, afterCutting: "finalcut" as const }, ctx(["W-04"]));
+    assert.equal(out?.ok, true);
+    assert.doesNotMatch(writes[0].contents, /<title ref="cfx1"/);
+  } finally {
+    delete w.wordTiming;
+    localStore.delete("clipper.campaigns");
+  }
 });
