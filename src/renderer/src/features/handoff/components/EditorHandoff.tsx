@@ -42,6 +42,8 @@ import { normalizeCampaigns } from "../../../shared/utils/campaigns";
 import { KEY_LOOK_MIGRATED, loadSavedLooks, lookForCampaign } from "../../../shared/utils/fcpLooks";
 import { loadCaptionStyles, PURPLE_STYLE_ID } from "../../../shared/utils/captionStyles";
 import { builtInCaptionStyle } from "../../../../../common/utils/fcpxmlCaptions";
+import { scriptCuts } from "../../../../../common/utils/scriptCuts";
+import { scriptMarkers, scriptSkippedLines } from "../../../shared/utils/scriptPlan";
 import { alignCaptionToWhisper } from "../../../../../common/utils/captionWhisperAlign";
 import { withoutSpeakerMarks } from "../../../../../common/utils/captionSplit";
 import { GLOW_CAPTION_STYLE } from "../../../../../common/utils/burnCaptionStyle";
@@ -138,8 +140,9 @@ function campaignById(campaignId: string | null | undefined) {
 /** The campaign's pause cuts and Zooms switch (a location campaign has neither). */
 function autoEditOptionsForCampaignId(campaignId: string | null | undefined): Pick<FcpxmlProject, "pauseSetting" | "zooms"> {
   const campaign = campaignById(campaignId);
-  if (!campaign || campaign.kind === "location" || !campaign.pauseSetting) return {};
-  return { pauseSetting: campaign.pauseSetting, zooms: campaign.zoomsOn === true };
+  if (!campaign || campaign.kind === "location") return {};
+  // Zooms follow the campaign's own switch even when pause cuts are off: a script cut also makes cuts.
+  return { ...(campaign.pauseSetting ? { pauseSetting: campaign.pauseSetting } : {}), zooms: campaign.zoomsOn === true };
 }
 
 /** Whether this campaign's Final Cut document needs the clip's spoken words (captions or pause cuts). */
@@ -249,6 +252,7 @@ async function exportNamed(
   // clip that cannot be rebuilt is skipped, never sent as the baked file pretending to be raw media.
   const rebuildSkipped: { id: string; reason: string }[] = [];
   const trackProblems: string[] = [];
+  const scriptLines: string[] = [];
   const clips: SessionClip[] = [];
   for (const c of named) {
     let working = c;
@@ -274,7 +278,23 @@ async function exportNamed(
     // second of silence is invisible and pause cuts miss it. YouTube's spelling is kept where the
     // two agree; whisper's timing (and any word only whisper heard) wins.
     let words = working.captionWords;
-    if (!working.parentId && api.wordTiming && campaignNeedsWords(ctx.campaignId)) {
+    // Script cuts: a clip whose import rows carried a script is always timed with whisper and cut to
+    // the script's words (its spelling for the captions). A section that cannot be matched is kept
+    // whole and said so; whisper failing leaves the clip uncut, also said.
+    if (!working.parentId && working.scriptSections?.length) {
+      const name = working.projectName?.trim() || working.label || working.id;
+      const timed = api.wordTiming ? await api.wordTiming({ file: working.path }).catch((err: unknown) => ({ ok: false as const, error: err instanceof Error ? err.message : String(err) })) : undefined;
+      if (timed?.ok && timed.words.length > 0) {
+        const pause = campaignById(ctx.campaignId)?.pauseSetting ?? "off";
+        const cut = scriptCuts(working.scriptSections, timed.words, pause);
+        scriptLines.push(...scriptSkippedLines(name, cut, working.scriptSections.length));
+        const markers = scriptMarkers(cut, working.scriptSections);
+        working = { ...working, keptRanges: cut.keptRanges, captionWords: cut.words, ...(markers.length ? { markers } : {}) };
+        words = cut.words;
+      } else {
+        scriptLines.push(`${name}: the script was not used (${timed && !timed.ok ? timed.error : "the clip could not be timed"}), so it was sent uncut.`);
+      }
+    } else if (!working.parentId && api.wordTiming && campaignNeedsWords(ctx.campaignId)) {
       const timed = await api.wordTiming({ file: working.path }).catch(() => undefined);
       if (timed?.ok && timed.words.length > 0) {
         const own = withoutSpeakerMarks(words ?? []);
@@ -327,7 +347,8 @@ async function exportNamed(
     return { ok: false, message: written.error ?? "The editor file could not be saved.", skipped };
   }
   // A face-track failure never blocks the send, but it is said, so a missing crop has a reason.
-  const trackNote = trackProblems.length > 0 ? ` Face tracking did not run: ${trackProblems[0]}` : "";
+  const trackNote =
+    (trackProblems.length > 0 ? ` Face tracking did not run: ${trackProblems[0]}` : "") + (scriptLines.length > 0 ? ` ${scriptLines.join(" ")}` : "");
   const count = `${built.included} ${built.included === 1 ? "clip" : "clips"}`;
   const projects =
     built.projectNames.length > 0

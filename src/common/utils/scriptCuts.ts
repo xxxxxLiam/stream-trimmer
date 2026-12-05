@@ -23,7 +23,7 @@ export interface ScriptSection {
   /** The section's span on the joined clip's own timeline (seconds from the clip file's start). */
   spanStart: number;
   spanEnd: number;
-  /** The words that should be spoken, as written in the import. */
+  /** The words that should be spoken, as written in the import. Empty: no script, keep the section as marked. */
   script: string;
 }
 
@@ -227,6 +227,12 @@ export function scriptCuts(sections: readonly ScriptSection[], whisperWords: rea
     const span = { start: section.spanStart, end: section.spanEnd };
     const heardWords = sorted.filter((w) => w.start >= span.start && w.start < span.end);
     const scriptWords = section.script.split(/\s+/).filter((w) => tokensOf(w).length > 0);
+    // A section with no script (a mixed clip) is kept as marked, with normal pause cuts; it is not a miss.
+    if (!section.script.trim()) {
+      kept.push(...pauseCutRanges(heardWords, pauseSetting, span));
+      words.push(...heardWords.map((w) => ({ ...w })));
+      return;
+    }
     const skip = (matched: number) => {
       sectionsSkipped.push({ index, matched });
       kept.push(...pauseCutRanges(heardWords, pauseSetting, span));

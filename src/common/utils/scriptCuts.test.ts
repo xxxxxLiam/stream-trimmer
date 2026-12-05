@@ -146,3 +146,13 @@ test("a pad never reaches into a cut word right next to a kept one", () => {
   const r = one("keep this", heard);
   assert.ok(r.keptRanges[0].end <= heard[2].start, "the 0.3s tail stops where 'not' starts");
 });
+
+test("a section with no script is kept whole with normal pause cuts, and is not reported as skipped", () => {
+  const heard = said("anything at all here", 0, { 2: 1 });
+  const r = scriptCuts([{ spanStart: 0, spanEnd: 5, script: "" }], heard, "natural");
+  assert.deepEqual(r.sectionsSkipped, []);
+  assert.equal(r.keptRanges[0].start, 0);
+  assert.equal(r.keptRanges[r.keptRanges.length - 1].end, 5);
+  assert.equal(r.keptRanges.length, 2);
+  assert.equal(r.words.length, 4);
+});

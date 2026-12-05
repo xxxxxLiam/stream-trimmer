@@ -227,3 +227,65 @@ test("negative control: a same-range row against an existing bank card of a DIFF
   assert.equal(rows[0].problem, undefined);
   assert.equal(rows[0].keptDuplicate, true);
 });
+
+// ---- the script column (plans/script-cut-plan.md step 1) ---------------------------------------
+
+import { mergeSections } from "./momentRows";
+import { normalizeBank } from "../../../shared/utils/bank";
+import { toParsed } from "../hooks/useImportController";
+
+const V = "https://youtu.be/AAAAAAAAAAA";
+
+test("a script column is read per row, and kept exactly as written", () => {
+  const rows = parseMoments(
+    ["video\tstart\tend\tname\tscript", `${V}\t0:10\t0:40\tOne Two\tHe waited 10 years, and don't forget it.`].join("\n"),
+    { openVideoId: null },
+  );
+  assert.equal(rows[0].script, "He waited 10 years, and don't forget it.");
+});
+
+test("script, words, spoken and text all name the column", () => {
+  for (const alias of ["script", "words", "spoken", "text", "Script", "SPOKEN"]) {
+    const rows = parseMoments([`video\tstart\tend\tname\t${alias}`, `${V}\t0:10\t0:40\tOne Two\tthe words`].join("\n"), { openVideoId: null });
+    assert.equal(rows[0].script, "the words", alias);
+  }
+});
+
+test("a comma-separated paste can quote a script that has commas", () => {
+  const rows = parseMoments(["video,start,end,name,script", `${V},0:10,0:40,One Two,"first, second, third"`].join("\n"), { openVideoId: null });
+  assert.equal(rows[0].script, "first, second, third");
+});
+
+test("no script column, or an empty cell: no script, the row is exactly as before", () => {
+  const plain = parseMoments(["video\tstart\tend\tname", `${V}\t0:10\t0:40\tOne Two`].join("\n"), { openVideoId: null });
+  assert.equal("script" in plain[0], false);
+  const empty = parseMoments(["video\tstart\tend\tname\tscript", `${V}\t0:10\t0:40\tOne Two\t`].join("\n"), { openVideoId: null });
+  assert.equal("script" in empty[0], false);
+});
+
+test("a multi-section clip carries one script per section, in row order", () => {
+  const rows = parseMoments(
+    ["video\tstart\tend\tname\tscript", `${V}\t40:00\t40:20\tOne Two\tthe hook line`, `${V}\t0:10\t0:40\tOne Two\tthe main part`, `${V}\t5:00\t5:10\tOne Two\t`].join("\n"),
+    { openVideoId: null },
+  );
+  const merged = mergeSections(rows);
+  assert.equal(merged.length, 1);
+  assert.deepEqual(toParsed(merged[0]).segments, [
+    { start: 2400, end: 2420, script: "the hook line" },
+    { start: 10, end: 40, script: "the main part" },
+    { start: 300, end: 310 },
+  ]);
+});
+
+test("the script is stored on the banked section and survives a reload of the bank", () => {
+  const rows = parseMoments(["video\tstart\tend\tname\tscript", `${V}\t0:10\t0:40\tOne Two\tthe words`].join("\n"), { openVideoId: null });
+  const res = importClips({}, "c1", "AAAAAAAAAAA", [toParsed(rows[0])]);
+  assert.equal(res.data.c1.AAAAAAAAAAA[0].segments[0].script, "the words");
+  const reloaded = normalizeBank(JSON.parse(JSON.stringify(res.data)));
+  assert.equal(reloaded.c1.AAAAAAAAAAA[0].segments[0].script, "the words");
+});
+
+test("Copy format asks the AI for the script column", () => {
+  assert.match(COPY_FORMAT, /campaign\tscript/);
+  assert.match(COPY_FORMAT, /exact words/);
+});
