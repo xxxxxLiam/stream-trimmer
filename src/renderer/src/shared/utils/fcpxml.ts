@@ -769,6 +769,13 @@ export function clipNotes(clip: Pick<FcpClip, "sourceUrl" | "segments">): string
  * So captions and dubs go BETWEEN the two halves, never after the filters (Final Cut refuses the
  * whole file otherwise: "Element asset-clip content does not follow the DTD").
  */
+/** The scale the user's look puts on a clip (`<adjust-transform scale="3.5 3.5"/>`); 1 when it sets none. */
+export function lookScaleOf(look: string | undefined): number {
+  const m = look ? /<adjust-transform\b[^>]*\bscale="([\d.]+)(?:\s+[\d.]+)?"/.exec(look) : null;
+  const v = m ? Number(m[1]) : 1;
+  return Number.isFinite(v) && v > 0 ? v : 1;
+}
+
 function splitLookAtFilters(look: string | undefined): [string, string] {
   if (!look) return ["", ""];
   // Everything from the first audio-channel-source / audio-role-source / filter goes after the
@@ -1190,7 +1197,16 @@ export function buildFcpxml(input: FcpxmlInput): string {
       // Item 6: the clip's own face-crop track (already timed on this same 0-based finished-file
       // timeline, like captionWords). `fillScale` is only meaningful once a track exists.
       const cropKeyframes = clip.verticalCropKeyframes ?? [];
-      const fillScale = cropKeyframes.length > 0 ? Math.max(tl.width / m.width, tl.height / m.height) : 1;
+      // Without a look the clip is conformed to fill the frame. With one, the look's own scale (Liam's
+      // 3.5) sits on a clip Final Cut has FITTED, so the picture is that much bigger than a plain
+      // fill and the face moves further per unit of crop: using the fill size there left every
+      // pan short of the face by about a tenth of the shift.
+      const fillScale =
+        cropKeyframes.length > 0
+          ? lookClip
+            ? Math.min(tl.width / m.width, tl.height / m.height) * lookScaleOf(lookClip)
+            : Math.max(tl.width / m.width, tl.height / m.height)
+          : 1;
       let spineClips: string;
       let sequenceDuration: string;
       if (!cutting) {

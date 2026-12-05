@@ -1554,3 +1554,24 @@ test("session build with language copies: counted and named as one clip", async 
   assert.deepEqual(r.projectNames, ["Hook"]);
   assert.match(r.filename, /Hook/);
 });
+
+test("with Liam's look (scale 3.5), a face off to the side is shifted by the look's picture size, not a plain fill's", () => {
+  // A 1920x1080 source in a 1080x1920 frame: Final Cut fits it (1080 wide), the look scales that by 3.5,
+  // so the picture is 3780 wide. A face at 0.7 must move (0.5 - 0.7) * 3780 = -756 px to centre. The old
+  // fill-size sum gave -682.67 (the picture is 10% bigger than a plain fill), so every pan stopped short.
+  const media = { ...NTSC, width: 1920, height: 1080 };
+  const xml = buildFcpxml({
+    eventName: "Raw",
+    clips: [{ ...clip({ media }), verticalCropKeyframes: [{ t: 0, x: 0.7, y: 0.5 }] }],
+    project: { ...PROJECT, look: parseLook(sampleExport({ version: "1.10", clipChildren: REAL_LOOK_CHILDREN })) },
+  });
+  assert.match(xml, /<keyframe time="0s" value="-756 0"\/>/);
+  assert.ok(!/-682\.67/.test(xml));
+});
+
+test("lookScaleOf reads the look's scale and is 1 when there is none", async () => {
+  const { lookScaleOf } = await import("./fcpxml");
+  assert.equal(lookScaleOf('<adjust-transform scale="3.5 3.5"/>'), 3.5);
+  assert.equal(lookScaleOf('<adjust-transform position="1 2"/>'), 1);
+  assert.equal(lookScaleOf(undefined), 1);
+});
