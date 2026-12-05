@@ -1,7 +1,8 @@
 /**
  * File: autoZooms.ts
  * Path: src/renderer/src/shared/utils/autoZooms.ts
- * Description: Auto-edit phase 1 item 3, calmed on 5 Dec: the picture alternates between wide and a
+ * Description: Auto-edit phase 1 item 3, calmed on 5 Dec and sized to Liam's own Never Dependent edit (wide 3.2,
+ *   punched in 4.0 = x1.25, level held about 4 s): the picture alternates between wide and a
  *   slight punch-in, changing only at a cut that starts a new sentence and no more often than every
  *   few seconds, so a clip cut at every pause does not pop on every piece. Takes the kept ranges
  *   `pauseCuts.ts` produces. Pure: no storage, no React, no ffmpeg; fcpxml.ts writes each zoomed piece
@@ -11,7 +12,7 @@ import type { TimeRange } from "./transcriptWords";
 
 const SENTENCE_END = /[.?!]$/;
 
-export const PUNCH_IN_SCALE = 1.1;
+export const PUNCH_IN_SCALE = 1.25;
 
 export interface ZoomKeyframe {
   start: number;
@@ -20,7 +21,7 @@ export interface ZoomKeyframe {
 }
 
 /** The picture stays at one zoom for at least this long (finished-clip seconds) before it may change. */
-export const ZOOM_MIN_HOLD_SECONDS = 6;
+export const ZOOM_MIN_HOLD_SECONDS = 4;
 
 /**
  * Calm punch-ins. The first version zoomed at EVERY cut and released at every sentence end, and with a
