@@ -1,13 +1,11 @@
 /**
  * File: autoZooms.ts
  * Path: src/renderer/src/shared/utils/autoZooms.ts
- * Description: Auto-edit phase 1 (plans/free-editor-plan.md, briefs/engine-auto-edit-phase1.md),
- *   item 3: a punch-in zoom on the first sentence after a pause cut, to hide the jump the cut makes.
- *   Takes the kept ranges `pauseCuts.ts`'s `applyPauseCuts` already produces — every range after the
- *   first one starts right where a cut just happened — and finds, in the words of that range, where
- *   the first sentence (ends in . ? or !) finishes; the zoom holds from the cut to there. A range
- *   with no sentence end in it still gets a zoom, held to the range's own end. Pure: no storage, no
- *   React, no ffmpeg; the caller writes this out as a keyframed transform (fcpxml.ts, still to come).
+ * Description: Auto-edit phase 1 item 3, calmed on 5 Dec: the picture alternates between wide and a
+ *   slight punch-in, changing only at a cut that starts a new sentence and no more often than every
+ *   few seconds, so a clip cut at every pause does not pop on every piece. Takes the kept ranges
+ *   `pauseCuts.ts` produces. Pure: no storage, no React, no ffmpeg; fcpxml.ts writes each zoomed piece
+ *   as a held scale.
  */
 import type { TimeRange } from "./transcriptWords";
 
@@ -21,30 +19,39 @@ export interface ZoomKeyframe {
   scale: number;
 }
 
+/** The picture stays at one zoom for at least this long (finished-clip seconds) before it may change. */
+export const ZOOM_MIN_HOLD_SECONDS = 6;
+
 /**
- * One punch-in zoom per cut (every range after the first in `cutRanges`), not one for the clip's
- * very first range — there was no cut to hide before it starts.
+ * Calm punch-ins. The first version zoomed at EVERY cut and released at every sentence end, and with a
+ * cut at every 0.15 s pause that was a pop on nearly every piece (Liam, 5 Dec, Never Dependent: 44 pieces
+ * in a minute, "all over the place"). Now the picture is at one level, wide or punched in, and changes
+ * only at a cut that starts a new sentence, and only after it has held for ZOOM_MIN_HOLD_SECONDS. The
+ * change happens on the cut itself, so it needs no animation: each zoomed piece is simply held at
+ * `scale` for its whole length. Pieces at the wide level get no entry.
  */
 export function punchInZooms(
   words: readonly { start: number; end: number; text: string }[],
   cutRanges: readonly TimeRange[],
   scale: number = PUNCH_IN_SCALE,
 ): ZoomKeyframe[] {
+  const sorted = [...words].sort((a, b) => a.start - b.start);
   const out: ZoomKeyframe[] = [];
-  for (let i = 1; i < cutRanges.length; i++) {
-    const r = cutRanges[i];
-    const inRange = words
-      .filter((w) => w.start >= r.start && w.start < r.end)
-      .sort((a, b) => a.start - b.start);
-    if (inRange.length === 0) continue;
-    let end = r.end;
-    for (const w of inRange) {
-      if (SENTENCE_END.test(w.text.trim())) {
-        end = w.end;
-        break;
+  let zoomedIn = false;
+  let outputTime = 0;
+  let lastChange = 0;
+  cutRanges.forEach((r, i) => {
+    const inRange = sorted.filter((w) => w.start >= r.start && w.start < r.end);
+    if (i > 0 && outputTime - lastChange >= ZOOM_MIN_HOLD_SECONDS && inRange.length > 0) {
+      // A new sentence starts here when the last word before this piece closed one.
+      const before = [...sorted].reverse().find((w) => w.start < r.start);
+      if (before && SENTENCE_END.test(before.text.trim())) {
+        zoomedIn = !zoomedIn;
+        lastChange = outputTime;
       }
     }
-    out.push({ start: r.start, end, scale });
-  }
+    if (zoomedIn) out.push({ start: r.start, end: r.end, scale });
+    outputTime += r.end - r.start;
+  });
   return out;
 }
