@@ -1243,8 +1243,25 @@ test("crop keyframes are split per cut piece, in each asset-clip piece's own (so
   assert.match(p0Transform!, /<keyframe time="[^"]+" value="0 0"\/>/);
   const [p1Transform] = pieces[1][0].match(/<adjust-transform\b[\s\S]*?<\/adjust-transform>/) ?? [];
   assert.ok(p1Transform, "the second piece carries its own sample (t=1.2)");
-  const localFrame = secondsToFrames(1.2, fps); // piece 1 is an asset-clip with start="1s": its local time is the source's
-  assert.match(p1Transform!, new RegExp(`<keyframe time="${formatTime(localFrame, fps).replace(/\//, "\\/")}" value="-682\\.67 0"\\/>`));
+  // piece 1 is an asset-clip, so its local time is the source's; the position is held, written at the piece's own start
+  const start = /<asset-clip ref="a1"[^>]*start="([^"]+)"/.exec(pieces[1][0])![1];
+  assert.match(p1Transform!, new RegExp(`<keyframe time="${start.replace(/\//, "\\/")}" value="-682\\.67 0"\\/>`));
+});
+
+test("a face that only drifts inside a piece is held at one position; a real move (speaker switch) keeps its keyframes", () => {
+  const drift = Array.from({ length: 8 }, (_, i) => ({ t: 1.1 + i * 0.1, x: 0.5 + i * 0.004, y: 0.5 }));
+  const jump = [{ t: 1.1, x: 0.4, y: 0.5 }, { t: 1.3, x: 0.4, y: 0.5 }, { t: 1.5, x: 0.7, y: 0.5 }, { t: 1.7, x: 0.7, y: 0.5 }];
+  const keyframesIn = (cropKeys: { t: number; x: number; y: number }[]) => {
+    const xml = buildFcpxml({
+      eventName: "Raw",
+      clips: [{ ...clip(), captionWords: PAUSE_WORDS, verticalCropKeyframes: cropKeys }],
+      project: { ...PROJECT, pauseSetting: "natural" },
+    });
+    const piece = [...xml.matchAll(/<asset-clip ref="a1"[\s\S]*?<\/asset-clip>/g)].slice(1)[1][0];
+    return (piece.match(/<keyframe time=/g) ?? []).length;
+  };
+  assert.equal(keyframesIn(drift), 1, "small drift: one held position");
+  assert.equal(keyframesIn(jump), 4, "a real move keeps every keyframe");
 });
 
 test("a zoom on a ref-clip piece (look + zoom) is timed from the ref-clip's own 0, not the source time, so it lands at the start of the piece", () => {

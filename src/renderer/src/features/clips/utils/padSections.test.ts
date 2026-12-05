@@ -7,9 +7,9 @@ test("C-3: each marked section grows by the extra seconds at both ends", () => {
   assert.deepEqual(padSections([{ start: 4400, end: 4415 }], 0, 8000), [{ start: 4400, end: 4415 }]);
 })
 
-test("Liam 25 Nov: the padding is always 5 seconds at both ends", () => {
-  assert.equal(CLIP_PADDING_SEC, 5);
-  assert.deepEqual(padSections([{ start: 100, end: 120 }], undefined, 8000), [{ start: 95, end: 125 }]);
+test("Liam 25 Nov: the padding is always 1 second at both ends (was 5 until 5 Dec)", () => {
+  assert.equal(CLIP_PADDING_SEC, 1);
+  assert.deepEqual(padSections([{ start: 100, end: 120 }], undefined, 8000), [{ start: 99, end: 121 }]);
 });
 
 test("C-3: padding stays inside the video", () => {
