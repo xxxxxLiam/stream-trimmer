@@ -724,6 +724,14 @@ export interface FcpClip {
    * (handoffRebuild.ts), via the `editor:faceTrack` IPC bridge — never here.
    */
   verticalCropKeyframes?: CropKeyframe[];
+  /**
+   * Script cuts (plans/script-cut-plan.md): the exact ranges of this finished file to keep, on its
+   * own 0-based timeline. When present it replaces the pause-cut calculation (the list already
+   * folds the pause setting in). Ignored for a clip that has a dub: that clip is never cut.
+   */
+  keptRanges?: { start: number; end: number }[];
+  /** Final Cut markers at spots in this finished file's own timeline ("Check: 'ten' not heard"). */
+  markers?: { at: number; text: string }[];
 }
 
 /** Clip name: the id plus its label, joined with a plain hyphen. */
@@ -1142,11 +1150,24 @@ export function buildFcpxml(input: FcpxmlInput): string {
       // Every piece of the asset's own 0-based timeline to keep, once pauses are cut: one piece
       // (the whole clip, unchanged) when the setting is off, there are no words to cut by, or a
       // dub makes a cut unsafe.
-      const kept =
-        pauseOn && !hasDub && clip.captionWords?.length
+      const scripted = !hasDub && clip.keptRanges && clip.keptRanges.length > 0;
+      const kept = scripted
+        ? clip
+            .keptRanges!.map((r) => ({ start: Math.max(0, r.start), end: Math.min(assetSec, r.end) }))
+            .filter((r) => r.end > r.start)
+        : pauseOn && !hasDub && clip.captionWords?.length
           ? pauseCutRanges(clip.captionWords, input.project.pauseSetting as PauseSetting, { start: 0, end: assetSec })
           : [{ start: 0, end: assetSec }];
-      const cutting = kept.length > 1;
+      if (kept.length === 0) kept.push({ start: 0, end: assetSec });
+      // A single kept range that is not the whole file (a script trim) is still a cut.
+      const cutting = kept.length > 1 || kept[0].start > 1e-6 || kept[0].end < assetSec - 1e-6;
+      const markerLines = (base: (at: number) => number, from: number, to: number, last: boolean) =>
+        (clip.markers ?? [])
+          .filter((mk) => (mk.at >= from && mk.at < to) || (last && mk.at >= to))
+          .map(
+            (mk) =>
+              `              <marker start="${formatTime(secondsToFrames(base(Math.min(Math.max(mk.at, from), to - 1e-3)), tl.fps), tl.fps)}" duration="${formatTime(1, tl.fps)}" value="${attrText(mk.text)}"/>`,
+          );
       const allCaptions =
         input.project.captionStyle && clip.captionWords && clip.captionWords.length > 0
           ? splitCaptions(clip.captionWords, {
@@ -1177,6 +1198,7 @@ export function buildFcpxml(input: FcpxmlInput): string {
           captionTitleXml(input.project!.captionStyle as CaptionStyle, c, tl.fps, `cts-${assetId}-${i + 1}`),
         );
         sequenceDuration = tlDuration;
+        const wholeMarkers = markerLines((at) => at, 0, assetSec, true);
         // No cut here, so there is no punch-in zoom (item 3 is "one zoom per cut") — but a vertical
         // crop pans continuously, cut or not, so it still needs the same one-adjust-transform-per-
         // clip escape into a compound clip when a look is also set (see the cutting branch below).
@@ -1194,14 +1216,14 @@ export function buildFcpxml(input: FcpxmlInput): string {
               `      </sequence>\n` +
               `    </media>`,
           );
-          const body = `${projectNotes ? `\n              <note>${xmlEscape(noEmDash(projectNotes))}</note>` : ""}\n${transformBlock}\n${[...dubLines, ...captionLines].join("\n")}${dubLines.length || captionLines.length ? "\n" : ""}`;
+          const body = `${projectNotes ? `\n              <note>${xmlEscape(noEmDash(projectNotes))}</note>` : ""}\n${transformBlock}\n${[...dubLines, ...captionLines].join("\n")}${dubLines.length || captionLines.length ? "\n" : ""}${wholeMarkers.length ? `${wholeMarkers.join("\n")}\n` : ""}`;
           spineClips = `            <ref-clip ref="${mediaId}" offset="0s" name="${name}" duration="${tlDuration}">${body}            </ref-clip>`;
         } else {
           spineClips =
             `            <asset-clip ref="${assetId}" offset="0s" name="${name}" start="0s" ` +
             `duration="${tlDuration}" tcFormat="NDF"` +
-            (lookClip || dubLines.length > 0 || captionLines.length > 0 || projectNotes || transformBlock
-              ? `>${projectNotes ? `\n              <note>${xmlEscape(noEmDash(projectNotes))}</note>` : ""}${transformBlock ? `\n${transformBlock}` : ""}${lookHead ? `\n${lookHead}` : ""}${dubLines.length || captionLines.length ? `\n${[...dubLines, ...captionLines].join("\n")}` : ""}${lookFilters ? `\n${lookFilters}` : ""}\n            </asset-clip>`
+            (lookClip || dubLines.length > 0 || captionLines.length > 0 || projectNotes || transformBlock || wholeMarkers.length > 0
+              ? `>${projectNotes ? `\n              <note>${xmlEscape(noEmDash(projectNotes))}</note>` : ""}${transformBlock ? `\n${transformBlock}` : ""}${lookHead ? `\n${lookHead}` : ""}${dubLines.length || captionLines.length ? `\n${[...dubLines, ...captionLines].join("\n")}` : ""}${wholeMarkers.length ? `\n${wholeMarkers.join("\n")}` : ""}${lookFilters ? `\n${lookFilters}` : ""}\n            </asset-clip>`
               : note("            "));
         }
       } else {
@@ -1219,9 +1241,13 @@ export function buildFcpxml(input: FcpxmlInput): string {
         const zooms = input.project.zooms === false ? [] : punchInZooms(clip.captionWords!, kept);
         let offsetFrames = 0;
         const pieces = kept.map((r, i) => {
-          const segFrames = secondsToFrames(r.end - r.start, tl.fps);
+          // A kept range's start rounds down and its end up, so a kept word is never shaved by
+          // frame rounding; never past the end of the media.
+          const startFrame = secondsToFrames(r.start, tl.fps);
+          const endFrame = Math.min(tlFrames, Math.max(startFrame + 1, Math.ceil((r.end * tl.fps.num) / tl.fps.den - 1e-6)));
+          const segFrames = endFrame - startFrame;
           const segOffset = formatTime(offsetFrames, tl.fps);
-          const segStart = formatTime(secondsToFrames(r.start, tl.fps), tl.fps);
+          const segStart = formatTime(startFrame, tl.fps);
           const segDuration = formatTime(segFrames, tl.fps);
           offsetFrames += segFrames;
           // Times inside a clip are in that clip's own local time. An asset-clip's local time is the
@@ -1241,6 +1267,7 @@ export function buildFcpxml(input: FcpxmlInput): string {
                 `cts-${assetId}-${i + 1}-${ci + 1}`,
               ),
             );
+          const segMarkers = markerLines((at) => at - r.start + base, r.start, r.end, i === kept.length - 1);
           const noteLine = i === 0 && projectNotes ? `\n              <note>${xmlEscape(noEmDash(projectNotes))}</note>` : "";
           const shift = base - r.start;
           const scaleParam = zoom ? scaleParamXml({ ...zoom, start: zoom.start + shift, end: zoom.end + shift }, r.end + shift, tl.fps) : "";
@@ -1258,13 +1285,13 @@ export function buildFcpxml(input: FcpxmlInput): string {
                 `      </sequence>\n` +
                 `    </media>`,
             );
-            const body = `${noteLine}${transformBlock ? `\n${transformBlock}` : ""}${segCaptionLines.length ? `\n${segCaptionLines.join("\n")}` : ""}`;
+            const body = `${noteLine}${transformBlock ? `\n${transformBlock}` : ""}${segCaptionLines.length ? `\n${segCaptionLines.join("\n")}` : ""}${segMarkers.length ? `\n${segMarkers.join("\n")}` : ""}`;
             return (
               `            <ref-clip ref="${mediaId}" offset="${segOffset}" name="${name}" ` +
               `duration="${segDuration}">${body}\n            </ref-clip>`
             );
           }
-          const body = `${noteLine}${transformBlock ? `\n${transformBlock}` : ""}${lookHead ? `\n${lookHead}` : ""}${segCaptionLines.length ? `\n${segCaptionLines.join("\n")}` : ""}${lookFilters ? `\n${lookFilters}` : ""}`;
+          const body = `${noteLine}${transformBlock ? `\n${transformBlock}` : ""}${lookHead ? `\n${lookHead}` : ""}${segCaptionLines.length ? `\n${segCaptionLines.join("\n")}` : ""}${segMarkers.length ? `\n${segMarkers.join("\n")}` : ""}${lookFilters ? `\n${lookFilters}` : ""}`;
           return (
             `            <asset-clip ref="${assetId}" offset="${segOffset}" name="${name}" start="${segStart}" ` +
             `duration="${segDuration}" tcFormat="NDF"` +
