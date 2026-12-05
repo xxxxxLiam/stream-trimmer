@@ -864,7 +864,7 @@ const PAUSE_WORDS: CaptionWord[] = [
 ];
 
 // Four 2.1 s sentences ("a b c d e f g." style) 0.4 s apart: Natural cuts the gaps, the output reaches the
-// 6 s hold at the fourth piece, which is therefore the one that is punched in (see autoZooms.ts).
+// 4 s hold at the third piece, which is therefore the first one that is punched in (the fourth stays in) (see autoZooms.ts).
 const ZOOM_WORDS: CaptionWord[] = [0, 1, 2, 3].flatMap((s) =>
   Array.from({ length: 7 }, (_, i) => w(s * 2.5 + i * 0.3, s * 2.5 + i * 0.3 + 0.3, i === 6 ? "end." : `w${i}`)),
 );
@@ -994,7 +994,7 @@ test("the cut project validates against the FCPXML 1.10 DTD", { skip: !hasXmllin
 
 // ---- auto-edit phase 1: punch-in zoom as a keyframed scale (item 4b) -------------------------
 
-test("the punch-in is a calm held scale: pieces before the hold are wide, the fourth piece carries one keyframe at its own start and nothing animates inside it", () => {
+test("the punch-in is a calm held scale: pieces before the hold are wide, the third piece carries one keyframe at its own start and nothing animates inside it", () => {
   const xml = buildFcpxml({
     eventName: "Raw",
     clips: [{ ...clip(), captionWords: ZOOM_WORDS }],
@@ -1002,12 +1002,12 @@ test("the punch-in is a calm held scale: pieces before the hold are wide, the fo
   });
   const pieces = [...xml.matchAll(/<asset-clip ref="a1"[\s\S]*?<\/asset-clip>|<asset-clip ref="a1"[^>]*\/>/g)].slice(1);
   assert.equal(pieces.length, 4);
-  for (const wide of pieces.slice(0, 3)) assert.doesNotMatch(wide[0], /<adjust-transform\b/, "no zoom before the hold has passed");
-  const [transform] = pieces[3][0].match(/<adjust-transform\b[\s\S]*?<\/adjust-transform>/) ?? [];
-  assert.ok(transform, "the fourth piece carries the zoom");
+  for (const wide of pieces.slice(0, 2)) assert.doesNotMatch(wide[0], /<adjust-transform\b/, "no zoom before the hold has passed");
+  const [transform] = pieces[2][0].match(/<adjust-transform\b[\s\S]*?<\/adjust-transform>/) ?? [];
+  assert.ok(transform, "the third piece carries the zoom");
   const keyframes = [...transform!.matchAll(/<keyframe time="([^"]+)" value="([^"]+)"/g)].map((m) => [m[1], m[2]]);
   const fps = { num: 30, den: 1 };
-  assert.deepEqual(keyframes, [[formatTime(secondsToFrames(7.4, fps), fps), "1.1 1.1"]], "one held keyframe, at the piece's start (0.1 s before its first word)");
+  assert.deepEqual(keyframes, [[formatTime(secondsToFrames(4.9, fps), fps), "1.25 1.25"]], "one held keyframe, at the piece's start (0.1 s before its first word)");
 });
 
 test("zooms: false still cuts the pauses but leaves out the punch-in zoom (the campaign's Zooms switch)", () => {
@@ -1144,15 +1144,15 @@ test("a look clip and a zoom on the same piece both survive: the look moves into
     clips: [{ ...clip(), captionWords: ZOOM_WORDS }],
     project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural", look },
   });
-  // Pieces 0 to 2 (wide): plain asset-clips carrying the look directly, same as before.
-  // Piece 3 (zoom + look): a <ref-clip> with the held zoom, referencing a <media> that holds the look on an
-  // inner asset-clip — one look (static) plus one zoom = 2 adjust-transform for that piece, 5 in all.
+  // Pieces 0 and 1 (wide): plain asset-clips carrying the look directly, same as before.
+  // Pieces 2 and 3 (zoom + look): a <ref-clip> with the held zoom, referencing a <media> that holds the look on an
+  // inner asset-clip — one look (static) plus one zoom = 2 adjust-transform for each, 6 in all.
   assert.match(xml, /<keyframeAnimation>/, "the zoom is not skipped");
-  assert.equal((xml.match(/<adjust-transform\b/g) ?? []).length, 5);
-  assert.match(xml, /<media id="comp-a1-4" name="[^"]*">/);
-  assert.match(xml, /<ref-clip ref="comp-a1-4"/);
+  assert.equal((xml.match(/<adjust-transform\b/g) ?? []).length, 6);
+  assert.match(xml, /<media id="comp-a1-3" name="[^"]*">/);
+  assert.match(xml, /<ref-clip ref="comp-a1-3"/);
   // The media's own sequence carries the look on its inner asset-clip, not the zoom.
-  const [mediaXml] = xml.match(/<media id="comp-a1-4"[\s\S]*?<\/media>/) ?? [];
+  const [mediaXml] = xml.match(/<media id="comp-a1-3"[\s\S]*?<\/media>/) ?? [];
   assert.ok(mediaXml);
   assert.doesNotMatch(mediaXml!, /<keyframeAnimation>/, "the zoom stays on the outer ref-clip, not inside the compound");
   assert.match(mediaXml!, /<adjust-transform scale="1\.2 1\.2"\/>/, "the look's own static transform is inside the compound");
@@ -1254,7 +1254,7 @@ test("a zoom on a ref-clip piece (look + zoom) is timed from the ref-clip's own 
     clips: [{ ...clip(), captionWords: ZOOM_WORDS }],
     project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural", look },
   });
-  const [ref] = xml.match(/<ref-clip ref="comp-a1-4"[\s\S]*?<\/ref-clip>/) ?? [];
+  const [ref] = xml.match(/<ref-clip ref="comp-a1-3"[\s\S]*?<\/ref-clip>/) ?? [];
   assert.ok(ref);
   const times = [...ref!.matchAll(/<keyframe time="([^"]+)"/g)].map((m) => m[1]);
   assert.equal(times[0], "0s", "the zoom starts at the first frame of the piece");
