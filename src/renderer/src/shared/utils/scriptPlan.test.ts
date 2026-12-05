@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { scriptMarkers, scriptSkippedLines, widenForScript } from "./scriptPlan";
+import { scaleSectionsTo, scriptMarkers, scriptSkippedLines, widenForScript } from "./scriptPlan";
 
 test("a clip with no script is not touched at all", () => {
   assert.equal(widenForScript([{ start: 10, end: 40 }], 600), null);
@@ -50,4 +50,15 @@ test("the plain line names the clip, and the section only when the clip has more
   const r = { keptRanges: [], words: [], unmatched: [], sectionsSkipped: [{ index: 1, matched: 0.2 }] };
   assert.deepEqual(scriptSkippedLines("Orbit Two", r, 2), ["Orbit Two, section 2: the script did not match what was said, so it was kept whole."]);
   assert.deepEqual(scriptSkippedLines("Orbit Two", r, 1), ["Orbit Two: the script did not match what was said, so it was kept whole."]);
+});
+
+test("5 Dec: the spans follow the real file length, so 24 pieces of drift do not push a late section off its audio", () => {
+  const sections = Array.from({ length: 24 }, (_, i) => ({ spanStart: i * 12, spanEnd: i * 12 + 12, script: `s${i}` }));
+  const scaled = scaleSectionsTo(sections, 288.6); // 0.6 s longer than asked for
+  assert.equal(scaled[23].spanEnd, 288.6);
+  assert.ok(Math.abs(scaled[23].spanStart - 276.575) < 0.001, `${scaled[23].spanStart}`);
+  assert.equal(scaled[0].spanStart, 0);
+  assert.deepEqual(scaleSectionsTo(sections, undefined), sections, "no probe: spans as asked for");
+  assert.deepEqual(scaleSectionsTo(sections, 288), sections, "no drift: unchanged");
+  assert.equal(scaled[5].script, "s5");
 });
