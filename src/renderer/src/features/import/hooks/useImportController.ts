@@ -20,6 +20,7 @@ export function toParsed(r: MomentRow): ParsedClip {
     id: null,
     label: r.name,
     segments: [{ start: r.start, end: r.end, ...(r.script ? { script: r.script } : {}) }, ...(r.more ?? [])],
+    ...(r.hook ? { hook: r.hook } : {}),
     ...(r.category ? { category: r.category } : {}),
     ...(r.tier ? { tier: r.tier } : {}),
     ...(typeof r.rating === "number" ? { rating: r.rating } : {}),
