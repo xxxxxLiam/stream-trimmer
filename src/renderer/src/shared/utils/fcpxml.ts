@@ -1436,6 +1436,15 @@ export interface SessionClip {
    * `segments` when absent (true for a banked clip, which pads nothing).
    */
   downloadSegments?: FcpSegment[];
+  /**
+   * Script cuts: where each section sits in the joined file and the words it should hold (empty
+   * script: keep as marked). Set when any section was imported with a script; EditorHandoff turns
+   * it into `keptRanges`, `captionWords` and `markers` once Whisper has timed the file.
+   */
+  scriptSections?: { spanStart: number; spanEnd: number; script: string }[];
+  /** See `FcpClip.keptRanges` and `FcpClip.markers`. */
+  keptRanges?: { start: number; end: number }[];
+  markers?: { at: number; text: string }[];
 }
 
 export interface SessionResult {

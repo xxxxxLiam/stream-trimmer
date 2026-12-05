@@ -39,6 +39,8 @@ import {
 } from "../shared/utils/fcpxml";
 import { annotateDownload, getDownloads } from "../shared/utils/downloads";
 import { captionWordsInRanges } from "../shared/utils/transcriptWords";
+import { widenForScript } from "../shared/utils/scriptPlan";
+import type { ScriptSection } from "../../../common/utils/scriptCuts";
 import { referencedVideos } from "../shared/utils/videoRecords";
 import { activityStore } from "../shared/utils/videoActivity";
 import { markerMemory } from "../features/markers/utils/markerMemory";
@@ -405,6 +407,8 @@ function Layout({ active }: { active: boolean }) {
       // still loading when Clip was pressed (whisper.cpp word timing can run well past the cut itself on
       // a long source) never silently drops captionWords — see [[fcpxml-builtin-title-bugs]]-adjacent bug.
       resolvedTranscript?: typeof transcript,
+      // Script cuts: where each section sits in the joined file (see scriptPlan.ts's widenForScript).
+      scriptSections?: ScriptSection[],
     ): SessionClip | null => {
       const newest = getDownloads().find((d) => d.kind === "clip");
       const finishedVideoNow =
@@ -446,7 +450,7 @@ function Layout({ active }: { active: boolean }) {
       const liveTranscript = resolvedTranscript ?? transcript;
       const captionWords =
         liveTranscript && liveTranscript.some((l) => l.words && l.words.length > 0)
-          ? captionWordsInRanges(liveTranscript, segments)
+          ? captionWordsInRanges(liveTranscript, downloadSegments ?? segments)
           : undefined;
       const clip: SessionClip = {
         id: clipId,
@@ -459,6 +463,7 @@ function Layout({ active }: { active: boolean }) {
         cutAt: Date.now(),
         ...(parentId ? { parentId } : {}),
         ...(captionWords && captionWords.length > 0 ? { captionWords } : {}),
+        ...(scriptSections ? { scriptSections, ...(downloadSegments ? { downloadSegments: downloadSegments.map((s) => ({ start: s.start, end: s.end })) } : {}) } : {}),
         ...(autoEdited
           ? {
               autoEdited: true,
@@ -615,12 +620,16 @@ function Layout({ active }: { active: boolean }) {
       const freshTranscript = needsFreshTranscript() ? (await getTranscript()).lines : transcript;
       try {
         for (const plan of languagePlansRef.current) {
-          const autoEdit = autoEditFor(clip.segments, plan.language, freshTranscript);
-          const ok = await download({ segments: clip.segments, clipId: nameForLanguage(baseId, plan), audioLanguage: plan.language, autoEdit });
+          // A section with a script is downloaded a little wider, so a first or last word on the
+          // boundary is never clipped; the trim back to the script's words happens at the hand-off.
+          const scripted = widenForScript(clip.segments, duration);
+          const toCut = scripted ? scripted.segments : clip.segments;
+          const autoEdit = autoEditFor(toCut, plan.language, freshTranscript);
+          const ok = await download({ segments: toCut, clipId: nameForLanguage(baseId, plan), audioLanguage: plan.language, autoEdit });
           if (!ok) break;
           madeAny = true;
           // The Final Cut clip carries the clip's name, the file's, not the bank id.
-          const saved = recordSaved(nameForLanguage(baseId, plan), undefined, clip.segments, projectName, clip.id, made[0]?.id, plan.language, Boolean(autoEdit), undefined, verticalFor(plan.language), freshTranscript);
+          const saved = recordSaved(nameForLanguage(baseId, plan), undefined, clip.segments, projectName, clip.id, made[0]?.id, plan.language, Boolean(autoEdit), scripted ? toCut : undefined, verticalFor(plan.language), freshTranscript, scripted && !plan.language ? scripted.sections : undefined);
           if (saved) made.push(saved);
         }
       } finally {
@@ -630,7 +639,7 @@ function Layout({ active }: { active: boolean }) {
       }
       return madeAny;
     },
-    [download, recordSaved, handOff, campaign?.kind, autoEditFor, verticalFor, needsFreshTranscript, getTranscript, transcript],
+    [download, recordSaved, handOff, campaign?.kind, autoEditFor, verticalFor, needsFreshTranscript, getTranscript, transcript, duration],
   );
   // The same line as Clip: a banked moment made while a clip is making waits its turn.
   const cutBanked = (clip: BankedClip, projectName?: string) => cutQueue.current.enqueue(() => cutBankedNow(clip, projectName));

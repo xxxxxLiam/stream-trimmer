@@ -586,3 +586,138 @@ test("Final Cut path: YouTube's back-to-back word times hide real pauses, so whi
     localStore.delete("clipper.campaigns");
   }
 });
+
+// ---- script cuts through the real hand-off (plans/script-cut-plan.md step 4) -------------------
+
+/** Words said back to back at 0.4s a word from `at`. */
+const talk = (text: string, at: number) => text.split(" ").map((t, i) => ({ text: t, start: at + i * 0.4, end: at + i * 0.4 + 0.3 }));
+const piecesOf = (xml: string) => [...xml.matchAll(/<asset-clip ref="a1" offset="([^"]+)"[^>]*start="([^"]+)" duration="([^"]+)"/g)].map((m) => [m[1], m[2], m[3]]);
+const dtdProblem = async (xml: string) => {
+  const { spawnSync } = await import("node:child_process");
+  const { mkdtempSync, writeFileSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  if (spawnSync("xmllint", ["--version"]).status !== 0) return "";
+  const f = join(mkdtempSync(join(tmpdir(), "script-")), "t.fcpxml");
+  writeFileSync(f, xml);
+  const dtd = new URL("../../../shared/utils/fixtures/fcpxml-1.10.dtd", import.meta.url).pathname;
+  const r = spawnSync("xmllint", ["--noout", "--dtdvalid", dtd, f], { encoding: "utf8" });
+  return r.status === 0 ? "" : r.stderr;
+};
+/** The fake bridge's probe says every file is 5s; a longer file for tests whose talk runs past that. */
+const longProbe = (w: any, seconds = 12) => {
+  const real = w.probe;
+  w.probe = async () => ({ ok: true, kind: "ffprobe", json: { streams: [{ codec_type: "video", width: 1080, height: 1920, avg_frame_rate: "30/1" }], format: { duration: String(seconds) } } });
+  return () => void (w.probe = real);
+};
+const scriptedClip = (id: string, sections: { spanStart: number; spanEnd: number; script: string }[], extra: object = {}) => ({ ...mk(id), scriptSections: sections, ...extra });
+
+test("script cuts: a clip with a script is timed with whisper (even though YouTube gave words), cut to the script's words, captioned in the script's spelling, and the file is DTD-valid", async () => {
+  const H = await import("./EditorHandoff");
+  const { DEFAULT_EDITOR_SETTINGS } = await import("../../../shared/utils/fcpxml");
+  H.resetSessionHandoff();
+  writes.length = 0;
+  localStore.set("clipper.campaigns", JSON.stringify([{ id: "acme", name: "Acme", captionsOn: true }]));
+  // what was said: an aside, then the script's line, then more talk. 0..: "um let me think" (aside), then the line, then "right moving on".
+  const heard = [...talk("um let me think", 0.2), ...talk("Zood means leaving the world", 2.5), ...talk("right moving on", 6)];
+  const w = (globalThis as any).window.electronAPI.editor;
+  let timedFile = "";
+  w.wordTiming = async (p: { file: string }) => ((timedFile = p.file), { ok: true, words: heard });
+  try {
+    const out = await H.runAfterCutting({ ...DEFAULT_EDITOR_SETTINGS, afterCutting: "finalcut" as const }, {
+      ...ctx(["S-01"]),
+      clips: [scriptedClip("S-01", [{ spanStart: 0, spanEnd: 8, script: "Zuhd means leaving the world" }], { captionWords: [{ text: "ignored", start: 0, end: 1 }] })],
+    });
+    assert.equal(out?.ok, true);
+    assert.equal(timedFile, "/c/S-01.mp4", "whisper ran on the plain file even though the clip had YouTube words");
+    const xml = writes[0].contents;
+    const pieces = piecesOf(xml);
+    assert.equal(pieces.length, 1, "one piece: the script's words, nothing else");
+    const f = { num: 30, den: 1 };
+    const { formatTime, secondsToFrames } = await import("../../../shared/utils/fcpxml");
+    assert.equal(pieces[0][1], formatTime(secondsToFrames(2.5 - 0.15, f), f), "starts 0.15s before the first script word");
+    assert.match(xml, />Zuhd means</, "captions use the script's own spelling");
+    assert.doesNotMatch(xml, /Zood|ignored|um let me think|right moving on|&gt;&gt;/);
+    assert.equal(await dtdProblem(xml), "");
+  } finally {
+    delete w.wordTiming;
+    localStore.delete("clipper.campaigns");
+  }
+});
+
+test("script cuts: an unheard script word becomes a Check marker; a section under 90% is kept whole with a marker and a plain line naming it", async () => {
+  const H = await import("./EditorHandoff");
+  const { DEFAULT_EDITOR_SETTINGS } = await import("../../../shared/utils/fcpxml");
+  H.resetSessionHandoff();
+  writes.length = 0;
+  localStore.set("clipper.campaigns", JSON.stringify([{ id: "acme", name: "Acme", captionsOn: true }]));
+  const heard = [...talk("one two three four five six seven eight nine eleven", 0.2), ...talk("something else entirely today", 6)];
+  const w = (globalThis as any).window.electronAPI.editor;
+  w.wordTiming = async () => ({ ok: true, words: heard });
+  const restoreProbe = longProbe(w);
+  try {
+    const out = await H.runAfterCutting({ ...DEFAULT_EDITOR_SETTINGS, afterCutting: "finalcut" as const }, {
+      ...ctx(["S-02"]),
+      clips: [
+        scriptedClip("S-02", [
+          { spanStart: 0, spanEnd: 5.5, script: "one two three four five six seven eight nine ten eleven" },
+          { spanStart: 5.5, spanEnd: 8, script: "the script nobody read out loud at all" },
+        ]),
+      ],
+    });
+    assert.equal(out?.ok, true);
+    const xml = writes[0].contents;
+    assert.match(xml, /value="Check: &apos;ten&apos; not heard"/);
+    assert.match(xml, /value="Script didn&apos;t match here"/);
+    assert.match(out!.message, /S-02, section 2: the script did not match what was said, so it was kept whole\./);
+    assert.doesNotMatch(out!.message, /section 1/);
+    assert.equal(await dtdProblem(xml), "");
+  } finally {
+    restoreProbe();
+    delete w.wordTiming;
+    localStore.delete("clipper.campaigns");
+  }
+});
+
+test("script cuts: when whisper fails the clip is still sent, uncut, and the message says the script was not used", async () => {
+  const H = await import("./EditorHandoff");
+  const { DEFAULT_EDITOR_SETTINGS } = await import("../../../shared/utils/fcpxml");
+  H.resetSessionHandoff();
+  writes.length = 0;
+  const w = (globalThis as any).window.electronAPI.editor;
+  w.wordTiming = async () => ({ ok: false, error: "The word-timing model is not installed." });
+  try {
+    const out = await H.runAfterCutting({ ...DEFAULT_EDITOR_SETTINGS, afterCutting: "finalcut" as const }, { ...ctx(["S-03"]), clips: [scriptedClip("S-03", [{ spanStart: 0, spanEnd: 5, script: "anything" }])] });
+    assert.equal(out?.ok, true);
+    const whole = piecesOf(writes[0].contents);
+    assert.equal(whole.length, 1, "no cut: one whole clip");
+    assert.equal(whole[0][1], "0s");
+    assert.match(out!.message, /S-03: the script was not used \(The word-timing model is not installed\.\), so it was sent uncut\./);
+  } finally {
+    delete w.wordTiming;
+  }
+});
+
+test("script cuts: the campaign's Zooms switch still decides zooms on a scripted cut, even with pause cuts off", async () => {
+  const H = await import("./EditorHandoff");
+  const { DEFAULT_EDITOR_SETTINGS } = await import("../../../shared/utils/fcpxml");
+  const w = (globalThis as any).window.electronAPI.editor;
+  const heard = [...talk("first line of the talk", 0.2), ...talk("um aside here", 2.5), ...talk("second line of the talk", 5)];
+  w.wordTiming = async () => ({ ok: true, words: heard });
+  const restoreProbe = longProbe(w);
+  const section = [{ spanStart: 0, spanEnd: 8, script: "first line of the talk second line of the talk" }];
+  try {
+    for (const [zoomsOn, expect] of [[true, true], [false, false]] as const) {
+      H.resetSessionHandoff();
+      writes.length = 0;
+      localStore.set("clipper.campaigns", JSON.stringify([{ id: "acme", name: "Acme", zoomsOn }]));
+      await H.runAfterCutting({ ...DEFAULT_EDITOR_SETTINGS, afterCutting: "finalcut" as const }, { ...ctx(["S-04"]), clips: [scriptedClip("S-04", section)] });
+      assert.equal(piecesOf(writes[0].contents).length, 2, "the aside is cut out: two pieces");
+      assert.equal(/<param name="scale">/.test(writes[0].contents), expect, `zoomsOn=${zoomsOn}`);
+    }
+  } finally {
+    restoreProbe();
+    delete w.wordTiming;
+    localStore.delete("clipper.campaigns");
+  }
+});

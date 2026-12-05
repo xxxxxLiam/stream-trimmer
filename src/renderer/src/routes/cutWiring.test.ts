@@ -27,7 +27,7 @@ test("C-5: a clip's language copies share its id in History", () => {
 });
 
 test("D2-7: Make this clip names the Final Cut clip after the file, not \"B01 - name\", so two videos' B01 moments never share a document", () => {
-  assert.match(app, /recordSaved\(nameForLanguage\(baseId, plan\), undefined, clip\.segments, projectName, clip\.id, made\[0\]\?\.id, plan\.language, Boolean\(autoEdit\), undefined, verticalFor\(plan\.language\), freshTranscript\)/);
+  assert.match(app, /recordSaved\(nameForLanguage\(baseId, plan\), undefined, clip\.segments, projectName, clip\.id, made\[0\]\?\.id, plan\.language, Boolean\(autoEdit\), scripted \? toCut : undefined, verticalFor\(plan\.language\), freshTranscript, scripted && !plan\.language \? scripted\.sections : undefined\)/);
   assert.doesNotMatch(app, /recordSaved\(nameForLanguage\(clip\.id, plan\), clip\.label/);
 });
 
@@ -116,18 +116,24 @@ test("one hand-off per clip: the languages are collected and sent together, once
 test("a transcript still loading when Clip is pressed cannot silently drop captions/auto-edit: both cut paths await a fresh transcript before autoEditFor and recordSaved, rather than reading the (possibly stale) render-time one", () => {
   assert.equal((app.match(/needsFreshTranscript\(\) \? \(await getTranscript\(\)\)\.lines : transcript/g) ?? []).length, 2);
   assert.match(app, /autoEditFor\(toCut, plan\.language, freshTranscript\)/);
-  assert.match(app, /autoEditFor\(clip\.segments, plan\.language, freshTranscript\)/);
+  assert.match(app, /const toCut = scripted \? scripted\.segments : clip\.segments;\s*\n\s*const autoEdit = autoEditFor\(toCut, plan\.language, freshTranscript\)/);
   assert.match(
     app,
     /recordSaved\(fileName, undefined, segments, undefined, groupId, made\[0\]\?\.id, plan\.language, Boolean\(autoEdit\), toCut, verticalFor\(plan\.language\), freshTranscript\)/,
   );
   assert.match(
     app,
-    /recordSaved\(nameForLanguage\(baseId, plan\), undefined, clip\.segments, projectName, clip\.id, made\[0\]\?\.id, plan\.language, Boolean\(autoEdit\), undefined, verticalFor\(plan\.language\), freshTranscript\)/,
+    /recordSaved\(nameForLanguage\(baseId, plan\), undefined, clip\.segments, projectName, clip\.id, made\[0\]\?\.id, plan\.language, Boolean\(autoEdit\), scripted \? toCut : undefined, verticalFor\(plan\.language\), freshTranscript, scripted && !plan\.language \? scripted\.sections : undefined\)/,
   );
 });
 
 test("a section's script never rides along in the download request: only start and end go to the engine", () => {
   const dl = readFileSync("src/renderer/src/modules/clipper/hooks/useClipDownloadMutations.ts", "utf8");
   assert.match(dl, /segments: segs\.map\(\(x\) => \(\{ start: x\.start, end: x\.end \}\)\)/);
+});
+
+test("script cuts: a banked clip's sections with a script are downloaded wider and the clip records where each section sits; the caption words follow the joined file's own ranges", () => {
+  assert.match(app, /const scripted = widenForScript\(clip\.segments, duration\);/);
+  assert.match(app, /download\(\{ segments: toCut, clipId: nameForLanguage\(baseId, plan\)/);
+  assert.match(app, /captionWordsInRanges\(liveTranscript, downloadSegments \?\? segments\)/);
 });
