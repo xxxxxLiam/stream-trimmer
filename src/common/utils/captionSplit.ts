@@ -6,6 +6,9 @@
  *   longer than it, which stands alone; stops at the word limit, except up to two extra words may
  *   join when the caption still fits; breaks early at a sentence end or comma, or at a pause of
  *   0.35s or more.
+ *   Natural phrasing (Liam, 5 Dec): a caption never ENDS on a joining word (and, but, to, the, of...),
+ *   which starts the next caption instead; two capitalised words in a run (a name) stay together; and
+ *   a caption carries no punctuation at all (punctuation still decides where a caption breaks).
  *   Captions sit back to back; a pause over 1s ends a caption 0.2s after its last word instead of
  *   stretching it to the next one. Pure: no storage, no React, no Final Cut.
  */
@@ -27,13 +30,54 @@ export interface Caption {
   text: string;
 }
 
-const SENTENCE_END = /[.?!,]$/;
+const SENTENCE_END = /[.?!,;:]$/;
+
+/**
+ * Words a caption must not end on: they lead into what follows, so the break goes BEFORE them
+ * (conjunctions, prepositions, articles, possessives and demonstratives).
+ */
+const JOINING_WORDS = new Set(
+  ("and or but nor so yet because if when while although though unless until since as than that which who whom whose " +
+    "to of in on at for with from by about into onto over under between through during after before against without within " +
+    "the a an my your his her its our their this these those some any every each no").split(" "),
+);
+
+/** The word as spoken, for rule lookups: no punctuation, lower case. */
+function bare(word: string): string {
+  return word.toLowerCase().replace(/[^\p{L}\p{N}'’]/gu, "");
+}
+
+function isJoining(word: string): boolean {
+  return JOINING_WORDS.has(bare(word).replace(/’/g, "'"));
+}
+
+/** A capitalised word that is not "I": half of a name when two sit side by side. */
+function isCapitalised(word: string): boolean {
+  const w = word.replace(/^[^\p{L}]+/u, "");
+  return /^\p{Lu}/u.test(w) && bare(w) !== "i" && !/^\p{Lu}{1}'/u.test(w);
+}
+
+/** Whether a caption break between `prev` and `next` would split a name or leave `prev` hanging on a joining word. */
+function badBreak(prev: string, next: string): boolean {
+  if (SENTENCE_END.test(prev)) return false;
+  return isJoining(prev) || (isCapitalised(prev) && isCapitalised(next));
+}
+
+/** A caption's text: no punctuation, capitals kept. Apostrophes and hyphens inside a word stay (don't, well-known). */
+export function plainCaptionText(text: string): string {
+  return text
+    .replace(/[^\p{L}\p{N}\s'’\-%$]/gu, "")
+    .replace(/(^|\s)['’\-]+/g, "$1")
+    .replace(/['’\-]+(?=\s|$)/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
 const PAUSE_BREAK_SECONDS = 0.35;
 const LONG_PAUSE_SECONDS = 1;
 const TRAILING_GAP_SECONDS = 0.2;
 
 function groupText(words: readonly string[]): string {
-  return words.join(" ");
+  return plainCaptionText(words.join(" "));
 }
 
 /**
@@ -45,6 +89,27 @@ function groupText(words: readonly string[]): string {
 function fits(current: readonly string[], word: string, maxChars: number, maxWords: number): boolean {
   if (current.length >= maxWords + 2) return false;
   return groupText([...current, word]).length <= maxChars;
+}
+
+
+/**
+ * Closes `current` before `next`. When the break was only forced by the limits (not by a sentence end or a
+ * pause), any trailing words that should not end a caption (a joining word, half a name) move down to start
+ * the next caption, as long as something is left behind. Returns the new current group.
+ */
+function breakBefore<T>(groups: T[][], current: T[], next: T, forced: boolean, textOf: (item: T) => string): T[] {
+  const carried: T[] = [];
+  if (!forced) {
+    let after = next;
+    while (current.length - carried.length > 1) {
+      const last = current[current.length - 1 - carried.length];
+      if (!badBreak(textOf(last), textOf(after))) break;
+      carried.unshift(last);
+      after = last;
+    }
+  }
+  groups.push(carried.length ? current.slice(0, current.length - carried.length) : current);
+  return [...carried, next];
 }
 
 /**
@@ -85,8 +150,7 @@ export function splitCaptions(rawWords: readonly CaptionWord[], opts: SplitCapti
     if (canJoin && !mustBreak) {
       current.push(w);
     } else {
-      groups.push(current);
-      current = [w];
+      current = breakBefore(groups, current, w, mustBreak, (c) => c.text);
     }
   }
   if (current.length) groups.push(current);
@@ -124,8 +188,7 @@ export function splitCaptionText(text: string, opts: SplitCaptionsOptions = {}):
     if (canJoin && !mustBreak) {
       current.push(w);
     } else {
-      groups.push(current);
-      current = [w];
+      current = breakBefore(groups, current, w, mustBreak, (c) => c);
     }
   }
   if (current.length) groups.push(current);

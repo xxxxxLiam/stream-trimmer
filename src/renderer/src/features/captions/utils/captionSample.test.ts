@@ -14,8 +14,8 @@ const lines = [
 ];
 
 test("the sample is the first caption of the line at the playhead", () => {
-  assert.equal(sampleCaption(lines, 5, 16, 3), "that is a");
-  assert.equal(sampleCaption(lines, 1, 16, 3), "welcome back so");
+  assert.equal(sampleCaption(lines, 5, 16, 3), "that is");
+  assert.equal(sampleCaption(lines, 1, 16, 3), "welcome back");
 });
 
 test("the limits change the sample", () => {
@@ -24,7 +24,7 @@ test("the limits change the sample", () => {
 });
 
 test("outside every line it uses the first; with no transcript it uses a made-up sample", () => {
-  assert.equal(sampleCaption(lines, 99, 16, 3), "welcome back so");
+  assert.equal(sampleCaption(lines, 99, 16, 3), "welcome back");
   assert.equal(FALLBACK_SAMPLE, "the honest version");
   assert.equal(sampleCaption(null, 0), "the honest");
   assert.equal(sampleCaption([], 0), "the honest");

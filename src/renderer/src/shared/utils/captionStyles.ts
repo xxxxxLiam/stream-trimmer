@@ -89,7 +89,7 @@ export function captionStyleName(id: string | undefined, saved: readonly Pick<Sa
 }
 
 /** The one line the settings page runs through the real splitter, so a change to a number shows at once. */
-export const CAPTION_EXAMPLE = "There is an encouragement to have somebody wake you up?";
+export const CAPTION_EXAMPLE = "There is an encouragement to have somebody wake you up";
 
 /** The example line as captions, with the campaign's limits (or the defaults). */
 export function exampleChips(maxChars: number | undefined, maxWords: number | undefined): string[] {

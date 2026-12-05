@@ -920,8 +920,8 @@ test("each caption lands on the piece that holds its words, in that piece's own 
   // timeline runs 1s..end, so the title sits at 1.1s (0.1s into the piece). At 0.1s it would sit
   // before the piece's first frame and never show.
   assert.equal(titles[1][1], formatTime(secondsToFrames(1.1, tlFps), tlFps));
-  assert.match(xml, /Hello friend\./);
-  assert.match(xml, /There you are\./);
+  assert.match(xml, /Hello friend(?!\.)/);
+  assert.match(xml, /There you are(?!\.)/);
 });
 
 test("decisions-current (3 Dec): a clip with a dub never gets cut at all, kept whole with a note saying why", () => {
