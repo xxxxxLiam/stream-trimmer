@@ -336,6 +336,9 @@ function round2(n: number): string {
   return (Math.round(n * 100) / 100).toString();
 }
 
+/** A face that moves less than this fraction of the source frame inside one piece is held still. */
+export const CROP_HOLD_SPREAD = 0.04;
+
 /**
  * Item 6's smoothed face-crop track (faceCropSmoothing.ts, run against the clip's own FULL
  * 0-based timeline, not yet cut) as a keyframed `position` param, clipped to one piece's own
@@ -363,8 +366,17 @@ function positionParamXml(
   fps: Rational,
   timeBase = 0,
 ): string {
-  const inRange = keyframes.filter((k) => k.t >= pieceStart && k.t < pieceEnd);
-  if (inRange.length === 0) return "";
+  const window = keyframes.filter((k) => k.t >= pieceStart && k.t < pieceEnd);
+  if (window.length === 0) return "";
+  // Liam's own edit (5 Dec) holds one position per piece and moves only when the speaker changes. A face that
+  // only drifts a little inside a piece is written as ONE held position (the middle value, at the piece start),
+  // not a keyframe every sample that makes the picture wander. A real move (a speaker switch) keeps its keyframes.
+  const spread = (f: (k: CropKeyframe) => number) => Math.max(...window.map(f)) - Math.min(...window.map(f));
+  const mid = (f: (k: CropKeyframe) => number) => [...window.map(f)].sort((a, b) => a - b)[Math.floor(window.length / 2)];
+  const inRange =
+    spread((k) => k.x) <= CROP_HOLD_SPREAD && spread((k) => k.y) <= CROP_HOLD_SPREAD
+      ? [{ t: pieceStart, x: mid((k) => k.x), y: mid((k) => k.y) }]
+      : window;
   const points = inRange
     .map((k): [number, string] => {
       const frame = secondsToFrames(k.t - pieceStart + timeBase, fps);
