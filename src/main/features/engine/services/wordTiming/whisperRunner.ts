@@ -12,6 +12,7 @@ import path from "node:path";
 import { childEnv, resolveFfmpegPathNow, resolveWhisperCliPathNow, resolveWhisperModelPathsNow } from "../binaries";
 import { rememberChild } from "../childRegistry";
 import { runProcess } from "../segments";
+import { parseSilenceSpans, snapWordsToSilence, type SilenceSpan } from "../../../../../common/utils/silenceSnap";
 import { parseWhisperWords, type TimedWord, type WhisperJsonOutput } from "./whisperJson";
 
 function extractAudioArgs(source: string, outWav: string): string[] {
@@ -33,6 +34,20 @@ function whisperArgs(wavPath: string, outBase: string, modelPath: string, vadMod
   const args = ["-m", modelPath, "-f", wavPath, "--no-prints", "-oj", "-ojf", "-of", outBase, "-ml", "1", "-sow", "--dtw", "base.en"];
   if (vadModelPath) args.push("--vad", "-vm", vadModelPath);
   return args;
+}
+
+/** Where the audio is truly quiet (ffmpeg silencedetect on the 16 kHz wav); empty on any failure, never throws. */
+export async function detectSilences(wavPath: string): Promise<SilenceSpan[]> {
+  try {
+    const ffmpegBin = resolveFfmpegPathNow();
+    if (!ffmpegBin) return [];
+    const { stderr } = await runProcess(ffmpegBin, ["-hide_banner", "-i", wavPath, "-af", "silencedetect=noise=-35dB:d=0.12", "-f", "null", "-"], childEnv(), rememberChild);
+    const dur = /Duration:\s*(\d+):(\d+):([\d.]+)/.exec(stderr);
+    const total = dur ? Number(dur[1]) * 3600 + Number(dur[2]) * 60 + Number(dur[3]) : undefined;
+    return parseSilenceSpans(stderr, total);
+  } catch {
+    return [];
+  }
 }
 
 export interface WhisperDeps {
@@ -72,7 +87,8 @@ export async function runWhisperOnVideo(videoPath: string, workDir: string, deps
       throw new Error(tail || `Clipr's word-timing engine failed to read this video's speech (exit ${code}).`);
     }
     const json = JSON.parse(fs.readFileSync(jsonPath, "utf8")) as WhisperJsonOutput;
-    return parseWhisperWords(json);
+    // Whisper stretches words across the quiet around them: put each word's time on the real speech.
+    return snapWordsToSilence(parseWhisperWords(json), await detectSilences(wavPath));
   } finally {
     for (const f of [wavPath, `${outBase}.json`]) {
       try {
