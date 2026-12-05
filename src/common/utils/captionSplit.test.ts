@@ -106,3 +106,16 @@ test("the last caption ends 0.2s after its own last word", () => {
   const out = splitCaptions([w(0, 0.5, "hi")]);
   assert.equal(out[0].end, 0.7);
 });
+
+test("YouTube's >> speaker-change marker never reaches a caption, as its own word or stuck to one", () => {
+  const caps = splitCaptions([
+    { text: ">>", start: 0, end: 0.1 },
+    { text: "Does", start: 0.1, end: 0.4 },
+    { text: "that", start: 0.4, end: 0.7 },
+    { text: ">>it's", start: 2, end: 2.3 },
+    { text: "&gt;&gt;", start: 2.3, end: 2.4 },
+    { text: "not", start: 2.4, end: 2.7 },
+  ]);
+  assert.deepEqual(caps.map((c) => c.text), ["Does that", "it's not"]);
+  assert.equal(caps[0].start, 0.1, "the caption starts with the first real word");
+});
