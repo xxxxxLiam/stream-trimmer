@@ -14,6 +14,7 @@ import { registerProgressRoutes } from "./progressRoutes";
 import { registerChannelRegistration } from "./channelRegistration";
 import { registerToolRoutes } from "./toolRoutes";
 import { registerCacheRoutes } from "./cacheRoutes";
+import { registerTranscriptRoutes } from "./transcriptRoutes";
 import { registerFallbackRoutes } from "./fallbackRoutes";
 
 export function registerRoutes(app: Express): void {
@@ -25,5 +26,6 @@ export function registerRoutes(app: Express): void {
   registerChannelRegistration(app);
   registerCacheRoutes(app);
   registerToolRoutes(app);
+  registerTranscriptRoutes(app);
   registerFallbackRoutes(app);
 }

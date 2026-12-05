@@ -30,8 +30,11 @@ export async function extractAudioWav(source: string, outWav: string): Promise<v
   }
 }
 
-function whisperArgs(wavPath: string, outBase: string, modelPath: string, vadModelPath: string | null): string[] {
-  const args = ["-m", modelPath, "-f", wavPath, "--no-prints", "-oj", "-ojf", "-of", outBase, "-ml", "1", "-sow", "--dtw", "base.en"];
+export function whisperArgs(wavPath: string, outBase: string, modelPath: string, vadModelPath: string | null, multilingual = false): string[] {
+  // The bundled base model is English only and has a matching --dtw preset. A multilingual model
+  // (large-v3-turbo) hears the language itself, so Arabic stays Arabic instead of becoming English-looking
+  // garbage; it has no --dtw here, the silence snap below puts the word times on the speech.
+  const args = ["-m", modelPath, "-f", wavPath, "--no-prints", "-oj", "-ojf", "-of", outBase, "-ml", "1", "-sow", ...(multilingual ? ["-l", "auto"] : ["--dtw", "base.en"])];
   if (vadModelPath) args.push("--vad", "-vm", vadModelPath);
   return args;
 }
@@ -54,10 +57,12 @@ export interface WhisperDeps {
   whisperBin: string;
   modelPath: string;
   vadModelPath: string | null;
+  /** A multilingual model (large-v3-turbo): language is detected, not forced to English. */
+  multilingual?: boolean;
 }
 
 /** The real bundled whisper-cli + its production model, as binaries.ts resolved them. */
-function defaultDeps(): WhisperDeps | null {
+export function defaultDeps(): WhisperDeps | null {
   const whisperBin = resolveWhisperCliPathNow();
   const { model, vad } = resolveWhisperModelPathsNow();
   if (!whisperBin || !model) return null;
@@ -71,7 +76,7 @@ function defaultDeps(): WhisperDeps | null {
  * `deps` is injectable for tests (the real bundled binary + a tiny test-fixture model, rather
  * than the full production model); callers always get `defaultDeps()`.
  */
-export async function runWhisperOnVideo(videoPath: string, workDir: string, deps: WhisperDeps | null = defaultDeps()): Promise<TimedWord[]> {
+export async function runWhisperOnVideo(videoPath: string, workDir: string, deps: WhisperDeps | null = defaultDeps(), signal?: AbortSignal): Promise<TimedWord[]> {
   if (!deps) {
     throw new Error("Clipr's own word-timing engine isn't bundled in this build, so it can't time this video's words.");
   }
@@ -80,8 +85,14 @@ export async function runWhisperOnVideo(videoPath: string, workDir: string, deps
   const outBase = path.join(workDir, "whisper-out");
   try {
     await extractAudioWav(videoPath, wavPath);
-    const { code, stderr } = await runProcess(deps.whisperBin, whisperArgs(wavPath, outBase, deps.modelPath, deps.vadModelPath), childEnv(), rememberChild);
+    const { code, stderr } = await runProcess(deps.whisperBin, whisperArgs(wavPath, outBase, deps.modelPath, deps.vadModelPath, deps.multilingual), childEnv(), (child) => {
+      rememberChild(child);
+      // A cancelled transcript stops the run now instead of holding the CPU for the rest of a long video.
+      signal?.addEventListener("abort", () => child.kill("SIGTERM"), { once: true });
+    });
+    if (signal?.aborted) throw new Error("The transcript was cancelled.");
     const jsonPath = `${outBase}.json`;
+    if (code === -1) throw new Error("Clipr's word-timing engine could not start on this computer.");
     if (code !== 0 || !fs.existsSync(jsonPath)) {
       const tail = stderr.trim().split(/\r?\n/).slice(-6).join("\n");
       throw new Error(tail || `Clipr's word-timing engine failed to read this video's speech (exit ${code}).`);

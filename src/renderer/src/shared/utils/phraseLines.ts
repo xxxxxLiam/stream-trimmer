@@ -31,12 +31,12 @@ export function phraseStamp(seconds: number): string {
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${ss}.${t}` : `${m}:${ss}.${t}`;
 }
 
-/** The words grouped into phrases: [start, text] each. */
-export function phrasesOf(words: readonly PhraseWord[]): { start: number; text: string }[] {
-  const out: { start: number; text: string }[] = [];
-  let cur: PhraseWord[] = [];
+/** The words grouped into phrases, each phrase with its own words. */
+export function phraseGroups<T extends PhraseWord>(words: readonly T[]): T[][] {
+  const out: T[][] = [];
+  let cur: T[] = [];
   const flush = () => {
-    if (cur.length) out.push({ start: cur[0].start, text: cur.map((w) => w.text.trim()).join(" ") });
+    if (cur.length) out.push(cur);
     cur = [];
   };
   for (const w of words) {
@@ -47,6 +47,21 @@ export function phrasesOf(words: readonly PhraseWord[]): { start: number; text: 
   }
   flush();
   return out;
+}
+
+/** The words grouped into phrases: [start, text] each. */
+export function phrasesOf(words: readonly PhraseWord[]): { start: number; text: string }[] {
+  return phraseGroups(words).map((g) => ({ start: g[0].start, text: g.map((w) => w.text.trim()).join(" ") }));
+}
+
+/** Transcript lines (the Transcript tab's own shape) made from timed words: one per phrase, words kept. */
+export function transcriptLinesFromWords(words: readonly PhraseWord[]): { start: number; end: number; text: string; words: PhraseWord[] }[] {
+  return phraseGroups(words).map((g) => ({
+    start: g[0].start,
+    end: g[g.length - 1].end,
+    text: g.map((w) => w.text.trim()).join(" "),
+    words: g.map((w) => ({ text: w.text.trim(), start: w.start, end: w.end })),
+  }));
 }
 
 /** The text to copy: a header, then one "[time] words" line per phrase. */
