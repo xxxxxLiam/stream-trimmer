@@ -86,6 +86,12 @@ test("the length cap applies to the stitched total, not to each piece", () => {
   assert.equal(resolveSegments({ segments: many }, 600).ok, false);
 });
 
+test("a 24- or 40-section scripted clip is accepted, and 100 is the most", () => {
+  const n = (count: number) => Array.from({ length: count }, (_, i) => ({ start: i * 10, end: i * 10 + 5 }));
+  for (const count of [24, 40, 100]) assert.equal(resolveSegments({ segments: n(count) }, 600).ok, true, `${count} sections`);
+  assert.equal(MAX_SEGMENTS, 100);
+});
+
 test("the section string is what yt-dlp's --download-sections expects", () => {
   assert.equal(sectionArg({ start: 60, end: 120 }), "*60.00-120.00");
   assert.equal(sectionArg({ start: 1.5, end: 2.25 }), "*1.50-2.25");
