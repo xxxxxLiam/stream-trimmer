@@ -755,13 +755,17 @@ export function clipNotes(clip: Pick<FcpClip, "sourceUrl" | "segments">): string
 
 /**
  * A look's clip children split where its filters begin. Final Cut's DTD wants a clip's children in
- * this order: adjust-*, then connected items (titles, dub clips), then filter-video/filter-audio.
+ * this order: adjust-*, then connected items (titles, dub clips), then audio-channel-source,
+ * audio-role-source and filter-video/filter-audio.
  * So captions and dubs go BETWEEN the two halves, never after the filters (Final Cut refuses the
  * whole file otherwise: "Element asset-clip content does not follow the DTD").
  */
 function splitLookAtFilters(look: string | undefined): [string, string] {
   if (!look) return ["", ""];
-  const at = look.search(/<filter-/);
+  // Everything from the first audio-channel-source / audio-role-source / filter goes after the
+  // connected items. A real export puts audio-channel-source (holding loudness and voice
+  // isolation) before its filters, and that too must follow the titles.
+  const at = look.search(/<(?:audio-channel-source|audio-role-source|filter-)/);
   return at < 0 ? [look, ""] : [look.slice(0, at).trimEnd(), look.slice(at)];
 }
 
