@@ -31,19 +31,19 @@ test("the clip's first range is never zoomed, and a clip shorter than the hold n
 test("the picture changes only at a cut that starts a new sentence, after the hold, and the zoomed pieces are held whole", () => {
   const { words, ranges } = sentences(9, 2); // 2 s pieces, output time 0,2,4,6,8,...
   const zoomed = punchInZooms(words, ranges);
-  // output time reaches 6 at piece 3 (the previous word ended a sentence): zoom in, hold pieces 3..8 (until 12 + hold)
-  assert.equal(zoomed[0].start, ranges[3].start);
-  assert.equal(zoomed[0].end, ranges[3].end, "held for the whole piece");
+  // output time reaches 4 (the hold) at piece 2 (the previous word ended a sentence): zoom in, hold pieces 2 and 3, back out at 8
+  assert.equal(zoomed[0].start, ranges[2].start);
+  assert.equal(zoomed[0].end, ranges[2].end, "held for the whole piece");
   assert.ok(zoomed.every((z) => z.scale === PUNCH_IN_SCALE));
-  assert.deepEqual(zoomed.map((z) => z.start), [3, 4, 5, 6, 7, 8].map((i) => ranges[i].start).filter((_, k) => k < zoomed.length));
+  assert.deepEqual(zoomed.map((z) => z.start), [2, 3, 6, 7].map((i) => ranges[i].start));
 });
 
 test("it changes back after the next hold: wide, punched in, wide", () => {
   const { words, ranges } = sentences(14, 2);
   const starts = new Set(punchInZooms(words, ranges).map((z) => z.start));
   const levels = ranges.map((r) => starts.has(r.start));
-  // changes at piece 3 (t=6) and again at piece 6 (t=12)
-  assert.deepEqual(levels.slice(0, 8), [false, false, false, true, true, true, false, false]);
+  // changes at piece 2 (t=4) and again at piece 4 (t=8)
+  assert.deepEqual(levels.slice(0, 8), [false, false, true, true, false, false, true, true]);
 });
 
 test("a minute of 0.9 s pieces makes a handful of changes, not one per cut", () => {
@@ -51,7 +51,7 @@ test("a minute of 0.9 s pieces makes a handful of changes, not one per cut", () 
   const starts = new Set(punchInZooms(words, ranges).map((z) => z.start));
   const levels = ranges.map((r) => starts.has(r.start));
   const changes = levels.filter((v, i) => i > 0 && v !== levels[i - 1]).length + (levels[0] ? 1 : 0);
-  assert.ok(changes <= 7, `${changes} changes`);
+  assert.ok(changes <= 12, `${changes} changes`);
   assert.ok(changes >= 3, "but it does still move");
 });
 
@@ -68,6 +68,7 @@ test("negative control: a sentence start inside the hold time does not change it
 
 test("a range with no words, and a custom scale", () => {
   const { words, ranges } = sentences(5, 2);
-  assert.deepEqual(punchInZooms(words, [...ranges.slice(0, 3), { start: 100, end: 102 }]), []);
-  assert.equal(punchInZooms(words, ranges, 1.25)[0].scale, 1.25);
+  assert.deepEqual(punchInZooms(words, [...ranges.slice(0, 2), { start: 100, end: 102 }]), []);
+  assert.equal(punchInZooms(words, ranges, 1.5)[0].scale, 1.5);
+  assert.equal(PUNCH_IN_SCALE, 1.25, "Liam's edit: look 3.2 wide, 4.0 punched in");
 });
