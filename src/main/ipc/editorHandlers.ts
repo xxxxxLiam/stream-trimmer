@@ -47,12 +47,16 @@ export function registerEditorHandlers() {
   ipcMain.handle(
     IPC.editorFaceTrack,
     guard(async (p: unknown) => {
-      const { file, cropAspect } = (p ?? {}) as { file?: unknown; cropAspect?: unknown };
+      const { file, cropAspect, words } = (p ?? {}) as { file?: unknown; cropAspect?: unknown; words?: unknown };
       if (typeof file !== "string" || !file) return { ok: false, error: "No clip file given." };
       const aspect = typeof cropAspect === "number" && cropAspect > 0 ? cropAspect : 1080 / 1920;
       const ffmpegBin = resolveFfmpegPathNow();
       if (!ffmpegBin) return { ok: false, error: "ffmpeg isn't available, so Clipr can't track faces in this clip." };
-      const keyframes = await faceTrackKeyframes(file, aspect, { ffmpegBin }, { forFinalCut: true });
+      // The clip's own timed words turn on speaker switching (the crop follows whoever is talking).
+      const timed = Array.isArray(words)
+        ? words.filter((w): w is { text: string; start: number; end: number } => !!w && typeof w.text === "string" && typeof w.start === "number" && typeof w.end === "number")
+        : [];
+      const keyframes = await faceTrackKeyframes(file, aspect, { ffmpegBin }, { forFinalCut: true, ...(timed.length > 0 ? { words: timed } : {}) });
       return { ok: true, keyframes };
     }),
   );

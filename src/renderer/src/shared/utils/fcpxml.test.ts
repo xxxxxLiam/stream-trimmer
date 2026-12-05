@@ -906,7 +906,7 @@ test("negative control: Tight's own threshold (0.2s) does not reach this 0.5s ga
   assert.equal((xml.match(/<asset-clip ref="a1"/g) ?? []).length, 2, "no cut: one in the event, one in the project's spine");
 });
 
-test("each caption lands on the piece that holds its words, offset to that piece's own start", () => {
+test("each caption lands on the piece that holds its words, in that piece's own local time (an asset-clip's local time is the source's, from its start)", () => {
   const xml = buildFcpxml({
     eventName: "Raw",
     clips: [{ ...clip(), captionWords: PAUSE_WORDS }],
@@ -915,9 +915,11 @@ test("each caption lands on the piece that holds its words, offset to that piece
   const titles = [...xml.matchAll(/<title\b[^>]*offset="([^"]+)"[\s\S]*?<\/title>/g)];
   assert.equal(titles.length, 2);
   const tlFps = { num: 30, den: 1 };
-  assert.equal(titles[0][1], "0s", "\"Hello friend.\" offset from its own piece's start (0), not the clip's");
-  // "There" starts at 1.1s in the clip, but its piece starts at 1.0s: offset is local (0.1s in).
-  assert.equal(titles[1][1], formatTime(secondsToFrames(0.1, tlFps), tlFps));
+  assert.equal(titles[0][1], "0s");
+  // "There" starts at 1.1s in the file. Its piece is an asset-clip with start="1s", whose own
+  // timeline runs 1s..end, so the title sits at 1.1s (0.1s into the piece). At 0.1s it would sit
+  // before the piece's first frame and never show.
+  assert.equal(titles[1][1], formatTime(secondsToFrames(1.1, tlFps), tlFps));
   assert.match(xml, /Hello friend\./);
   assert.match(xml, /There you are\./);
 });
@@ -1155,7 +1157,7 @@ test("negative control: with no verticalCropKeyframes, there is no adjust-confor
   assert.doesNotMatch(xml, /name="position"/);
 });
 
-test("crop keyframes are split per cut piece and re-timed to each piece's own local start", () => {
+test("crop keyframes are split per cut piece, in each asset-clip piece's own (source) local time", () => {
   const xml = buildFcpxml({
     eventName: "Raw",
     clips: [
@@ -1175,9 +1177,24 @@ test("crop keyframes are split per cut piece and re-timed to each piece's own lo
   assert.ok(p0Transform, "the first piece carries its own sample (t=0.2, inside [0,1.0))");
   assert.match(p0Transform!, /<keyframe time="[^"]+" value="0 0"\/>/);
   const [p1Transform] = pieces[1][0].match(/<adjust-transform\b[\s\S]*?<\/adjust-transform>/) ?? [];
-  assert.ok(p1Transform, "the second piece carries its own sample (t=1.2), re-timed from the piece's own start");
-  const localFrame = secondsToFrames(1.2 - 1.0, fps); // piece 1 starts at the cut point, 1.0s
+  assert.ok(p1Transform, "the second piece carries its own sample (t=1.2)");
+  const localFrame = secondsToFrames(1.2, fps); // piece 1 is an asset-clip with start="1s": its local time is the source's
   assert.match(p1Transform!, new RegExp(`<keyframe time="${formatTime(localFrame, fps).replace(/\//, "\\/")}" value="-682\\.67 0"\\/>`));
+});
+
+test("a zoom on a ref-clip piece (look + zoom) is timed from the ref-clip's own 0, not the source time, so it lands at the start of the piece", () => {
+  const look = parseLook(sampleExport());
+  const xml = buildFcpxml({
+    eventName: "Raw",
+    clips: [{ ...clip(), captionWords: PAUSE_WORDS }],
+    project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural", look },
+  });
+  const [ref] = xml.match(/<ref-clip ref="comp-a1-2"[\s\S]*?<\/ref-clip>/) ?? [];
+  assert.ok(ref);
+  const times = [...ref!.matchAll(/<keyframe time="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(times[0], "0s", "the zoom starts at the first frame of the piece");
+  const titles = [...ref!.matchAll(/<title\b[^>]*offset="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(titles[0], formatTime(secondsToFrames(0.1, { num: 30, den: 1 }), { num: 30, den: 1 }), "captions are 0-based inside a ref-clip too");
 });
 
 test("a look clip and a crop on the same (uncut) piece both survive: the look moves into a compound clip", () => {

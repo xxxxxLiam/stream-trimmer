@@ -529,3 +529,25 @@ test("Final Cut path: if whisper fails the clip is still sent, just without the 
     localStore.delete("clipper.campaigns");
   }
 });
+
+test("face tracking gets the clip's words (so the crop can follow whoever speaks), and a failure is said in the outcome instead of silently dropped", async () => {
+  const H = await import("./EditorHandoff");
+  const { DEFAULT_EDITOR_SETTINGS } = await import("../../../shared/utils/fcpxml");
+  const w = (globalThis as any).window.electronAPI.editor;
+  const seen: { words?: unknown[] }[] = [];
+  try {
+    w.faceTrack = async (p: { words?: unknown[] }) => (seen.push(p), { ok: true, keyframes: [{ t: 0, x: 0.6, y: 0.5 }] });
+    H.resetSessionHandoff();
+    await H.runAfterCutting({ ...DEFAULT_EDITOR_SETTINGS, afterCutting: "finalcut" as const }, { ...ctx(["F-01"]), clips: [{ ...mk("F-01"), vertical: true, captionWords: WORDS }] });
+    assert.equal(seen.length, 1);
+    assert.deepEqual(seen[0].words, WORDS);
+
+    w.faceTrack = async () => ({ ok: false, error: "ffmpeg isn't available." });
+    H.resetSessionHandoff();
+    const out = await H.runAfterCutting({ ...DEFAULT_EDITOR_SETTINGS, afterCutting: "finalcut" as const }, { ...ctx(["F-02"]), clips: [{ ...mk("F-02"), vertical: true }] });
+    assert.equal(out?.ok, true, "still sent");
+    assert.match(out!.message, /Face tracking did not run: ffmpeg isn't available\./);
+  } finally {
+    delete w.faceTrack;
+  }
+});

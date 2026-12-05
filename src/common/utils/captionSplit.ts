@@ -53,7 +53,16 @@ function fits(current: readonly string[], word: string, maxChars: number, maxWor
  * follows a pause of 0.35s or more, and letting a long gap end a caption early instead of holding
  * it open until the next one starts.
  */
-export function splitCaptions(words: readonly CaptionWord[], opts: SplitCaptionsOptions = {}): Caption[] {
+/** YouTube's speaker-change marker (">>", sometimes escaped as "&gt;&gt;"), never spoken. */
+const SPEAKER_MARK = /^(?:>>|&gt;&gt;)+\s*/;
+
+/** The words with YouTube's ">>" speaker-change markers taken off; a word that was only a marker is dropped. */
+export function withoutSpeakerMarks(words: readonly CaptionWord[]): CaptionWord[] {
+  return words.map((w) => ({ ...w, text: w.text.replace(SPEAKER_MARK, "").trim() })).filter((w) => w.text.length > 0);
+}
+
+export function splitCaptions(rawWords: readonly CaptionWord[], opts: SplitCaptionsOptions = {}): Caption[] {
+  const words = withoutSpeakerMarks(rawWords);
   const maxChars = opts.maxChars ?? 16;
   const maxWords = opts.maxWords ?? 3;
   const groups: CaptionWord[][] = [];
