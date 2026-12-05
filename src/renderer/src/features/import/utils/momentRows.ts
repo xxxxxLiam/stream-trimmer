@@ -32,6 +32,8 @@ export type MomentRow = {
   more?: { start: number; end: number; script?: string }[];
   /** The words that should be spoken in the first section (the script column); later sections carry their own in `more`. */
   script?: string;
+  /** The hook for the clip (the hook column): shown in a white box over its first five seconds in Final Cut. */
+  hook?: string;
   rating?: number;
   category?: string;
   tier?: string;
@@ -54,10 +56,11 @@ export type ParseContext = {
 /** What "Copy format" hands to the user's AI. */
 export const COPY_FORMAT = [
   "Reply with a table I can paste into a sheet, one moment per row, tab-separated, with this header row:",
-  "video\tstart\tend\tname\trating\ttopic\ttier\tcampaign\tscript",
+  "video\tstart\tend\tname\trating\ttopic\ttier\tcampaign\tscript\thook",
   "video: the YouTube link. start and end: times like 1:12:04. name: two words. rating: 0 to 10.",
   "topic, tier and campaign are optional; leave them empty if you have nothing to say.",
   "script is optional: the exact words that should be spoken between start and end. When it is there, Clipr cuts the clip down to those words. One row per section; give each section its own script.",
+  "hook is optional: a short line (a few words) that shows in a white box over the first 5 seconds of the clip. Put it on the clip's first row only; leave it empty if you have none.",
 ].join("\n");
 
 const COLUMNS: Record<string, string> = {
@@ -70,6 +73,7 @@ const COLUMNS: Record<string, string> = {
   tier: "tier",
   campaign: "campaign", client: "campaign",
   script: "script", words: "script", spoken: "script", text: "script",
+  hook: "hook", headline: "hook", hooktext: "hook",
 };
 const HINT_ORDER = ["name", "start", "end", "rating", "category", "tier", "campaign"];
 const ORDER = ["video", "start", "end", "name", "rating", "category", "tier", "campaign"];
@@ -125,6 +129,8 @@ function rowFromCells(get: (k: string) => string, line: number, ctx: ParseContex
   if (get("campaign")) row.campaign = get("campaign");
   const script = get("script").replace(/^["“]|["”]$/g, "").trim();
   if (script) row.script = script;
+  const hook = get("hook").replace(/^["“]|["”]$/g, "").replace(/\s+/g, " ").trim();
+  if (hook) row.hook = hook;
 
   if (link && !id) row.problem = { reason: "link cut off", fix: "skip" };
   else if (!id) row.problem = { reason: "no video link", fix: "skip" };
@@ -283,7 +289,7 @@ export function mergeSections(rows: readonly MomentRow[], skipped: ReadonlySet<s
       out.push(r);
     } else {
       const head = out[at];
-      out[at] = { ...head, more: [...(head.more ?? []), { start: r.start, end: r.end, ...(r.script ? { script: r.script } : {}) }, ...(r.more ?? [])] };
+      out[at] = { ...head, ...(!head.hook && r.hook ? { hook: r.hook } : {}), more: [...(head.more ?? []), { start: r.start, end: r.end, ...(r.script ? { script: r.script } : {}) }, ...(r.more ?? [])] };
     }
   }
   return out;

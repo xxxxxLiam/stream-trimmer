@@ -636,7 +636,8 @@ test("script cuts: a clip with a script is timed with whisper (even though YouTu
     const f = { num: 30, den: 1 };
     const { formatTime, secondsToFrames } = await import("../../../shared/utils/fcpxml");
     assert.equal(pieces[0][1], formatTime(secondsToFrames(2.5 - 0.15, f), f), "starts 0.15s before the first script word");
-    assert.match(xml, />Zuhd means</, "captions use the script's own spelling");
+    const shown = [...xml.matchAll(/<text>([\s\S]*?)<\/text>/g)].map((m) => m[1].replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim());
+    assert.ok(shown.includes("Zuhd means"), `captions use the script's own spelling: ${shown.join(" | ")}`);
     assert.doesNotMatch(xml, /Zood|ignored|um let me think|right moving on|&gt;&gt;/);
     assert.equal(await dtdProblem(xml), "");
   } finally {
@@ -718,6 +719,35 @@ test("script cuts: the campaign's Zooms switch still decides zooms on a scripted
   } finally {
     restoreProbe();
     delete w.wordTiming;
+    localStore.delete("clipper.campaigns");
+  }
+});
+
+test("style extras: the speakers the face track found colour the captions, and a clip's hook becomes a white box over its first seconds", async () => {
+  const H = await import("./EditorHandoff");
+  const { DEFAULT_EDITOR_SETTINGS } = await import("../../../shared/utils/fcpxml");
+  const w = (globalThis as any).window.electronAPI.editor;
+  localStore.set("clipper.campaigns", JSON.stringify([{ id: "acme", name: "Acme", captionsOn: true, pauseSetting: "natural", verticalOn: true }]));
+  w.wordTiming = async () => ({ ok: true, words: WORDS });
+  try {
+    for (const withSpeakers of [true, false]) {
+      H.resetSessionHandoff();
+      writes.length = 0;
+      w.faceTrack = async () => ({
+        ok: true,
+        keyframes: [{ t: 0, x: 0.5, y: 0.5 }],
+        ...(withSpeakers ? { speakers: [{ start: 0, end: 2, role: "interviewer" }, { start: 2, end: 9, role: "guest" }] } : {}),
+      });
+      const c = { ...ctx(["W-09"]), clips: [{ ...mk("W-09"), vertical: true, hook: "He gave up everything" }] };
+      await H.runAfterCutting({ ...DEFAULT_EDITOR_SETTINGS, afterCutting: "finalcut" as const }, c);
+      const xml = writes[0].contents;
+      assert.match(xml, /He gave up everything/, "the hook lands");
+      assert.match(xml, /backgroundColor="1 1 1 1"/);
+      assert.equal(/fontColor="1 0\.55 0 1"/.test(xml), withSpeakers, "orange interviewer captions only when speakers were found");
+    }
+  } finally {
+    delete w.wordTiming;
+    delete w.faceTrack;
     localStore.delete("clipper.campaigns");
   }
 });

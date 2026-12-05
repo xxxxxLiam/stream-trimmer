@@ -24,6 +24,8 @@ export type BankedClip = {
   /** Rating from the import, 0 to 10. */
   rating?: number;
   note?: string;
+  /** The hook line from the import: shown in a white box over the clip's first five seconds in Final Cut. */
+  hook?: string;
   /** An imported or typed out point was past the video's end and was moved to it: the end, in seconds. Goes when the clip is opened. */
   ranPastEnd?: number;
 };
@@ -75,6 +77,7 @@ export function normalizeBank(raw: unknown): BankData {
         if (typeof r.tier === "string" && r.tier) clip.tier = r.tier;
         if (typeof r.rating === "number" && Number.isFinite(r.rating)) clip.rating = r.rating;
         if (typeof r.note === "string" && r.note) clip.note = r.note;
+        if (typeof r.hook === "string" && r.hook.trim()) clip.hook = r.hook.trim();
         if (typeof r.ranPastEnd === "number" && Number.isFinite(r.ranPastEnd) && r.ranPastEnd > 0) clip.ranPastEnd = r.ranPastEnd;
         if (!clips.some((x) => x.id === r.id)) clips.push(clip);
       }
@@ -158,6 +161,7 @@ export function importClips(
       if (p.category) clip.category = p.category;
       if (p.tier) clip.tier = p.tier;
       if (p.note) clip.note = p.note;
+      if (p.hook) clip.hook = p.hook;
       if (typeof p.rating === "number") clip.rating = p.rating;
       if (typeof p.ranPastEnd === "number") clip.ranPastEnd = p.ranPastEnd;
       return clip;

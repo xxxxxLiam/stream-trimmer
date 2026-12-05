@@ -41,6 +41,7 @@ import { parseLook } from "../../../../../common/utils/fcpLook";
 import { normalizeCampaigns } from "../../../shared/utils/campaigns";
 import { KEY_LOOK_MIGRATED, loadSavedLooks, lookForCampaign } from "../../../shared/utils/fcpLooks";
 import { loadCaptionStyles, PURPLE_STYLE_ID } from "../../../shared/utils/captionStyles";
+import type { SpeakerSpan } from "../../../../../common/utils/captionRuns";
 import { builtInCaptionStyle } from "../../../../../common/utils/fcpxmlCaptions";
 import { scriptCuts } from "../../../../../common/utils/scriptCuts";
 import { scriptMarkers, scriptSkippedLines } from "../../../shared/utils/scriptPlan";
@@ -75,7 +76,7 @@ export interface EditorBridge {
    * failure: the clip is still sent, just without pause cuts, zooms and captions that need words.
    */
   wordTiming?: (p: { file: string }) => Promise<{ ok: true; words: { text: string; start: number; end: number }[] } | { ok: false; error: string }>;
-  faceTrack?: (p: { file: string; cropAspect: number; words?: { text: string; start: number; end: number }[] }) => Promise<{ ok: true; keyframes: { t: number; x: number; y: number }[] } | { ok: false; error: string }>;
+  faceTrack?: (p: { file: string; cropAspect: number; words?: { text: string; start: number; end: number }[] }) => Promise<{ ok: true; keyframes: { t: number; x: number; y: number }[]; speakers?: SpeakerSpan[] } | { ok: false; error: string }>;
 }
 
 function bridge(): EditorBridge | undefined {
@@ -310,7 +311,7 @@ async function exportNamed(
             .catch((err: unknown) => ({ ok: false as const, error: err instanceof Error ? err.message : String(err) }))
         : undefined;
     if (track && !track.ok) trackProblems.push(track.error);
-    clips.push({ ...working, ...(track?.ok ? { verticalCropKeyframes: track.keyframes } : {}) });
+    clips.push({ ...working, ...(track?.ok ? { verticalCropKeyframes: track.keyframes, ...(track.speakers?.length ? { speakers: track.speakers } : {}) } : {}) });
   }
   if (clips.length === 0) {
     return { ok: false, message: "No clips could be rebuilt to send to an editor.", skipped: rebuildSkipped };

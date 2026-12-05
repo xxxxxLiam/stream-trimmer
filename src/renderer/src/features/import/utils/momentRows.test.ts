@@ -289,3 +289,37 @@ test("Copy format asks the AI for the script column", () => {
   assert.match(COPY_FORMAT, /campaign\tscript/);
   assert.match(COPY_FORMAT, /exact words/);
 });
+
+// ---- the hook column (white hook box over the first 5 seconds in Final Cut) -------------------
+
+test("a hook column is read, tidied to one line, and kept", () => {
+  const rows = parseMoments(["video\tstart\tend\tname\thook", `${V}\t0:10\t0:40\tOne Two\t"He gave up   everything"`].join("\n"), { openVideoId: null });
+  assert.equal(rows[0].hook, "He gave up everything");
+});
+
+test("hook and headline name the column; negative control: no column or an empty cell leaves no hook", () => {
+  for (const alias of ["hook", "Hook", "headline"]) {
+    const rows = parseMoments([`video\tstart\tend\tname\t${alias}`, `${V}\t0:10\t0:40\tOne Two\tthe line`].join("\n"), { openVideoId: null });
+    assert.equal(rows[0].hook, "the line", alias);
+  }
+  const none = parseMoments(["video\tstart\tend\tname\thook", `${V}\t0:10\t0:40\tOne Two\t`].join("\n"), { openVideoId: null });
+  assert.equal("hook" in none[0], false);
+});
+
+test("a multi-section clip keeps the first hook it finds, wherever in its rows it is", () => {
+  const rows = parseMoments(["video\tstart\tend\tname\thook", `${V}\t40:00\t40:20\tOne Two\t`, `${V}\t0:10\t0:40\tOne Two\tthe hook`, `${V}\t5:00\t5:10\tOne Two\tanother`].join("\n"), { openVideoId: null });
+  const merged = mergeSections(rows);
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0].hook, "the hook");
+});
+
+test("the hook is banked on the clip, survives a reload, and Copy format asks for it", () => {
+  const rows = parseMoments(["video\tstart\tend\tname\thook", `${V}\t0:10\t0:40\tOne Two\tthe hook`].join("\n"), { openVideoId: null });
+  const res = importClips({}, "c1", "AAAAAAAAAAA", [toParsed(rows[0])]);
+  assert.equal(res.data.c1.AAAAAAAAAAA[0].hook, "the hook");
+  assert.equal(normalizeBank(JSON.parse(JSON.stringify(res.data))).c1.AAAAAAAAAAA[0].hook, "the hook");
+  const none = importClips({}, "c1", "AAAAAAAAAAA", [toParsed(parseMoments(["video\tstart\tend\tname", `${V}\t0:10\t0:40\tOne Two`].join("\n"), { openVideoId: null })[0])]);
+  assert.equal("hook" in none.data.c1.AAAAAAAAAAA[0], false);
+  assert.match(COPY_FORMAT, /script\thook/);
+  assert.match(COPY_FORMAT, /white box/);
+});

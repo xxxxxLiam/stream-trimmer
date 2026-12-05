@@ -29,7 +29,7 @@ import { sampleFaceTrack, sampleSpeakerFaceTracks } from "./frameSampler";
 import { smoothFaceTrack, type CropKeyframe, type FaceSample } from "./faceCropSmoothing";
 import { sentencesFromWords } from "./sentences";
 import { aggregateScoresBySentence } from "./sentenceScores";
-import { decideSpeakerSegments, type SpeakerSwitchOptions } from "./speakerSwitch";
+import { decideSpeakerSegments, type SpeakerSegment, type SpeakerSwitchOptions } from "./speakerSwitch";
 import { insertHoldKeyframes } from "./holdKeyframes";
 import type { TimedWord } from "../wordTiming/whisperJson";
 
@@ -43,6 +43,8 @@ export interface FaceTrackOptions {
   switchOpts?: SpeakerSwitchOptions;
   /** Brief item 6: insert hold keyframes before each speaker switch, for the Final Cut handoff path only. */
   forFinalCut?: boolean;
+  /** Called with who speaks when, once two or more faces were tracked and speakers were decided (nothing is called for a single face). */
+  onSpeakers?: (segments: SpeakerSegment[]) => void;
   /** One video frame, in seconds — for sizing the hold keyframe's offset before each switch. Defaults to a 30fps frame. */
   frameDurationSec?: number;
 }
@@ -52,7 +54,7 @@ const DEFAULT_FRAME_DURATION_SEC = 1 / 30;
 
 /** Crop keyframes for `file`'s own vertical crop, at the given width/height aspect. See `FaceTrackOptions` for the speaker-crop and Final Cut hold-keyframe options. */
 export async function faceTrackKeyframes(file: string, cropAspect: number, deps: FaceTrackDeps, opts: FaceTrackOptions = {}): Promise<CropKeyframe[]> {
-  const { words, switchOpts, forFinalCut, frameDurationSec = DEFAULT_FRAME_DURATION_SEC } = opts;
+  const { words, switchOpts, forFinalCut, onSpeakers, frameDurationSec = DEFAULT_FRAME_DURATION_SEC } = opts;
   const dims = probeVideoDimensions(deps.ffmpegBin, file);
   if (!dims) throw new Error("Could not read the clip's frame size to track a face for the vertical crop.");
 
@@ -64,6 +66,7 @@ export async function faceTrackKeyframes(file: string, cropAspect: number, deps:
         const scoresBySentence = aggregateScoresBySentence(mouthSamples, sentences);
         const initialTrackId = [...samplesByTrack.keys()][0];
         const segments = decideSpeakerSegments(sentences, scoresBySentence, initialTrackId, switchOpts);
+        onSpeakers?.(segments);
         const keyframes = segments.flatMap((segment) => {
           const trackSamples = (samplesByTrack.get(segment.trackId) ?? []).filter((s) => s.t >= segment.start && s.t < segment.end);
           return smoothFaceTrack(trackSamples, { sourceWidth: dims.width, sourceHeight: dims.height, cropAspect });

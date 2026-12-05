@@ -22,6 +22,7 @@ import {
   writeFcpxml,
 } from "../features/editor/services/editorOpen";
 import { resolveFfmpegPathNow } from "../features/engine/services/binaries";
+import { speakerRoles } from "../../common/utils/captionRuns";
 import { faceTrackKeyframes } from "../features/engine/services/faceDetect/faceTrack";
 import { runWhisperOnVideo } from "../features/engine/services/wordTiming/whisperRunner";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -56,8 +57,11 @@ export function registerEditorHandlers() {
       const timed = Array.isArray(words)
         ? words.filter((w): w is { text: string; start: number; end: number } => !!w && typeof w.text === "string" && typeof w.start === "number" && typeof w.end === "number")
         : [];
-      const keyframes = await faceTrackKeyframes(file, aspect, { ffmpegBin }, { forFinalCut: true, ...(timed.length > 0 ? { words: timed } : {}) });
-      return { ok: true, keyframes };
+      let found: { start: number; end: number; trackId: number }[] = [];
+      const keyframes = await faceTrackKeyframes(file, aspect, { ffmpegBin }, { forFinalCut: true, onSpeakers: (s) => (found = s), ...(timed.length > 0 ? { words: timed } : {}) });
+      // Who is the interviewer and who the guest (two or more faces only), for the caption colours.
+      const speakers = speakerRoles(found);
+      return { ok: true, keyframes, ...(speakers.length > 0 ? { speakers } : {}) };
     }),
   );
   // Word timing for "Send to Final Cut": the same offline whisper.cpp timing the baked-video path

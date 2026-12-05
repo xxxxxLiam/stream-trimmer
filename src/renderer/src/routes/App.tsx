@@ -409,6 +409,8 @@ function Layout({ active }: { active: boolean }) {
       resolvedTranscript?: typeof transcript,
       // Script cuts: where each section sits in the joined file (see scriptPlan.ts's widenForScript).
       scriptSections?: ScriptSection[],
+      // The import's hook line: a white box over the clip's first seconds in Final Cut.
+      hook?: string,
     ): SessionClip | null => {
       const newest = getDownloads().find((d) => d.kind === "clip");
       const finishedVideoNow =
@@ -463,6 +465,7 @@ function Layout({ active }: { active: boolean }) {
         cutAt: Date.now(),
         ...(parentId ? { parentId } : {}),
         ...(captionWords && captionWords.length > 0 ? { captionWords } : {}),
+        ...(hook?.trim() ? { hook: hook.trim() } : {}),
         ...(scriptSections ? { scriptSections, ...(downloadSegments ? { downloadSegments: downloadSegments.map((s) => ({ start: s.start, end: s.end })) } : {}) } : {}),
         ...(autoEdited
           ? {
@@ -629,7 +632,7 @@ function Layout({ active }: { active: boolean }) {
           if (!ok) break;
           madeAny = true;
           // The Final Cut clip carries the clip's name, the file's, not the bank id.
-          const saved = recordSaved(nameForLanguage(baseId, plan), undefined, clip.segments, projectName, clip.id, made[0]?.id, plan.language, Boolean(autoEdit), scripted ? toCut : undefined, verticalFor(plan.language), freshTranscript, scripted && !plan.language ? scripted.sections : undefined);
+          const saved = recordSaved(nameForLanguage(baseId, plan), undefined, clip.segments, projectName, clip.id, made[0]?.id, plan.language, Boolean(autoEdit), scripted ? toCut : undefined, verticalFor(plan.language), freshTranscript, scripted && !plan.language ? scripted.sections : undefined, !plan.language ? clip.hook : undefined);
           if (saved) made.push(saved);
         }
       } finally {
