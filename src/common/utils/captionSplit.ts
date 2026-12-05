@@ -28,6 +28,8 @@ export interface Caption {
   start: number;
   end: number;
   text: string;
+  /** Who is speaking, when the clip's speakers are known: the interviewer's captions are orange, the guest's white. */
+  speaker?: "interviewer" | "guest";
 }
 
 const SENTENCE_END = /[.?!,;:]$/;

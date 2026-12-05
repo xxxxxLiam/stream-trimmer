@@ -65,7 +65,7 @@ async function run(label, withScript) {
   makeStub(stub);
   const camp = { id: "c-e2e", name: "E2E", targetMinSec: 5, targetMaxSec: 60, hardMaxSec: 120, clipIdPattern: "{prefix}-{videoId}-{nn}", prefix: "E2", clipsDir: clips, dataDir: data, usedRanges: {}, dailyQuota: 3, captionsOn: true, pauseSetting: "natural" };
   const segment = { start: 8, end: 20, ...(withScript ? { script: "so the plan works well" } : {}) };
-  const bank = { "c-e2e": { stub0000001: [{ id: "B01", label: "Scripted hook", status: "banked", segments: [segment] }] } };
+  const bank = { "c-e2e": { stub0000001: [{ id: "B01", label: "Scripted hook", status: "banked", segments: [segment], ...(withScript ? { hook: "He waited ten years" } : {}) }] } };
   const a = await launchApp({ label: `script-cuts-${label}`, cwd: stub, seed: { "clipper.dataDirConfirmed": true, "clipper.clipDestination": "finalcut", "clipper.campaigns": [camp], "clipper.activeCampaign": "c-e2e", "clipper.bank": bank, "clipper.clipsDir": clips, "clipper.dataDir": data, "clipper.saveDir": clips } });
   try {
     await a.win.waitForTimeout(5000);
@@ -97,7 +97,7 @@ import sys,json,xml.etree.ElementTree as E
 r=E.fromstring(sys.stdin.buffer.read())
 pieces=[[c.get('start'),c.get('duration')] for c in r.iter('asset-clip') if c.get('offset') is not None]
 titles=[' '.join(''.join(t.itertext()).split()) for t in r.iter('title')]
-print(json.dumps({'pieces':pieces,'titles':titles,'markers':[m.get('value') for m in r.iter('marker')]}))`;
+print(json.dumps({'pieces':pieces,'titles':titles,'hookBox':[t.get('name') for t in r.iter('title') if any(ts.get('backgroundColor') for ts in t.iter('text-style'))],'markers':[m.get('value') for m in r.iter('marker')]}))`;
     const tree = JSON.parse(execFileSync("python3", ["-I", "-c", py], { input: xml, encoding: "utf8" }));
     const lint = spawnSync("xmllint", ["--noout", "--dtdvalid", DTD, "-"], { input: xml.replace(/<fcpxml version="[\d.]+">/, '<fcpxml version="1.10">'), encoding: "utf8" });
     return { tree, dtd: lint.status === 0 ? "" : lint.stderr, calls: fs.readFileSync(path.join(stub, "whisper-calls.log"), "utf8").trim().split("\n").length, logs: a.logs };
@@ -116,7 +116,9 @@ print(json.dumps({'pieces':pieces,'titles':titles,'markers':[m.get('value') for 
   const [a, b] = t.pieces.map(([s, d]) => ({ start: sec(s), end: sec(s) + sec(d) }));
   assert.ok(Math.abs(a.start - 1.52) < 0.045 && Math.abs(a.end - 2.4) < 0.045, JSON.stringify(a));
   assert.ok(Math.abs(b.start - 2.88) < 0.045 && Math.abs(b.end - 4.8) < 0.045, JSON.stringify(b));
-  assert.deepEqual(t.titles, ["so the", "plan works well"], "captions are the script's words only");
+  assert.deepEqual(t.titles, ["so the", "He waited ten years", "plan works well"], "captions are the script's words only, and the hook is one extra title on the first piece");
+  assert.equal(t.hookBox.length, 1, "one white-box title");
+  assert.match(t.hookBox[0], /^Hook/);
   assert.equal(scripted.dtd, "", scripted.dtd);
   assert.equal(scripted.calls, 1, "whisper ran once on the clip");
 
@@ -124,6 +126,7 @@ print(json.dumps({'pieces':pieces,'titles':titles,'markers':[m.get('value') for 
   console.log("plain (control):", JSON.stringify(plain.tree));
   assert.ok(plain.tree.titles.join(" ").includes("hello there") && plain.tree.titles.join(" ").includes("anyway"), "without a script every spoken word is captioned");
   assert.notDeepEqual(plain.tree.pieces, t.pieces, "the control is cut differently");
+  assert.equal(plain.tree.hookBox.length, 0, "the control has no hook, so no white box");
   assert.equal(plain.dtd, "", plain.dtd);
   console.log("OK: script cut end to end, control differs");
 })().catch((e) => { console.error(e); process.exit(1); });

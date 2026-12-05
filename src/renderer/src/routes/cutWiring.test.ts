@@ -27,7 +27,7 @@ test("C-5: a clip's language copies share its id in History", () => {
 });
 
 test("D2-7: Make this clip names the Final Cut clip after the file, not \"B01 - name\", so two videos' B01 moments never share a document", () => {
-  assert.match(app, /recordSaved\(nameForLanguage\(baseId, plan\), undefined, clip\.segments, projectName, clip\.id, made\[0\]\?\.id, plan\.language, Boolean\(autoEdit\), scripted \? toCut : undefined, verticalFor\(plan\.language\), freshTranscript, scripted && !plan\.language \? scripted\.sections : undefined\)/);
+  assert.match(app, /recordSaved\(nameForLanguage\(baseId, plan\), undefined, clip\.segments, projectName, clip\.id, made\[0\]\?\.id, plan\.language, Boolean\(autoEdit\), scripted \? toCut : undefined, verticalFor\(plan\.language\), freshTranscript, scripted && !plan\.language \? scripted\.sections : undefined, !plan\.language \? clip\.hook : undefined\)/);
   assert.doesNotMatch(app, /recordSaved\(nameForLanguage\(clip\.id, plan\), clip\.label/);
 });
 
@@ -123,7 +123,7 @@ test("a transcript still loading when Clip is pressed cannot silently drop capti
   );
   assert.match(
     app,
-    /recordSaved\(nameForLanguage\(baseId, plan\), undefined, clip\.segments, projectName, clip\.id, made\[0\]\?\.id, plan\.language, Boolean\(autoEdit\), scripted \? toCut : undefined, verticalFor\(plan\.language\), freshTranscript, scripted && !plan\.language \? scripted\.sections : undefined\)/,
+    /recordSaved\(nameForLanguage\(baseId, plan\), undefined, clip\.segments, projectName, clip\.id, made\[0\]\?\.id, plan\.language, Boolean\(autoEdit\), scripted \? toCut : undefined, verticalFor\(plan\.language\), freshTranscript, scripted && !plan\.language \? scripted\.sections : undefined, !plan\.language \? clip\.hook : undefined\)/,
   );
 });
 
@@ -136,4 +136,9 @@ test("script cuts: a banked clip's sections with a script are downloaded wider a
   assert.match(app, /const scripted = widenForScript\(clip\.segments, duration\);/);
   assert.match(app, /download\(\{ segments: toCut, clipId: nameForLanguage\(baseId, plan\)/);
   assert.match(app, /captionWordsInRanges\(liveTranscript, downloadSegments \?\? segments\)/);
+});
+
+test("the import's hook rides from the banked clip to the saved clip, for the original only (never a language copy)", () => {
+  assert.match(app, /\.\.\.\(hook\?\.trim\(\) \? \{ hook: hook\.trim\(\) \} : \{\}\)/);
+  assert.match(app, /!plan\.language \? clip\.hook : undefined/);
 });

@@ -26,6 +26,8 @@ export type ParsedClip = {
   tier?: string;
   rating?: number;
   note?: string;
+  /** The hook line for the clip (import's hook column). */
+  hook?: string;
   /** An out point past the video's end was moved to it: the end, in seconds. */
   ranPastEnd?: number;
 };
