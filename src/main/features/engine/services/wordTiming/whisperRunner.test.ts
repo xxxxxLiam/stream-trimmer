@@ -49,3 +49,13 @@ test("negative control: a whisper-cli that fails (bad model path) throws a plain
     rmSync(workDir, { recursive: true, force: true });
   }
 });
+
+test("a multilingual model detects the language and has no English-only --dtw preset; the base model keeps both as before", async () => {
+  const { whisperArgs } = await import("./whisperRunner");
+  const large = whisperArgs("a.wav", "out", "/m/large.bin", null, true);
+  assert.deepEqual(large.slice(large.indexOf("-l"), large.indexOf("-l") + 2), ["-l", "auto"]);
+  assert.equal(large.includes("--dtw"), false);
+  const base = whisperArgs("a.wav", "out", "/m/base.bin", null);
+  assert.equal(base.includes("-l"), false, "the base model is English only");
+  assert.deepEqual(base.slice(base.indexOf("--dtw"), base.indexOf("--dtw") + 2), ["--dtw", "base.en"]);
+});

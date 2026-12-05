@@ -154,6 +154,7 @@ export function useClipperController() {
     requestSeek: transcript.requestSeek,
     rangeTranscriptText: transcript.rangeTranscriptText,
     copyTranscript: transcript.copyTranscript,
+    whisperLine: transcript.whisperLine,
     estimatedBytes,
     isElectron,
     saveDir,
