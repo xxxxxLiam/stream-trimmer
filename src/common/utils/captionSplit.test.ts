@@ -31,7 +31,7 @@ test("negative control: a word just under the character limit still joins the ne
 });
 
 test("splitCaptionText breaks early after a sentence end or comma even with room left", () => {
-  assert.deepEqual(splitCaptionText("Hi, there"), ["Hi,", "there"]);
+  assert.deepEqual(splitCaptionText("Hi, there"), ["Hi", "there"], "the comma still breaks the caption, and is not shown");
 });
 
 test("splitCaptionText never produces more than maxWords+2 words in one caption", () => {
@@ -51,8 +51,8 @@ test("decisions-current (2 Dec): a 6th word never joins, even though it would st
 test("decisions-current (2 Dec): a 5th word that would break the character limit still starts a new caption", () => {
   assert.deepEqual(
     splitCaptionText("he is up at constantly"),
-    ["he is up at", "constantly"],
-    "11 + 1 + 10 = 22 chars: over the 16-char limit, so the 5th word may not join despite room under the word cap",
+    ["he is up", "at constantly"],
+    "'at' would be the 5th word and 'constantly' overflows 16 chars, so a break lands there; 'at' may not end a caption, so it starts the next one",
   );
 });
 
@@ -73,7 +73,7 @@ test("splitCaptions breaks before a word that follows a pause of 0.35s or more, 
   const out = splitCaptions(words);
   assert.deepEqual(
     out.map((c) => c.text),
-    ["There is an", "encouragement", "to have somebody", "wake you up?"],
+    ["There is an", "encouragement", "to have somebody", "wake you up"],
   );
 });
 
@@ -118,4 +118,51 @@ test("YouTube's >> speaker-change marker never reaches a caption, as its own wor
   ]);
   assert.deepEqual(caps.map((c) => c.text), ["Does that", "it's not"]);
   assert.equal(caps[0].start, 0.1, "the caption starts with the first real word");
+});
+
+
+// ---- natural phrasing (Liam, 5 Dec) ---------------------------------------------------------
+
+const seq = (text: string) => text.split(" ").map((t, i) => w(i * 0.3, i * 0.3 + 0.25, t));
+
+test("a caption never ends on 'and': it starts the next caption instead", () => {
+  // Plain limits would give "so we went home" | "and then slept" ... break after "and" is the thing to avoid.
+  const out = splitCaptions(seq("we went there and then slept"), { maxWords: 3 }).map((c) => c.text);
+  assert.ok(out.every((t) => !/\band$/i.test(t)), JSON.stringify(out));
+  assert.ok(out.some((t) => /^and\b/.test(t)), JSON.stringify(out));
+});
+
+test("the break lands before 'and', not after it: limits alone would have given 'we went and | then slept'", () => {
+  // maxWords 1 allows 3 words, so the limit falls right after "and".
+  assert.deepEqual(splitCaptions(seq("we went and then slept"), { maxWords: 1, maxChars: 40 }).map((c) => c.text), ["we went", "and then slept"]);
+  // the same words with a non-joining third word keep the plain limit break (the rule is about the word, not the position)
+  assert.deepEqual(splitCaptions(seq("we went home then slept"), { maxWords: 1, maxChars: 40 }).map((c) => c.text), ["we went home", "then slept"]);
+});
+
+test("articles and prepositions are not left at a caption's end either", () => {
+  for (const word of ["the", "to", "of", "with", "because", "but"]) {
+    const out = splitCaptions(seq(`one two three ${word} fourth fifth`), { maxWords: 4, maxChars: 40 }).map((c) => c.text);
+    assert.ok(out.every((t) => t.split(" ").slice(-1)[0] !== word), `${word}: ${JSON.stringify(out)}`);
+  }
+});
+
+test("a name stays together: capitalised words in a run are not split", () => {
+  const out = splitCaptions(seq("ask him about Sheikh Uthman Farooq today"), { maxWords: 3, maxChars: 40 }).map((c) => c.text);
+  assert.ok(out.some((t) => t.includes("Sheikh Uthman Farooq")), JSON.stringify(out));
+});
+
+test("a sentence end or a pause still breaks even after a joining word (the speaker stopped)", () => {
+  const out = splitCaptions([w(0, 0.2, "ready"), w(0.2, 0.4, "and,"), w(0.5, 0.7, "go")], { maxChars: 40, maxWords: 5 }).map((c) => c.text);
+  assert.deepEqual(out, ["ready and", "go"]);
+});
+
+test("no punctuation reaches a caption; capitals, apostrophes and inner hyphens stay", () => {
+  const out = splitCaptions([w(0, 0.3, "Don't."), w(0.3, 0.6, "\"well-known\""), w(0.6, 0.9, "Allah,")], { maxChars: 40, maxWords: 5 }).map((c) => c.text);
+  assert.ok(out.every((t) => !/[.,?!;:"]/.test(t)), JSON.stringify(out));
+  assert.ok(out.join(" ").includes("Don't") && out.join(" ").includes("well-known") && out.join(" ").includes("Allah"));
+});
+
+test("a lone joining word with nothing before it is left to start its own caption group", () => {
+  const out = splitCaptions(seq("and then we left"), { maxWords: 3 }).map((c) => c.text);
+  assert.equal(out[0].split(" ")[0], "and");
 });
