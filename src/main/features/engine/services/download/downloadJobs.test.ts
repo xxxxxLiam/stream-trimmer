@@ -192,6 +192,18 @@ test("G-8: Clear cache leaves a running multi-segment job and a finished, uncoll
     assert.ok(fs.existsSync(r.body.path), "Clear cache deleted a finished clip awaiting collection");
   }));
 
+// --- 5 Dec: a scripted import with many sections ---------------------------------
+
+test("a 40-section clip (past the old 20-segment cap) downloads and joins end to end", SLOW, () =>
+  withHarness(async (h) => {
+    h.configure({ failSections: true }); // whole-file download, then each section trimmed and joined
+    const marks = Array.from({ length: 40 }, (_, i) => ({ start: i * 0.7, end: i * 0.7 + 0.6 }));
+    const r = await downloadPath(h, "job_40_sections", { url: freshUrl(), segments: marks });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.segments, 40);
+    assert.ok(fs.existsSync(r.body.path), "the joined clip was not written");
+  }));
+
 // --- G-4 / G-6 -----------------------------------------------------------------
 
 test("G-4: a multi-range cut off keyframes holds exactly the marked frames, none from before an in-point", SLOW, () =>

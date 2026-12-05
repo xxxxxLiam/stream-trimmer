@@ -20,7 +20,8 @@ export interface Segment {
   end: number;
 }
 
-export const MAX_SEGMENTS = 20;
+/** Liam's scripted imports run to 24 sections and more (5 Dec: "at most 20 segments" stopped one), so the cap is far above any real clip. */
+export const MAX_SEGMENTS = 100;
 
 /** How far the joined file may drift from the sum of its segments (seconds). */
 export const DURATION_TOLERANCE_SEC = 0.5;
