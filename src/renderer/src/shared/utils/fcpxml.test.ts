@@ -14,6 +14,8 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { parseLook } from "../../../../common/utils/fcpLook";
 import { sampleExport } from "../../../../common/utils/fcpLook.fixture";
+import { builtInCaptionStyle } from "../../../../common/utils/fcpxmlCaptions";
+import { GLOW_CAPTION_STYLE } from "../../../../common/utils/burnCaptionStyle";
 import { parseCaptionStyle } from "../../../../common/utils/captionLook";
 import { captionSampleExport } from "../../../../common/utils/captionLook.fixture";
 import type { CaptionWord } from "../../../../common/utils/captionSplit";
@@ -1007,6 +1009,39 @@ test("zooms: false still cuts the pauses but leaves out the punch-in zoom (the c
   assert.match(on, /<param name="scale">/);
   assert.doesNotMatch(off, /<param name="scale">/);
   assert.equal([...off.matchAll(/<asset-clip ref="a1"/g)].length, [...on.matchAll(/<asset-clip ref="a1"/g)].length, "same cuts either way");
+});
+
+test("a look (with its filters) plus captions validates against the DTD: connected titles come before the look's filter-video, in a clip with and without cuts", { skip: !hasXmllint }, () => {
+  const look = parseLook(sampleExport({ version: "1.10" }));
+  assert.match(look.clip, /<filter-video\b/, "the sample look carries a filter, which must come after any connected title");
+  for (const project of [
+    { ...PROJECT, captionStyle: CAPTION_STYLE, look },
+    { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural" as const, zooms: false, look },
+    { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural" as const, look },
+  ]) {
+    const xml = buildFcpxml({ eventName: "Raw", clips: [{ ...clip(), captionWords: PAUSE_WORDS }], project });
+    assert.match(xml, /<title ref="cfx1"/);
+    assert.equal(validate(xml), "");
+  }
+});
+
+test("every combination of look, captions, pause cuts, zooms, vertical crop, a dub and a note validates against Apple's DTD", { skip: !hasXmllint }, () => {
+  const looks = [undefined, parseLook(sampleExport({ version: "1.10" })), parseLook(sampleExport({ version: "1.10", clipChildren: BUSY_EXPORTS["nested clips two deep"].clipChildren }))];
+  const crop = [{ t: 0.2, x: 0.5, y: 0.5 }, { t: 1.2, x: 0.7, y: 0.5 }];
+  let n = 0;
+  for (const look of looks) for (const captions of [undefined, CAPTION_STYLE, builtInCaptionStyle({ kind: "glow", burnStyle: GLOW_CAPTION_STYLE })]) for (const pauseSetting of [undefined, "natural", "tight"] as const) for (const zooms of [true, false]) for (const vertical of [false, true]) for (const dub of [false, true]) {
+    const main = { ...clip(), captionWords: PAUSE_WORDS, ...(vertical ? { verticalCropKeyframes: crop } : {}) };
+    const dubClip = clip({ id: "B", path: "/x/b.mp4", parentId: main.id });
+    const xml = buildFcpxml({
+      eventName: "Raw",
+      clips: dub ? [main, dubClip] : [main],
+      project: { ...PROJECT, ...(look ? { look } : {}), ...(captions ? { captionStyle: captions } : {}), ...(pauseSetting ? { pauseSetting } : {}), zooms },
+    });
+    const err = validate(xml.replace(/<fcpxml version="[\d.]+">/, '<fcpxml version="1.10">'));
+    assert.equal(err, "", `look=${!!look} captions=${captions?.found} pause=${pauseSetting} zooms=${zooms} vertical=${vertical} dub=${dub}\n${err}`);
+    n++;
+  }
+  assert.equal(n, 3 * 3 * 3 * 2 * 2 * 2);
 });
 
 test("negative control: without pauseSetting (off, no cut), there is no zoom at all", () => {
