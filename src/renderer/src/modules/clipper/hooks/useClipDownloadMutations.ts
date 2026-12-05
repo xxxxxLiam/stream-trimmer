@@ -211,7 +211,8 @@ export function useClipDownloadMutations({
           signal: controller.signal,
           body: JSON.stringify({
             url: normalizeYouTubeUrl(url),
-            ...(segs.length > 1 ? { segments: segs } : { start: cutStart, end: cutEnd }),
+            // Only the ranges go to the engine; a section's script (import column) stays in the renderer.
+            ...(segs.length > 1 ? { segments: segs.map((x) => ({ start: x.start, end: x.end })) } : { start: cutStart, end: cutEnd }),
             format,
             quality,
             ...(opts?.audioLanguage ? { audioLanguage: opts.audioLanguage } : {}),
