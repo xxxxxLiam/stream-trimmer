@@ -491,7 +491,7 @@ test("Final Cut path: a clip with no word timing of its own is timed with whispe
   }
 });
 
-test("Final Cut path: whisper is not asked when the clip already has words, or nothing needs them", async () => {
+test("Final Cut path: whisper is not asked when nothing needs words", async () => {
   const H = await import("./EditorHandoff");
   const { DEFAULT_EDITOR_SETTINGS } = await import("../../../shared/utils/fcpxml");
   const w = (globalThis as any).window.electronAPI.editor;
@@ -500,8 +500,6 @@ test("Final Cut path: whisper is not asked when the clip already has words, or n
   try {
     localStore.set("clipper.campaigns", JSON.stringify([{ id: "acme", name: "Acme", captionsOn: true, pauseSetting: "natural" }]));
     H.resetSessionHandoff();
-    await H.runAfterCutting({ ...DEFAULT_EDITOR_SETTINGS, afterCutting: "finalcut" as const }, { ...ctx(["W-02"]), clips: [{ ...mk("W-02"), captionWords: WORDS }] });
-    assert.equal(calls, 0, "the clip already has its own words");
     localStore.set("clipper.campaigns", JSON.stringify([{ id: "acme", name: "Acme" }]));
     H.resetSessionHandoff();
     await H.runAfterCutting({ ...DEFAULT_EDITOR_SETTINGS, afterCutting: "finalcut" as const }, ctx(["W-03"]));
@@ -549,5 +547,42 @@ test("face tracking gets the clip's words (so the crop can follow whoever speaks
     assert.match(out!.message, /Face tracking did not run: ffmpeg isn't available\./);
   } finally {
     delete w.faceTrack;
+  }
+});
+
+test("Final Cut path: YouTube's back-to-back word times hide real pauses, so whisper times the clip anyway and the pause is cut, keeping YouTube's spelling", async () => {
+  const H = await import("./EditorHandoff");
+  const { DEFAULT_EDITOR_SETTINGS } = await import("../../../shared/utils/fcpxml");
+  H.resetSessionHandoff();
+  writes.length = 0;
+  localStore.set("clipper.campaigns", JSON.stringify([{ id: "acme", name: "Acme", captionsOn: true, pauseSetting: "natural" }]));
+  // Like Liam's Zuhd Ship file: each YouTube word "ends" where the next starts, so no gap shows.
+  const youtube = [
+    { text: ">>", start: 0, end: 0.1 },
+    { text: "Zuhd", start: 0.1, end: 0.5 },
+    { text: "means", start: 0.5, end: 2.6 },
+    { text: "leaving", start: 2.6, end: 3.1 },
+    { text: "everything", start: 3.1, end: 4 },
+  ];
+  const whisper = [
+    { text: "zood", start: 0.1, end: 0.5 },
+    { text: "means", start: 0.5, end: 0.9 },
+    { text: "leaving", start: 2.6, end: 3.1 },
+    { text: "everything", start: 3.1, end: 4 },
+  ];
+  const w = (globalThis as any).window.electronAPI.editor;
+  let calls = 0;
+  w.wordTiming = async () => (calls++, { ok: true, words: whisper });
+  try {
+    const out = await H.runAfterCutting({ ...DEFAULT_EDITOR_SETTINGS, afterCutting: "finalcut" as const }, { ...ctx(["W-05"]), clips: [{ ...mk("W-05"), captionWords: youtube }] });
+    assert.equal(out?.ok, true);
+    assert.equal(calls, 1, "whisper runs even though YouTube gave words");
+    const xml = writes[0].contents;
+    assert.equal([...xml.matchAll(/<asset-clip ref="a1"/g)].length, 3, "one in the event plus two pieces: the 1.7s silence after 'means' is cut");
+    assert.match(xml, /Zuhd/, "YouTube's spelling is kept");
+    assert.doesNotMatch(xml, /zood|&gt;&gt;/);
+  } finally {
+    delete w.wordTiming;
+    localStore.delete("clipper.campaigns");
   }
 });

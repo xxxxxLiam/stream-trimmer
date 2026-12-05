@@ -69,3 +69,11 @@ test("negative control: without LCS matching (a naive 1:1 zip), the repeat-heard
   const soWord = real.find((a) => a.text === "so")!;
   assert.equal(soWord.start, 1.1, "the real aligner must still land 'so' on its correct Whisper timing despite the extra repeat");
 });
+
+test("a misheard word (same count on both sides of a gap) takes the caption's spelling and Whisper's time, never both words", () => {
+  const out = alignCaptionToWhisper(
+    [{ text: "Zuhd", start: 0, end: 1 }, { text: "means", start: 1, end: 2 }],
+    [{ text: "zood", start: 0.1, end: 0.5 }, { text: "means", start: 0.5, end: 0.9 }],
+  );
+  assert.deepEqual(out, [{ text: "Zuhd", start: 0.1, end: 0.5 }, { text: "means", start: 0.5, end: 0.9 }]);
+});
