@@ -358,6 +358,13 @@ export function resolveWhisperCliPathNow(): string | null {
   const dir = resolveBinDir();
   return packagedBinary("whisper-cli") ?? (dir ? path.join(dir, process.platform === "win32" ? "whisper-cli.exe" : "whisper-cli") : null);
 }
+/** whisper.cpp's voice-detect tool (Silero), built beside whisper-cli; optional, null when it was not bundled. */
+export function resolveWhisperVadBinPathNow(): string | null {
+  const dir = resolveBinDir();
+  const name = process.platform === "win32" ? "whisper-vad-speech-segments.exe" : "whisper-vad-speech-segments";
+  const found = packagedBinary("whisper-vad-speech-segments") ?? (dir ? path.join(dir, name) : null);
+  return found && fs.existsSync(found) ? found : null;
+}
 export function resolveWhisperModelPathsNow(): { model: string | null; vad: string | null } {
   return { model: resolveModelFile("ggml-base.en-q5_1.bin"), vad: resolveModelFile("ggml-silero-v5.1.2.bin") };
 }

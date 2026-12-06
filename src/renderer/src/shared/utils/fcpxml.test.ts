@@ -1642,57 +1642,30 @@ test("negative control: with no speakers the style's own colour is kept", () => 
   assert.doesNotMatch(xml, /fontColor="1 0\.55 0 1"/);
 });
 
-test("a hook is one white-box title over the first five seconds, a lane above the captions", () => {
-  const xml = buildFcpxml({ eventName: "Raw", clips: [{ ...clip(), hook: HOOK, captionWords: words("hello there friend how are you") }], project: { ...PROJECT, captionStyle: CAPTION_STYLE } });
-  const hook = titlesOf(xml).filter((t) => t.includes(HOOK));
-  assert.equal(hook.length, 1);
-  assert.match(hook[0], /lane="2"/);
-  assert.match(hook[0], /offset="0s"/);
-  assert.match(hook[0], /duration="150\/30s"|duration="5s"/);
-  assert.match(hook[0], /backgroundColor="1 1 1 1"/);
-  assert.match(hook[0], /fontColor="0 0 0 1"/);
-  assert.match(hook[0], /bold="1"/);
-  assert.doesNotMatch(hook[0], /-e"/, "the hook has no key word");
+test("the hook is no longer a feature: a clip carrying one still gets no hook title (Liam, 6 Dec: never worked, removed)", () => {
+  const xml = buildFcpxml({ eventName: "Raw", clips: [{ ...clip(), ...({ hook: HOOK } as object), captionWords: words("hello there friend how are you") }], project: { ...PROJECT, captionStyle: CAPTION_STYLE } });
+  assert.doesNotMatch(xml, /Why he left/);
+  assert.doesNotMatch(xml, /backgroundColor/);
 });
 
-test("negative control: no hook means no hook title, and no caption style means none either", () => {
-  const plain = buildFcpxml({ eventName: "Raw", clips: [{ ...clip(), captionWords: words("hello there friend") }], project: { ...PROJECT, captionStyle: CAPTION_STYLE } });
-  assert.doesNotMatch(plain, /backgroundColor/);
-  const noStyle = buildFcpxml({ eventName: "Raw", clips: [{ ...clip(), hook: HOOK }], project: { ...PROJECT } });
-  assert.doesNotMatch(noStyle, /Why he left/);
-});
-
-test("a hook on a cut clip sits on the first piece, from that piece's own start", () => {
-  const xml = buildFcpxml({ eventName: "Raw", clips: [scripted({ hook: HOOK })], project: { ...PROJECT, captionStyle: CAPTION_STYLE } });
-  assert.equal((xml.match(/Why he left it all behind/g) ?? []).length, 1);
-  const piece0 = /<asset-clip ref="a1" offset="0s"[\s\S]*?<\/asset-clip>/.exec(xml.slice(xml.indexOf("<spine>")))?.[0] ?? "";
-  assert.ok(piece0.includes(HOOK), "on the first piece");
-});
-
-test("a hook with a short clip never runs past the clip", () => {
-  const xml = buildFcpxml({ eventName: "Raw", clips: [scripted({ hook: HOOK, keptRanges: [{ start: 0, end: 2 }] })], project: { ...PROJECT, captionStyle: CAPTION_STYLE } });
-  const hook = titlesOf(xml).find((t) => t.includes(HOOK)) ?? "";
-  assert.match(hook, /duration="60\/30s"|duration="2s"/);
-});
-
-test("hook, key words and speaker colours validate against the DTD in every arrangement", { skip: !hasXmllint }, () => {
+test("key words and speaker colours validate against the DTD in every arrangement", { skip: !hasXmllint }, () => {
   const looks = [undefined, parseLook(sampleExport({ version: "1.10" })), parseLook(sampleExport({ version: "1.10", clipChildren: REAL_LOOK_CHILDREN }))];
   let n = 0;
-  for (const look of looks) for (const ranges of [SCRIPT_RANGES, [{ start: 0, end: 5 }], undefined]) for (const hook of [HOOK, "Tom & Jerry <3 \"quotes\""]) for (const speakers of [SPEAKERS, undefined]) for (const maxWords of [1, 3]) for (const zooms of [true, false]) {
+  for (const look of looks) for (const ranges of [SCRIPT_RANGES, [{ start: 0, end: 5 }], undefined]) for (const speakers of [SPEAKERS, undefined]) for (const maxWords of [1, 3]) for (const zooms of [true, false]) {
     const xml = buildFcpxml({
       eventName: "Raw",
-      clips: [{ ...clip(), captionWords: PAUSE_WORDS, hook, ...(speakers ? { speakers } : {}), ...(ranges ? { keptRanges: ranges } : {}) }],
+      clips: [{ ...clip(), captionWords: PAUSE_WORDS, ...(speakers ? { speakers } : {}), ...(ranges ? { keptRanges: ranges } : {}) }],
       project: { ...PROJECT, ...(look ? { look } : {}), captionStyle: CAPTION_STYLE, captionMaxWords: maxWords, pauseSetting: "natural", zooms },
     });
     const err = validate(xml.replace(/<fcpxml version="[\d.]+">/, '<fcpxml version="1.10">'));
-    assert.equal(err, "", `look=${!!look} ranges=${JSON.stringify(ranges)} hook=${hook} speakers=${!!speakers} words=${maxWords} zooms=${zooms}\n${err}`);
+    assert.equal(err, "", `look=${!!look} ranges=${JSON.stringify(ranges)} speakers=${!!speakers} words=${maxWords} zooms=${zooms}\n${err}`);
     n++;
   }
-  assert.equal(n, 3 * 3 * 2 * 2 * 2 * 2);
+  assert.equal(n, 3 * 3 * 2 * 2 * 2);
 });
 
 test("the DTD check can fail on these titles (mutation guard: a bad bold value is rejected)", { skip: !hasXmllint }, () => {
-  const xml = buildFcpxml({ eventName: "Raw", clips: [{ ...clip(), hook: HOOK, captionWords: words("hello there friend") }], project: { ...PROJECT, captionStyle: CAPTION_STYLE } });
+  const xml = buildFcpxml({ eventName: "Raw", clips: [{ ...clip(), captionWords: words("hello there friend") }], project: { ...PROJECT, captionStyle: CAPTION_STYLE } });
   assert.notEqual(validate(xml.replace(/<fcpxml version="[\d.]+">/, '<fcpxml version="1.10">').replace('bold="1"', 'bold="yes"')), "");
 });
 

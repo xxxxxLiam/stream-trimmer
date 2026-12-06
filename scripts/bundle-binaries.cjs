@@ -405,7 +405,8 @@ async function bundleWhisperCli() {
   res = spawnSync("cmake", whisperCmakeArgs(), { cwd: cloneDir, stdio: "inherit" });
   if (res.status !== 0) throw new Error(`cmake configure failed for whisper.cpp (${res.status})`);
 
-  const buildArgs = ["--build", "build", "--config", "Release", "--target", "whisper-cli"];
+  // whisper-vad-speech-segments (the Silero voice detector) is built in the same pass: the cuts follow real voice with it.
+  const buildArgs = ["--build", "build", "--config", "Release", "--target", "whisper-cli", "whisper-vad-speech-segments"];
   // -j is a separate flag on every cmake version this project targets; nproc isn't available on
   // Windows, where cmake's own default parallelism is used instead.
   if (platform !== "win32") {
@@ -437,6 +438,22 @@ async function bundleWhisperCli() {
     /* windows */
   }
   assertPlatformExecutable(dst, "whisper-cli");
+
+  // Optional companion: if it is missing the app falls back to loudness-based silence, so never fail the build for it.
+  const vadName = platform === "win32" ? "whisper-vad-speech-segments.exe" : "whisper-vad-speech-segments";
+  const vadBuilt = [path.join(cloneDir, "build", "bin", vadName), path.join(cloneDir, "build", "bin", "Release", vadName)].find((p) => fs.existsSync(p));
+  if (vadBuilt) {
+    const vadDst = path.join(outDir, vadName);
+    fs.copyFileSync(vadBuilt, vadDst);
+    try {
+      fs.chmodSync(vadDst, 0o755);
+    } catch {
+      /* windows */
+    }
+    console.log(`[bundle-binaries] whisper-vad-speech-segments -> ${vadDst}`);
+  } else {
+    console.warn("[bundle-binaries] whisper-vad-speech-segments was not built; voice-only gap detection will use loudness instead.");
+  }
 
   // Carried from the clone, not re-typed here — this is whisper.cpp's own MIT LICENSE file, not a
   // THIRD-PARTY-NOTICES.md entry (that file is auto-generated from bundled JS license banners

@@ -7,12 +7,13 @@
  *   and full JSON output, and parses the result with whisperJson.ts. Never silent: throws a
  *   plain-words error when whisper-cli or its model is missing, or when the run fails.
  */
+import { execFile } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { childEnv, resolveFfmpegPathNow, resolveWhisperCliPathNow, resolveWhisperModelPathsNow } from "../binaries";
+import { childEnv, resolveFfmpegPathNow, resolveWhisperCliPathNow, resolveWhisperModelPathsNow, resolveWhisperVadBinPathNow } from "../binaries";
 import { rememberChild } from "../childRegistry";
-import { runProcess } from "../segments";
-import { parseSilenceSpans, snapWordsToSilence, type SilenceSpan } from "../../../../../common/utils/silenceSnap";
+import { probeDurationSec, runProcess } from "../segments";
+import { parseSilenceSpans, parseVadSpeechSpans, silencesFromSpeech, snapWordsToSilence, type SilenceSpan } from "../../../../../common/utils/silenceSnap";
 import { parseWhisperWords, type TimedWord, type WhisperJsonOutput } from "./whisperJson";
 
 function extractAudioArgs(source: string, outWav: string): string[] {
@@ -40,7 +41,22 @@ export function whisperArgs(wavPath: string, outBase: string, modelPath: string,
 }
 
 /** Where the audio is truly quiet (ffmpeg silencedetect on the 16 kHz wav); empty on any failure, never throws. */
-export async function detectSilences(wavPath: string): Promise<SilenceSpan[]> {
+export async function detectSilences(wavPath: string, vad?: { bin: string; model: string } | null): Promise<SilenceSpan[]> {
+  // Preferred: where a VOICE is speaking (Silero), so room noise and breaths count as quiet. Any failure falls
+  // through to plain loudness below.
+  if (vad) {
+    try {
+      const stdout = await new Promise<string>((resolve, reject) => {
+        execFile(vad.bin, ["-f", wavPath, "-vm", vad.model], { env: childEnv(), windowsHide: true, maxBuffer: 16 * 1024 * 1024 }, (err, out) => (err ? reject(err) : resolve(String(out))));
+      });
+      const ffmpegBin = resolveFfmpegPathNow();
+      const total = ffmpegBin ? probeDurationSec(ffmpegBin, wavPath) : undefined;
+      const speech = parseVadSpeechSpans(stdout, total);
+      if (speech.length > 0 && total !== undefined) return silencesFromSpeech(speech, total);
+    } catch {
+      /* fall through to loudness */
+    }
+  }
   try {
     const ffmpegBin = resolveFfmpegPathNow();
     if (!ffmpegBin) return [];
@@ -57,6 +73,8 @@ export interface WhisperDeps {
   whisperBin: string;
   modelPath: string;
   vadModelPath: string | null;
+  /** whisper.cpp's voice-detect tool; when present the cuts follow real voice, else plain loudness. */
+  vadBin?: string | null;
   /** A multilingual model (large-v3-turbo): language is detected, not forced to English. */
   multilingual?: boolean;
 }
@@ -66,7 +84,7 @@ export function defaultDeps(): WhisperDeps | null {
   const whisperBin = resolveWhisperCliPathNow();
   const { model, vad } = resolveWhisperModelPathsNow();
   if (!whisperBin || !model) return null;
-  return { whisperBin, modelPath: model, vadModelPath: vad };
+  return { whisperBin, modelPath: model, vadModelPath: vad, vadBin: resolveWhisperVadBinPathNow() };
 }
 
 /**
@@ -99,7 +117,7 @@ export async function runWhisperOnVideo(videoPath: string, workDir: string, deps
     }
     const json = JSON.parse(fs.readFileSync(jsonPath, "utf8")) as WhisperJsonOutput;
     // Whisper stretches words across the quiet around them: put each word's time on the real speech.
-    return snapWordsToSilence(parseWhisperWords(json), await detectSilences(wavPath));
+    return snapWordsToSilence(parseWhisperWords(json), await detectSilences(wavPath, deps.vadBin && deps.vadModelPath ? { bin: deps.vadBin, model: deps.vadModelPath } : null));
   } finally {
     for (const f of [wavPath, `${outBase}.json`]) {
       try {
