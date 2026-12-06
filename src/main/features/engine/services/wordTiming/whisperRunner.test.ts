@@ -59,3 +59,29 @@ test("a multilingual model detects the language and has no English-only --dtw pr
   assert.equal(base.includes("-l"), false, "the base model is English only");
   assert.deepEqual(base.slice(base.indexOf("--dtw"), base.indexOf("--dtw") + 2), ["--dtw", "base.en"]);
 });
+
+test("detectSilences asks the voice detector when one is bundled, and falls back to loudness when it fails", async (t) => {
+  const { detectSilences } = await import("./whisperRunner");
+  const { resolveFfmpegPathNow } = await import("../binaries");
+  if (!resolveFfmpegPathNow()) return t.skip("no ffmpeg here");
+  const dir = mkdtempSync(path.join(tmpdir(), "vad-"));
+  try {
+    const fixture = path.resolve(process.cwd(), "audit/fixtures/fixture.mp4");
+    const wav = path.join(dir, "a.wav");
+    const { extractAudioWav } = await import("./whisperRunner");
+    await extractAudioWav(fixture, wav);
+    const fake = path.join(dir, "vad.cjs");
+    fs.writeFileSync(fake, '#!/usr/bin/env node\nconsole.log("Speech segment 0: start = 100.00, end = 200.00");\n');
+    fs.chmodSync(fake, 0o755);
+    const spans = await detectSilences(wav, { bin: fake, model: "m" });
+    assert.deepEqual(spans[0], { start: 0, end: 1 }, "quiet before the one voice span");
+    assert.ok(spans.length >= 2 && spans[1].start === 2, "and after it");
+    const broken = path.join(dir, "broken.cjs");
+    fs.writeFileSync(broken, "#!/usr/bin/env node\nprocess.exit(3);\n");
+    fs.chmodSync(broken, 0o755);
+    const fallback = await detectSilences(wav, { bin: broken, model: "m" });
+    assert.ok(Array.isArray(fallback), "a failing detector falls back, never throws");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
