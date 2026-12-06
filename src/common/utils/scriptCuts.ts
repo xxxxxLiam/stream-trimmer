@@ -11,7 +11,7 @@
  *   A section under 90% matched is never guessed: it keeps its whole span with normal pause cuts
  *   and is reported in `sectionsSkipped`. Pure: no I/O, used by main and renderer.
  */
-import { padFor, PAUSE_THRESHOLDS, pauseCutRanges, type PauseSetting, type TimeRange } from "./pauseCuts";
+import { padFor, PAUSE_THRESHOLDS, MIN_PIECE_SECONDS, pauseCutRanges, type PauseSetting, type TimeRange } from "./pauseCuts";
 
 export interface TimedWord {
   text: string;
@@ -216,7 +216,7 @@ function mergeRanges(ranges: TimeRange[]): TimeRange[] {
   return out;
 }
 
-export function scriptCuts(sections: readonly ScriptSection[], whisperWords: readonly TimedWord[], pauseSetting: PauseSetting = "off"): ScriptCutResult {
+export function scriptCuts(sections: readonly ScriptSection[], whisperWords: readonly TimedWord[], pauseSetting: PauseSetting = "off", minPieceSeconds: number = MIN_PIECE_SECONDS): ScriptCutResult {
   const kept: TimeRange[] = [];
   const words: TimedWord[] = [];
   const unmatched: { text: string; at: number }[] = [];
@@ -229,13 +229,13 @@ export function scriptCuts(sections: readonly ScriptSection[], whisperWords: rea
     const scriptWords = section.script.split(/\s+/).filter((w) => tokensOf(w).length > 0);
     // A section with no script (a mixed clip) is kept as marked, with normal pause cuts; it is not a miss.
     if (!section.script.trim()) {
-      kept.push(...pauseCutRanges(heardWords, pauseSetting, span));
+      kept.push(...pauseCutRanges(heardWords, pauseSetting, span, minPieceSeconds));
       words.push(...heardWords.map((w) => ({ ...w })));
       return;
     }
     const skip = (matched: number) => {
       sectionsSkipped.push({ index, matched });
-      kept.push(...pauseCutRanges(heardWords, pauseSetting, span));
+      kept.push(...pauseCutRanges(heardWords, pauseSetting, span, minPieceSeconds));
       words.push(...heardWords.map((w) => ({ ...w })));
     };
     if (scriptWords.length === 0) return skip(0);
