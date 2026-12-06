@@ -104,3 +104,33 @@ test("zoomsOn and verticalOn are stored per campaign only when true, and an unto
   const off = normalizeCampaigns([{ ...back[0], zoomsOn: false, verticalOn: "yes" }]);
   assert.deepEqual([off[0].zoomsOn, off[0].verticalOn], [undefined, undefined]);
 });
+
+test("the master switch: on shows the whole page, off shows only the switch; no switch is drawn unless the page is given one", () => {
+  assert.doesNotMatch(html({}), /Turn off to send clips untouched/, "without onEnabled there is no master row");
+  const on = html({ enabled: true, onEnabled: noop });
+  assert.match(on, /Auto-edit/);
+  assert.match(on, /Cut pauses/);
+  assert.equal((on.match(/role="switch" aria-checked="true"/g) ?? []).length, 1);
+  const off = html({ enabled: false, onEnabled: noop, pause: "tight", captions: true, zooms: true, vertical: true });
+  assert.match(off, /role="switch" aria-checked="false"/);
+  assert.match(off, /Off: your clips are sent as they are/);
+  assert.doesNotMatch(off, /Cut pauses|Zooms|Vertical 9:16|Captions/);
+});
+
+test("the master switch is stored only when off, keeps the toggles underneath, and the summary says Off", () => {
+  assert.equal(autoEditSummary({ pauseSetting: "tight", captionsOn: true, autoEditOff: true }), "Off");
+  assert.equal(autoEditSummary({ pauseSetting: "tight", captionsOn: true }), "Tight pauses · Captions");
+  const made = createCampaign([], { name: "Acme" });
+  const id = made.campaign.id;
+  const off = updateCampaign(updateCampaign(made.campaigns, id, { pauseSetting: "tight", captionsOn: true }), id, { autoEditOff: true });
+  const stored = normalizeCampaigns(JSON.parse(JSON.stringify(off)))[0];
+  assert.equal(stored.autoEditOff, true);
+  assert.equal(stored.pauseSetting, "tight", "the toggles keep their values");
+  const back = normalizeCampaigns(JSON.parse(JSON.stringify(updateCampaign(off, id, { autoEditOff: undefined }))))[0];
+  assert.equal("autoEditOff" in back, false, "back on stores nothing");
+});
+
+test("the drawer wires the master switch to the campaign", () => {
+  const src = readFileSync(join(process.cwd(), "src/renderer/src/features/settings/components/SettingsDrawer.tsx"), "utf8");
+  assert.match(src, /onEnabled=\{\(\) => c\.campaigns\.update\(campaign\.id, \{ autoEditOff: campaign\.autoEditOff === true \? undefined : true \}\)\}/);
+});

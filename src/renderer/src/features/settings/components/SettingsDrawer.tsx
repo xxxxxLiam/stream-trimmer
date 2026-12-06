@@ -158,6 +158,8 @@ export default function SettingsDrawer({ open, onClose, startAt, tracks, editor,
     body = (
       <SettingsAutoEdit
         campaignName={campaign.name}
+        enabled={campaign.autoEditOff !== true}
+        onEnabled={() => c.campaigns.update(campaign.id, { autoEditOff: campaign.autoEditOff === true ? undefined : true })}
         pause={campaign.pauseSetting ?? "off"}
         captions={campaign.captionsOn === true}
         zooms={campaign.zoomsOn === true}

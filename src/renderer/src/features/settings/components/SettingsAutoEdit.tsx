@@ -11,6 +11,9 @@ import type { PauseSetting } from "../../../shared/utils/pauseCuts";
 
 export type SettingsAutoEditProps = {
   campaignName: string;
+  /** The master switch: off hides everything below and turns Auto-edit off completely for this campaign. */
+  enabled?: boolean;
+  onEnabled?: () => void;
   pause: PauseSetting;
   captions: boolean;
   zooms: boolean;
@@ -38,6 +41,13 @@ export default function SettingsAutoEdit(p: SettingsAutoEditProps) {
     <>
       <DrawerHeader closeName="Settings" title="Auto-edit" back={p.campaignName} onBack={p.onBack} onClose={p.onClose} />
       <div className={drawerBody}>
+        {p.onEnabled ? (
+          <div className="border-b border-hairline">
+            <SwitchRow label="Auto-edit" hint={p.enabled === false ? "Off: your clips are sent as they are, with no cuts, captions or zooms" : "Turn off to send clips untouched"} on={p.enabled !== false} onFlip={p.onEnabled} />
+          </div>
+        ) : null}
+        {p.enabled === false ? null : (
+          <>
         <div className="flex flex-col gap-[8px] border-b border-hairline py-[12px]">
           <span id="autoedit-pauses-label" className="text-body leading-[normal]">Cut pauses</span>
           <div role="radiogroup" aria-labelledby="autoedit-pauses-label" className="flex gap-[8px]">
@@ -79,6 +89,8 @@ export default function SettingsAutoEdit(p: SettingsAutoEditProps) {
           <SwitchRow label="Zooms" hint="A punch-in at the start of a sentence" on={p.zooms} onFlip={p.onZooms} />
         </div>
         <SwitchRow label="Vertical 9:16" hint="Follows the speaker" on={p.vertical} onFlip={p.onVertical} />
+          </>
+        )}
       </div>
     </>
   );
