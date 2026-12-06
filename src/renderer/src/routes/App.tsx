@@ -316,6 +316,7 @@ function Layout({ active }: { active: boolean }) {
     folders,
     update,
     recordUse,
+    forgetUse,
     pickClipsDir,
     pickDataDir,
   } = useCampaign();
@@ -561,6 +562,8 @@ function Layout({ active }: { active: boolean }) {
       const moment = cutCampaignId ? matchingMoment(clipsFor(bankStore.get(), cutCampaignId, videoId), segments) : undefined;
       const groupId = moment?.id ?? name;
       setMakingClipId(moment?.id ?? null);
+      // Liam 6 Dec: the range reads as clipped (light, the rest dark) from the moment Clip is pressed; a cancel or a failure takes it back.
+      if (cutCampaignId) recordUse(videoId, segments, groupId, cutCampaignId);
       // Saved while it runs, so a quit or crash mid-cut does not lose the range the marks no longer hold (a waiting
       // moment is already in the bank).
       if (cutCampaignId && !moment) saveInFlightCut({ campaignId: cutCampaignId, videoId, name, segments });
@@ -577,22 +580,20 @@ function Layout({ active }: { active: boolean }) {
           const autoEdit = autoEditFor(toCut, plan.language, freshTranscript);
           const ok = await download({ segments: toCut, clipId: fileName, audioLanguage: plan.language, autoEdit });
           if (!ok) break;
-          if (!madeAny && cutCampaignId) {
-            recordUse(videoId, segments, groupId, cutCampaignId);
-            if (moment) bankStore.markCut(cutCampaignId, videoId, moment.id);
-          }
+          if (!madeAny && cutCampaignId && moment) bankStore.markCut(cutCampaignId, videoId, moment.id);
           madeAny = true;
           const saved = recordSaved(fileName, undefined, segments, undefined, groupId, made[0]?.id, plan.language, Boolean(autoEdit), toCut, verticalFor(plan.language), freshTranscript);
           if (saved) made.push(saved);
         }
       } finally {
         clearInFlightCut();
+        if (!madeAny && cutCampaignId) forgetUse(videoId, groupId, cutCampaignId);
         handOff(made, startSettings);
         setMakingName(null);
         setMakingClipId(null);
       }
     },
-    [videoId, campaign, info?.title, downloads, duration, download, recordUse, recordSaved, handOff, autoEditFor, verticalFor, needsFreshTranscript, getTranscript, transcript],
+    [videoId, campaign, info?.title, downloads, duration, download, recordUse, forgetUse, recordSaved, handOff, autoEditFor, verticalFor, needsFreshTranscript, getTranscript, transcript],
   );
   // Clips are made one after another. Pressing Clip hands the marked sections over and clears them at
   // once, so the next clip can be marked while this one is making (a failed clip has its own Retry).
@@ -600,6 +601,7 @@ function Layout({ active }: { active: boolean }) {
   // A cut that was cut off by a quit or a crash: its range comes back as a waiting moment, name kept.
   useEffect(() => {
     const cut = takeInterruptedCut();
+    if (cut) forgetUse(cut.videoId, cut.name, cut.campaignId);
     if (cut) bankStore.importClips(cut.campaignId, cut.videoId, [{ line: 1, id: null, label: cut.name, segments: cut.segments }]);
   }, []);
   const cutMarked = (segs: Segment[]) => {
@@ -621,6 +623,8 @@ function Layout({ active }: { active: boolean }) {
       // The Making row names the clip in hand, and it is out of Waiting only while this runs (a stop puts it back).
       setMakingName(baseId);
       setMakingClipId(clip.id);
+      const usedCampaign = campaign?.id;
+      if (usedCampaign && videoId) recordUse(videoId, clip.segments, clip.id, usedCampaign);
       // Same wait as cutClip: a moment made the instant its transcript's word timing finishes loading
       // must not lose its auto-edit to the race.
       const freshTranscript = needsFreshTranscript() ? (await getTranscript()).lines : transcript;
@@ -639,13 +643,14 @@ function Layout({ active }: { active: boolean }) {
           if (saved) made.push(saved);
         }
       } finally {
+        if (!madeAny && usedCampaign && videoId) forgetUse(videoId, clip.id, usedCampaign);
         handOff(made, startSettings);
         setMakingName(null);
         setMakingClipId(null);
       }
       return madeAny;
     },
-    [download, recordSaved, handOff, campaign?.kind, autoEditFor, verticalFor, needsFreshTranscript, getTranscript, transcript, duration],
+    [download, videoId, campaign?.id, recordUse, forgetUse, recordSaved, handOff, campaign?.kind, autoEditFor, verticalFor, needsFreshTranscript, getTranscript, transcript, duration],
   );
   // The same line as Clip: a banked moment made while a clip is making waits its turn.
   const cutBanked = (clip: BankedClip, projectName?: string) => cutQueue.current.enqueue(() => cutBankedNow(clip, projectName));
