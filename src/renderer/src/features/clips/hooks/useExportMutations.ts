@@ -21,6 +21,7 @@ import { clipGroup, undoClip } from "../utils/undoClip";
 import { UNDO_SECONDS } from "../utils/exportRows";
 import { clipNameFor } from "../utils/cutNaming";
 import { createSerialQueue } from "../utils/serialQueue";
+import { holdSelection, restoreSelection } from "../utils/selectionHold";
 import { onMakeRequest } from "../../../shared/utils/makeRequest";
 import { setCutAttempt } from "../../../shared/utils/cutAttempt";
 import { withFinished, type ExportState } from "./useExportState";
@@ -33,6 +34,8 @@ export function useExportMutations(q: ReturnType<typeof useExportQueries>, s: Ex
   const { removeDownload, pickSaveDir, saveDir, info, cancelDownload, setStartText, setEndText, startText, endText } = useClipperContext();
   const stopped = useRef(false);
   const { campaignId, vid } = q;
+  const textsRef = useRef({ startText, endText });
+  textsRef.current = { startText, endText };
 
   // Nothing left on the timeline (Clip pressed, Esc, a click on empty timeline, the trash): no bank row stays selected.
   const timelineEmpty = seg.segments.length === 0 && startText.trim() === "" && endText.trim() === "";
@@ -73,8 +76,16 @@ export function useExportMutations(q: ReturnType<typeof useExportQueries>, s: Ex
         s.setNotice("");
         stopped.current = false;
         clearAfterCuttingOutcome(); // the last clip's handoff answer is old news once the next one starts
+        // Liam 6 Dec: the selection clears the moment Clip starts (not when it ends), so it shows the clip is being
+        // made; a cancel or a failure puts it back exactly as it was.
+        const held = holdSelection(seg.store, clip.id, { ...textsRef.current, setStartText, setEndText });
+        const putBack = () => {
+          if (!held) return;
+          if (restoreSelection(seg.store, held, { setStartText, setEndText })) s.setSelectedId(clip.id);
+        };
         try {
           const ok = await cutBanked(clip, name);
+          if (!ok) putBack();
           if (ok) {
             finishBankedCut({ campaignId, videoId: vid, clipId: clip.id, markCut: bankStore.markCut, recordUse });
             // Liam 26 Nov: a clip that has been made is no longer the selection. If it is the one on the timeline, the
@@ -92,6 +103,7 @@ export function useExportMutations(q: ReturnType<typeof useExportQueries>, s: Ex
             }
           } else if (!stopped.current) s.setNotice(`${name} was not made. It is still waiting.`);
         } catch {
+          putBack();
           if (!stopped.current) s.setNotice(`${name} was not made. It is still waiting.`);
         }
       };

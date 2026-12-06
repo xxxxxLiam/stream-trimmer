@@ -23,7 +23,7 @@ import WaitingRow from "./WaitingRow";
 import PillSearch from "../../../shared/components/PillSearch";
 import SortFilterPanel from "./SortFilterPanel";
 import { DEFAULT_VIEW, SORT_LABELS, applyView, type BankView } from "../utils/bankView";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { claimLiveHost, releaseLiveHost, useLiveHost } from "../utils/liveRowsHost";
 import { IconRemove } from "../../../shared/components/rowIcons";
@@ -56,6 +56,12 @@ export default function ExportPanel() {
     exitSelectMoments();
   };
 
+  // Liam 6 Dec: a clip starting is seen, not hidden below the fold of a long bank.
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const makingName = c.making?.name;
+  useEffect(() => {
+    if (makingName && scrollRef.current) scrollRef.current.scrollTop = 0;
+  }, [makingName]);
   const hostRef = useRef<HTMLDivElement | null>(null);
   const liveHost = useLiveHost();
   useLayoutEffect(() => {
@@ -100,7 +106,7 @@ export default function ExportPanel() {
   );
 
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto" id="help-anchor-clips-tabs">
+    <div ref={scrollRef} className="relative flex min-h-0 flex-1 flex-col overflow-y-auto" id="help-anchor-clips-tabs">
       {pick.on ? (
         <div id="ui-select-moments" className="flex h-[45px] flex-none items-center gap-[8px] border-b border-hairline px-[14px] text-body">
           <button
