@@ -57,3 +57,31 @@ export function parseSilenceSpans(stderr: string, totalSec?: number): SilenceSpa
   if (open !== null && totalSec !== undefined && totalSec > open) out.push({ start: open, end: totalSec });
   return out;
 }
+
+/**
+ * Parses whisper.cpp's `whisper-vad-speech-segments` output ("Speech segment 0: start = 1.20, end = 4.80") into the
+ * spans where a voice is speaking. The tool's own help says centiseconds; some builds print seconds, so when the
+ * numbers run well past the file's length they are taken as centiseconds. Empty if no segment line is found.
+ */
+export function parseVadSpeechSpans(stdout: string, totalSec?: number): SilenceSpan[] {
+  const raw: SilenceSpan[] = [];
+  for (const m of stdout.matchAll(/Speech segment \d+:\s*start\s*=\s*(-?[\d.]+),\s*end\s*=\s*(-?[\d.]+)/g)) {
+    raw.push({ start: Number(m[1]), end: Number(m[2]) });
+  }
+  const top = raw.reduce((max, r) => Math.max(max, r.end), 0);
+  const centi = totalSec !== undefined ? top > totalSec * 1.5 : top > 600;
+  return raw.map((r) => (centi ? { start: r.start / 100, end: r.end / 100 } : r)).filter((r) => r.end > r.start);
+}
+
+/** The quiet between the voice spans over [0, totalSec]: everything that is not someone speaking, background noise included. */
+export function silencesFromSpeech(speech: readonly SilenceSpan[], totalSec: number): SilenceSpan[] {
+  const sorted = [...speech].sort((a, b) => a.start - b.start);
+  const out: SilenceSpan[] = [];
+  let at = 0;
+  for (const s of sorted) {
+    if (s.start > at) out.push({ start: at, end: Math.min(s.start, totalSec) });
+    at = Math.max(at, s.end);
+  }
+  if (at < totalSec) out.push({ start: at, end: totalSec });
+  return out.filter((r) => r.end > r.start);
+}

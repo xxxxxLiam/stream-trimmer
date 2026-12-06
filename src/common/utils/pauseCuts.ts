@@ -45,7 +45,7 @@ export const PAD_SECONDS = 0.1;
  * becomes a cut when it is at least the threshold AND still leaves something after both 0.1s pads
  * are taken out of it — otherwise the gap is left alone rather than make a zero-length or negative cut.
  */
-export function pauseCutRanges(words: readonly { start: number; end: number }[], setting: PauseSetting, range: TimeRange): TimeRange[] {
+export function pauseCutRanges(words: readonly { start: number; end: number }[], setting: PauseSetting, range: TimeRange, minPieceSeconds = 0): TimeRange[] {
   if (setting === "off" || words.length === 0) return [range];
   const threshold = PAUSE_THRESHOLDS[setting];
   const pad = padFor(setting);
@@ -64,5 +64,37 @@ export function pauseCutRanges(words: readonly { start: number; end: number }[],
     segmentStart = cutEnd;
   }
   if (range.end > segmentStart) out.push({ start: segmentStart, end: range.end });
-  return out;
+  return minPieceSeconds > 0 ? mergeShortPieces(out, minPieceSeconds) : out;
+}
+
+/**
+ * No kept piece is shorter than this (Liam, 6 Dec: Tight chopped a 101 s clip into 85 pieces, 29 of them under half
+ * a second; his own edit's pieces run 1 to 2 s). A piece below it is joined to a neighbour by putting back the
+ * pause between them.
+ */
+export const MIN_PIECE_SECONDS = 1;
+
+/**
+ * Joins every piece shorter than `minSeconds` to the neighbour across the smaller pause, so the longest pauses are
+ * the ones that stay cut. Shortest piece first, repeated until none is short. A lone piece is left as it is.
+ */
+export function mergeShortPieces(pieces: readonly TimeRange[], minSeconds: number): TimeRange[] {
+  const out = pieces.map((p) => ({ ...p }));
+  for (;;) {
+    let shortest = -1;
+    for (let i = 0; i < out.length; i++) {
+      const len = out[i].end - out[i].start;
+      if (len < minSeconds && (shortest < 0 || len < out[shortest].end - out[shortest].start)) shortest = i;
+    }
+    if (shortest < 0 || out.length < 2) return out;
+    const before = shortest > 0 ? out[shortest].start - out[shortest - 1].end : Infinity;
+    const after = shortest < out.length - 1 ? out[shortest + 1].start - out[shortest].end : Infinity;
+    if (before <= after) {
+      out[shortest - 1].end = out[shortest].end;
+      out.splice(shortest, 1);
+    } else {
+      out[shortest + 1].start = out[shortest].start;
+      out.splice(shortest, 1);
+    }
+  }
 }

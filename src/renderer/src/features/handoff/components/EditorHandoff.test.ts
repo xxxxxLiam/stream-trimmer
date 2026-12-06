@@ -725,7 +725,7 @@ test("script cuts: the campaign's Zooms switch still decides zooms on a scripted
   }
 });
 
-test("style extras: the speakers the face track found colour the captions, and a clip's hook becomes a white box over its first seconds", async () => {
+test("style extras: the speakers the face track found colour the captions (and a clip's hook no longer makes a box)", async () => {
   const H = await import("./EditorHandoff");
   const { DEFAULT_EDITOR_SETTINGS } = await import("../../../shared/utils/fcpxml");
   const w = (globalThis as any).window.electronAPI.editor;
@@ -743,8 +743,8 @@ test("style extras: the speakers the face track found colour the captions, and a
       const c = { ...ctx(["W-09"]), clips: [{ ...mk("W-09"), vertical: true, hook: "He gave up everything" }] };
       await H.runAfterCutting({ ...DEFAULT_EDITOR_SETTINGS, afterCutting: "finalcut" as const }, c);
       const xml = writes[0].contents;
-      assert.match(xml, /He gave up everything/, "the hook lands");
-      assert.match(xml, /backgroundColor="1 1 1 1"/);
+      assert.doesNotMatch(xml, /He gave up everything/, "the hook is removed from the export");
+      assert.doesNotMatch(xml, /backgroundColor="1 1 1 1"/);
       assert.equal(/fontColor="1 0\.55 0 1"/.test(xml), withSpeakers, "orange interviewer captions only when speakers were found");
     }
   } finally {

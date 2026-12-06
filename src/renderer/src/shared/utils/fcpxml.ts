@@ -19,8 +19,8 @@
 import type { Look } from "../../../../common/utils/fcpLook";
 import type { CaptionStyle } from "../../../../common/utils/captionLook";
 import { splitCaptions, type Caption, type CaptionWord } from "../../../../common/utils/captionSplit";
-import { colourFor, HOOK_BOX_COLOUR, HOOK_SECONDS, HOOK_TEXT_COLOUR, keyWordIndex, speakerAt, withCaptionRuns, type SpeakerSpan } from "../../../../common/utils/captionRuns";
-import { pauseCutRanges, type PauseSetting } from "./pauseCuts";
+import { colourFor, keyWordIndex, speakerAt, withCaptionRuns, type SpeakerSpan } from "../../../../common/utils/captionRuns";
+import { MIN_PIECE_SECONDS, pauseCutRanges, type PauseSetting } from "./pauseCuts";
 import { punchInZooms, type ZoomKeyframe } from "./autoZooms";
 
 /**
@@ -640,22 +640,6 @@ function captionTitleXml(style: CaptionStyle, caption: Caption, fps: Rational, u
   );
 }
 
-/**
- * The hook box: the same title effect as the captions, one lane above them, black bold text on a white
- * box, up for HOOK_SECONDS from `offsetFrames`. `offset` is in the parent clip's own time.
- */
-function hookTitleXml(style: CaptionStyle, text: string, offset: string, durFrames: number, fps: Rational, uniqueId: string): string {
-  const lane = Number(style.lane || "1");
-  const name = attrText(`Hook - ${captionEffectName(style.effect)}`);
-  const roleAttr = style.role ? ` role="${attrText(style.role)}"` : "";
-  return (
-    `              <title ref="cfx1" lane="${Number.isFinite(lane) ? lane + 1 : 2}" offset="${offset}" ` +
-    `name="${name}" start="3600s" duration="${formatTime(Math.max(1, durFrames), fps)}"${roleAttr}>\n` +
-    `${withCaptionText(style.title, text, uniqueId, { attrs: { fontColor: HOOK_TEXT_COLOUR, backgroundColor: HOOK_BOX_COLOUR, bold: "1" } })}` +
-    `              </title>`
-  );
-}
-
 /** Newlines inside an attribute would be normalised away by XML; use a space. */
 function attrText(text: string): string {
   return xmlEscape(noEmDash(text).replace(/\s+/g, " ").trim());
@@ -757,8 +741,6 @@ export interface FcpClip {
   markers?: { at: number; text: string }[];
   /** Who speaks when, on this file's own timeline (interviewer orange, guest white); absent when not known. */
   speakers?: SpeakerSpan[];
-  /** The hook (import's hook column): shown in a white box over the first HOOK_SECONDS of the clip. */
-  hook?: string;
 }
 
 /** Clip name: the id plus its label, joined with a plain hyphen. */
@@ -829,6 +811,8 @@ export interface FcpxmlProject {
    * are only ever attached when there is no cut (see auto-edit-phase1 memory).
    */
   pauseSetting?: PauseSetting;
+  /** Shortest kept piece when pauses are cut (default MIN_PIECE_SECONDS); tests set 0 to see raw cut geometry. */
+  minPieceSeconds?: number;
   /** The campaign's Zooms switch: `false` leaves out the punch-in zoom on each cut; anything else keeps it. */
   zooms?: boolean;
   /** Event that will hold the projects. */
@@ -1190,7 +1174,7 @@ export function buildFcpxml(input: FcpxmlInput): string {
             .keptRanges!.map((r) => ({ start: Math.max(0, r.start), end: Math.min(assetSec, r.end) }))
             .filter((r) => r.end > r.start)
         : pauseOn && !hasDub && clip.captionWords?.length
-          ? pauseCutRanges(clip.captionWords, input.project.pauseSetting as PauseSetting, { start: 0, end: assetSec })
+          ? pauseCutRanges(clip.captionWords, input.project.pauseSetting as PauseSetting, { start: 0, end: assetSec }, input.project.minPieceSeconds ?? MIN_PIECE_SECONDS)
           : [{ start: 0, end: assetSec }];
       if (kept.length === 0) kept.push({ start: 0, end: assetSec });
       // A single kept range that is not the whole file (a script trim) is still a cut.
@@ -1213,8 +1197,6 @@ export function buildFcpxml(input: FcpxmlInput): string {
         const who = speakerAt(clip.speakers, (c.start + c.end) / 2);
         return who ? { ...c, speaker: who } : c;
       });
-      const hookText = input.project.captionStyle && !hasDub ? (clip.hook ?? "").replace(/\s+/g, " ").trim() : "";
-      if (hookText) captionStyleUsed = true;
       if (allCaptions.length > 0) captionStyleUsed = true;
       const dubLines = input.clips.flatMap((d, di) => {
         if (d.parentId !== clip.id) return [];
@@ -1240,17 +1222,16 @@ export function buildFcpxml(input: FcpxmlInput): string {
             ? Math.min(tl.width / m.width, tl.height / m.height) * lookScaleOf(lookClip)
             : Math.max(tl.width / m.width, tl.height / m.height)
           : 1;
+      const seqAttrs =
+        ` tcStart="0s" tcFormat="NDF"` +
+        (m.audioChannels ? ` audioLayout="${m.audioChannels === 1 ? "mono" : "stereo"}"` : "") +
+        (m.audioRate ? ` audioRate="${m.audioRate}"` : "");
       let spineClips: string;
       let sequenceDuration: string;
       if (!cutting) {
         const captionLines = allCaptions.map((c, i) =>
           captionTitleXml(input.project!.captionStyle as CaptionStyle, c, tl.fps, `cts-${assetId}-${i + 1}`),
         );
-        if (hookText) {
-          captionLines.push(
-            hookTitleXml(input.project.captionStyle as CaptionStyle, hookText, "0s", secondsToFrames(Math.min(HOOK_SECONDS, assetSec), tl.fps), tl.fps, `cts-${assetId}-hook`),
-          );
-        }
         sequenceDuration = tlDuration;
         const wholeMarkers = markerLines((at) => at, 0, assetSec, true);
         // No cut here, so there is no punch-in zoom (item 3 is "one zoom per cut") — but a vertical
@@ -1321,19 +1302,6 @@ export function buildFcpxml(input: FcpxmlInput): string {
                 `cts-${assetId}-${i + 1}-${ci + 1}`,
               ),
             );
-          if (hookText && i === 0) {
-            const outSec = kept.reduce((sum, k) => sum + (k.end - k.start), 0);
-            segCaptionLines.push(
-              hookTitleXml(
-                input.project!.captionStyle as CaptionStyle,
-                hookText,
-                formatTime(secondsToFrames(base, tl.fps), tl.fps),
-                secondsToFrames(Math.min(HOOK_SECONDS, outSec), tl.fps),
-                tl.fps,
-                `cts-${assetId}-hook`,
-              ),
-            );
-          }
           const segMarkers = markerLines((at) => at - r.start + base, r.start, r.end, i === kept.length - 1);
           const noteLine = i === 0 && projectNotes ? `\n              <note>${xmlEscape(noEmDash(projectNotes))}</note>` : "";
           const shift = base - r.start;
@@ -1366,13 +1334,20 @@ export function buildFcpxml(input: FcpxmlInput): string {
           );
         });
         sequenceDuration = formatTime(offsetFrames, tl.fps);
-        spineClips = pieces.join("\n");
+        // Liam's own workflow (6 Dec): the cut source becomes ONE compound clip holding every cut back to back (zooms,
+        // captions and markers inside it), and the project holds just that compound clip.
+        const cutsId = `comp-cuts-${assetId}`;
+        compoundMedia.push(
+          `    <media id="${cutsId}" name="${name} cuts">\n` +
+            `      <sequence format="${tlFormat}" duration="${sequenceDuration}"${seqAttrs}>\n` +
+            `        <spine>\n${pieces.join("\n")}\n        </spine>\n` +
+            `      </sequence>\n` +
+            `    </media>`,
+        );
+        spineClips = `            <ref-clip ref="${cutsId}" offset="0s" name="${name}" duration="${sequenceDuration}"/>`;
       }
 
-      const seq =
-        ` tcStart="0s" tcFormat="NDF"` +
-        (m.audioChannels ? ` audioLayout="${m.audioChannels === 1 ? "mono" : "stereo"}"` : "") +
-        (m.audioRate ? ` audioRate="${m.audioRate}"` : "");
+      const seq = seqAttrs;
       projectItems.push(
         [
           `      <project name="${attrText(projectNames[index])}">`,
@@ -1512,9 +1487,8 @@ export interface SessionClip {
   /** See `FcpClip.keptRanges` and `FcpClip.markers`. */
   keptRanges?: { start: number; end: number }[];
   markers?: { at: number; text: string }[];
-  /** See `FcpClip.speakers` and `FcpClip.hook`. */
+  /** See `FcpClip.speakers`. */
   speakers?: SpeakerSpan[];
-  hook?: string;
 }
 
 export interface SessionResult {

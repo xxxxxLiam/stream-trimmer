@@ -128,7 +128,7 @@ test("an unheard script word gets a marker at its spot, and the section is still
 
 test("under 90% matched: the section is not script-cut, it keeps its span with normal pause cuts", () => {
   const heard = said("something else entirely was said here today", 0, { 3: 1 });
-  const r = scriptCuts([{ spanStart: 0, spanEnd: 5, script: "the script nobody read out loud at all" }], heard, "natural");
+  const r = scriptCuts([{ spanStart: 0, spanEnd: 5, script: "the script nobody read out loud at all" }], heard, "natural", 0);
   assert.equal(r.sectionsSkipped.length, 1);
   assert.equal(r.keptRanges[0].start, 0);
   assert.equal(r.keptRanges[r.keptRanges.length - 1].end, 5);
@@ -149,7 +149,7 @@ test("a pad never reaches into a cut word right next to a kept one", () => {
 
 test("a section with no script is kept whole with normal pause cuts, and is not reported as skipped", () => {
   const heard = said("anything at all here", 0, { 2: 1 });
-  const r = scriptCuts([{ spanStart: 0, spanEnd: 5, script: "" }], heard, "natural");
+  const r = scriptCuts([{ spanStart: 0, spanEnd: 5, script: "" }], heard, "natural", 0);
   assert.deepEqual(r.sectionsSkipped, []);
   assert.equal(r.keptRanges[0].start, 0);
   assert.equal(r.keptRanges[r.keptRanges.length - 1].end, 5);
