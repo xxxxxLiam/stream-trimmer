@@ -1211,8 +1211,8 @@ test("an off-center crop keyframe becomes a position offset scaled by the fill f
     clips: [{ ...clip(), verticalCropKeyframes: [{ t: 0, x: 0.7, y: 0.5 }] }],
     project: PROJECT,
   });
-  // px = (0.5 - 0.7) * 1920 * (1920/1080) = -682.67; py = (0.5 - 0.5) * ... = 0.
-  assert.match(xml, /<keyframe time="0s" value="-682\.67 0"\/>/);
+  // px = (0.5 - 0.7) * 1920 * (1920/1080) = -682.67; py = 0. FCPXML's unit is 1% of the frame height (19.2 px here): -35.56.
+  assert.match(xml, /<keyframe time="0s" value="-35\.56 0"\/>/);
 });
 
 test("negative control: with no verticalCropKeyframes, there is no adjust-conform and no position param", () => {
@@ -1245,7 +1245,7 @@ test("crop keyframes are split per cut piece, in each asset-clip piece's own (so
   assert.ok(p1Transform, "the second piece carries its own sample (t=1.2)");
   // piece 1 is an asset-clip, so its local time is the source's; the position is held, written at the piece's own start
   const start = /<asset-clip ref="a1"[^>]*start="([^"]+)"/.exec(pieces[1][0])![1];
-  assert.match(p1Transform!, new RegExp(`<keyframe time="${start.replace(/\//, "\\/")}" value="-682\\.67 0"\\/>`));
+  assert.match(p1Transform!, new RegExp(`<keyframe time="${start.replace(/\//, "\\/")}" value="-35\\.56 0"\\/>`));
 });
 
 test("a face that only drifts inside a piece is held at one position; a real move (speaker switch) keeps its keyframes", () => {
@@ -1578,8 +1578,21 @@ test("with Liam's look (scale 3.5), a face off to the side is shifted by the loo
     clips: [{ ...clip({ media }), verticalCropKeyframes: [{ t: 0, x: 0.7, y: 0.5 }] }],
     project: { ...PROJECT, look: parseLook(sampleExport({ version: "1.10", clipChildren: REAL_LOOK_CHILDREN })) },
   });
-  assert.match(xml, /<keyframe time="0s" value="-756 0"\/>/);
+  // -756 px, written in FCPXML's unit (1% of the 1920 px frame height = 19.2 px): -39.375.
+  assert.match(xml, /<keyframe time="0s" value="-39\.3[78] 0"\/>/);
+  assert.ok(!/value="-756 0"/.test(xml), "never raw pixels");
   assert.ok(!/-682\.67/.test(xml));
+});
+
+test("5 Dec: position is written in FCPXML's own unit (1% of the frame height), as in Liam's hand-set Never Dependent edit", () => {
+  // His edit: 18.2292 = 350 px, 20.8333 = 400 px, 57.29 = 1100 px on a 1920 px high frame (all multiples of 50 px / 19.2).
+  // Raw pixels (the old output, -788 and the like) sit 19x too far: the picture leaves the frame and the viewer is black.
+  const xml = buildFcpxml({
+    eventName: "Raw",
+    clips: [{ ...clip(), verticalCropKeyframes: [{ t: 0, x: 0.5 - 350 / (1920 * (1920 / 1080)), y: 0.5 }] }],
+    project: PROJECT,
+  });
+  assert.match(xml, /<keyframe time="0s" value="18\.2[23] 0"\/>/);
 });
 
 test("lookScaleOf reads the look's scale and is 1 when there is none", async () => {

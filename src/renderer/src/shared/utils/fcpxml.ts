@@ -348,7 +348,10 @@ export const CROP_HOLD_SPREAD = 0.04;
  *
  * `adjust-conform type="fill"` (written alongside this) scales the source so it fills the
  * project's own frame in whichever dimension is otherwise short, by `fillScale`; `position` is
- * a pixel offset in that same filled, project-pixel space, measured from frame center.
+ * the offset in that same filled, project-pixel space, measured from frame center, written in
+ * FCPXML's own unit: 1% of the frame's height (Liam's hand-set positions in his Never Dependent
+ * edit are all multiples of 50 px / 19.2, e.g. 18.2292 = 350 px, 57.29 = 1100 px). Written in
+ * raw pixels it was 19x too far, so the picture left the frame and the viewer showed black.
  *
  * Sign convention — UNVERIFIED against a real Final Cut (macOS only, mac-test-list.md): moving
  * the crop window right/down means the clip's own CONTENT has to shift left/up to keep the
@@ -364,6 +367,8 @@ function positionParamXml(
   sourceHeight: number,
   fillScale: number,
   fps: Rational,
+  /** The project frame's height in pixels: FCPXML's position unit is 1% of it. */
+  frameHeight: number,
   timeBase = 0,
 ): string {
   const window = keyframes.filter((k) => k.t >= pieceStart && k.t < pieceEnd);
@@ -380,8 +385,10 @@ function positionParamXml(
   const points = inRange
     .map((k): [number, string] => {
       const frame = secondsToFrames(k.t - pieceStart + timeBase, fps);
-      const px = (0.5 - k.x) * sourceWidth * fillScale;
-      const py = (k.y - 0.5) * sourceHeight * fillScale;
+      // Pixels in the filled project space, then FCPXML's own unit: 1% of the frame's height (1080x1920: 19.2 px).
+      const unit = frameHeight / 100;
+      const px = ((0.5 - k.x) * sourceWidth * fillScale) / unit;
+      const py = ((k.y - 0.5) * sourceHeight * fillScale) / unit;
       return [frame, `${round2(px)} ${round2(py)}`];
     })
     .filter((p, i, arr) => i === 0 || p[0] !== arr[i - 1][0]);
@@ -1249,7 +1256,7 @@ export function buildFcpxml(input: FcpxmlInput): string {
         // No cut here, so there is no punch-in zoom (item 3 is "one zoom per cut") — but a vertical
         // crop pans continuously, cut or not, so it still needs the same one-adjust-transform-per-
         // clip escape into a compound clip when a look is also set (see the cutting branch below).
-        const positionParam = cropKeyframes.length > 0 ? positionParamXml(cropKeyframes, 0, assetSec, m.width, m.height, fillScale, tl.fps) : "";
+        const positionParam = cropKeyframes.length > 0 ? positionParamXml(cropKeyframes, 0, assetSec, m.width, m.height, fillScale, tl.fps, tl.height) : "";
         const transformBlock = transformXml(positionParam ? [positionParam] : [], Boolean(positionParam));
         if (positionParam && lookClip) {
           const mediaId = `comp-${assetId}-0`;
@@ -1331,7 +1338,7 @@ export function buildFcpxml(input: FcpxmlInput): string {
           const noteLine = i === 0 && projectNotes ? `\n              <note>${xmlEscape(noEmDash(projectNotes))}</note>` : "";
           const shift = base - r.start;
           const scaleParam = zoom ? scaleParamXml({ ...zoom, start: zoom.start + shift, end: zoom.end + shift }, r.end + shift, tl.fps) : "";
-          const positionParam = hasCrop ? positionParamXml(cropKeyframes, r.start, r.end, m.width, m.height, fillScale, tl.fps, base) : "";
+          const positionParam = hasCrop ? positionParamXml(cropKeyframes, r.start, r.end, m.width, m.height, fillScale, tl.fps, tl.height, base) : "";
           const transformBlock = transformXml([scaleParam, positionParam].filter(Boolean), Boolean(positionParam));
           if (isRef) {
             const mediaId = `comp-${assetId}-${i + 1}`;
