@@ -1242,6 +1242,10 @@ export function buildFcpxml(input: FcpxmlInput): string {
             ? Math.min(tl.width / m.width, tl.height / m.height) * lookScaleOf(lookClip)
             : Math.max(tl.width / m.width, tl.height / m.height)
           : 1;
+      const seqAttrs =
+        ` tcStart="0s" tcFormat="NDF"` +
+        (m.audioChannels ? ` audioLayout="${m.audioChannels === 1 ? "mono" : "stereo"}"` : "") +
+        (m.audioRate ? ` audioRate="${m.audioRate}"` : "");
       let spineClips: string;
       let sequenceDuration: string;
       if (!cutting) {
@@ -1368,13 +1372,20 @@ export function buildFcpxml(input: FcpxmlInput): string {
           );
         });
         sequenceDuration = formatTime(offsetFrames, tl.fps);
-        spineClips = pieces.join("\n");
+        // Liam's own workflow (6 Dec): the cut source becomes ONE compound clip holding every cut back to back (zooms,
+        // captions and markers inside it), and the project holds just that compound clip.
+        const cutsId = `comp-cuts-${assetId}`;
+        compoundMedia.push(
+          `    <media id="${cutsId}" name="${name} cuts">\n` +
+            `      <sequence format="${tlFormat}" duration="${sequenceDuration}"${seqAttrs}>\n` +
+            `        <spine>\n${pieces.join("\n")}\n        </spine>\n` +
+            `      </sequence>\n` +
+            `    </media>`,
+        );
+        spineClips = `            <ref-clip ref="${cutsId}" offset="0s" name="${name}" duration="${sequenceDuration}"/>`;
       }
 
-      const seq =
-        ` tcStart="0s" tcFormat="NDF"` +
-        (m.audioChannels ? ` audioLayout="${m.audioChannels === 1 ? "mono" : "stereo"}"` : "") +
-        (m.audioRate ? ` audioRate="${m.audioRate}"` : "");
+      const seq = seqAttrs;
       projectItems.push(
         [
           `      <project name="${attrText(projectNames[index])}">`,

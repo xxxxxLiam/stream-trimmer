@@ -1000,7 +1000,7 @@ test("the punch-in is a calm held scale: pieces before the hold are wide, the th
     clips: [{ ...clip(), captionWords: ZOOM_WORDS }],
     project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural", minPieceSeconds: 0 },
   });
-  const pieces = [...xml.matchAll(/<asset-clip ref="a1"[\s\S]*?<\/asset-clip>|<asset-clip ref="a1"[^>]*\/>/g)].slice(1);
+  const pieces = [...xml.matchAll(/<asset-clip ref="a1"[\s\S]*?<\/asset-clip>|<asset-clip ref="a1"[^>]*\/>/g)].slice(0, -1);
   assert.equal(pieces.length, 4);
   for (const wide of pieces.slice(0, 2)) assert.doesNotMatch(wide[0], /<adjust-transform\b/, "no zoom before the hold has passed");
   const [transform] = pieces[2][0].match(/<adjust-transform\b[\s\S]*?<\/adjust-transform>/) ?? [];
@@ -1235,7 +1235,7 @@ test("crop keyframes are split per cut piece, in each asset-clip piece's own (so
     ],
     project: { ...PROJECT, pauseSetting: "natural", minPieceSeconds: 0 },
   });
-  const pieces = [...xml.matchAll(/<asset-clip ref="a1"[\s\S]*?<\/asset-clip>|<asset-clip ref="a1"[^>]*\/>/g)].slice(1);
+  const pieces = [...xml.matchAll(/<asset-clip ref="a1"[\s\S]*?<\/asset-clip>|<asset-clip ref="a1"[^>]*\/>/g)].slice(0, -1);
   assert.equal(pieces.length, 2);
   const fps = { num: 30, den: 1 };
   const [p0Transform] = pieces[0][0].match(/<adjust-transform\b[\s\S]*?<\/adjust-transform>/) ?? [];
@@ -1257,7 +1257,7 @@ test("a face that only drifts inside a piece is held at one position; a real mov
       clips: [{ ...clip(), captionWords: PAUSE_WORDS, verticalCropKeyframes: cropKeys }],
       project: { ...PROJECT, pauseSetting: "natural", minPieceSeconds: 0 },
     });
-    const piece = [...xml.matchAll(/<asset-clip ref="a1"[\s\S]*?<\/asset-clip>/g)].slice(1)[1][0];
+    const piece = [...xml.matchAll(/<asset-clip ref="a1"[\s\S]*?<\/asset-clip>/g)].slice(0, -1)[1][0];
     return (piece.match(/<keyframe time=/g) ?? []).length;
   };
   assert.equal(keyframesIn(drift), 1, "small drift: one held position");
@@ -1726,4 +1726,19 @@ test("by default a piece shorter than a second is not cut off: PAUSE_WORDS' 0.5 
   const pieces = (xml: string) => [...xml.matchAll(/<asset-clip ref="a1" offset=/g)].length;
   assert.equal(pieces(build({ minPieceSeconds: 0 })), 2, "raw geometry: two pieces");
   assert.equal(pieces(build({})), 1, "default: the 0.7 s piece joins its neighbour, pause kept");
+});
+
+test("cuts live inside ONE compound clip, and the project holds just that compound clip (Liam's own workflow)", () => {
+  const xml = buildFcpxml({
+    eventName: "Raw",
+    clips: [{ ...clip(), captionWords: ZOOM_WORDS }],
+    project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural", minPieceSeconds: 0 },
+  });
+  const [media] = xml.match(/<media id="comp-cuts-a1"[\s\S]*?<\/media>/) ?? [];
+  assert.ok(media, "a compound clip holds the cuts");
+  assert.equal((media!.match(/<asset-clip ref="a1"/g) ?? []).length, 4, "all four cuts are inside it");
+  assert.match(media!, /<param name="scale">/, "the zoom is inside it too");
+  const [spine] = xml.match(/<project[\s\S]*?<\/project>/) ?? [];
+  assert.equal((spine!.match(/<ref-clip\b/g) ?? []).length, 1, "the project holds one clip");
+  assert.doesNotMatch(spine!, /<asset-clip\b/, "no loose cuts in the project");
 });
