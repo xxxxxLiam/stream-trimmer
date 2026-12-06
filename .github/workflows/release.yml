@@ -125,6 +125,26 @@ jobs:
           git push
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
+      # Create the draft release ONCE, here, before the three platform builds
+      # start. If it does not exist yet, each electron-builder job (mac,
+      # windows, linux) looks for the release, finds none and creates its own,
+      # so the release ends up split across several drafts with the same tag:
+      # v20.4.4 and v20.5.2 came out as a published pre-release holding only
+      # the Linux files plus a separate draft holding the rest. With the draft
+      # already there, all three jobs find it and upload into it.
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          GH_REPO: ${{ vars.RELEASES_REPO || 'xxxxxLiam/clipr' }}
+          TAG: ${{ steps.bump.outputs.version }}
+        run: |
+          set -euo pipefail
+          if gh release list --limit 30 --json tagName --jq '.[].tagName' | grep -qx "$TAG"; then
+            echo "Release $TAG already exists; builds will upload into it."
+          else
+            gh release create "$TAG" --draft --title "$TAG" --notes "Building."
+          fi
+
   build:
     needs: version
     strategy:
