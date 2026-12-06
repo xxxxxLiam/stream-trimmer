@@ -20,7 +20,7 @@ import type { Look } from "../../../../common/utils/fcpLook";
 import type { CaptionStyle } from "../../../../common/utils/captionLook";
 import { splitCaptions, type Caption, type CaptionWord } from "../../../../common/utils/captionSplit";
 import { colourFor, HOOK_BOX_COLOUR, HOOK_SECONDS, HOOK_TEXT_COLOUR, keyWordIndex, speakerAt, withCaptionRuns, type SpeakerSpan } from "../../../../common/utils/captionRuns";
-import { pauseCutRanges, type PauseSetting } from "./pauseCuts";
+import { MIN_PIECE_SECONDS, pauseCutRanges, type PauseSetting } from "./pauseCuts";
 import { punchInZooms, type ZoomKeyframe } from "./autoZooms";
 
 /**
@@ -829,6 +829,8 @@ export interface FcpxmlProject {
    * are only ever attached when there is no cut (see auto-edit-phase1 memory).
    */
   pauseSetting?: PauseSetting;
+  /** Shortest kept piece when pauses are cut (default MIN_PIECE_SECONDS); tests set 0 to see raw cut geometry. */
+  minPieceSeconds?: number;
   /** The campaign's Zooms switch: `false` leaves out the punch-in zoom on each cut; anything else keeps it. */
   zooms?: boolean;
   /** Event that will hold the projects. */
@@ -1190,7 +1192,7 @@ export function buildFcpxml(input: FcpxmlInput): string {
             .keptRanges!.map((r) => ({ start: Math.max(0, r.start), end: Math.min(assetSec, r.end) }))
             .filter((r) => r.end > r.start)
         : pauseOn && !hasDub && clip.captionWords?.length
-          ? pauseCutRanges(clip.captionWords, input.project.pauseSetting as PauseSetting, { start: 0, end: assetSec })
+          ? pauseCutRanges(clip.captionWords, input.project.pauseSetting as PauseSetting, { start: 0, end: assetSec }, input.project.minPieceSeconds ?? MIN_PIECE_SECONDS)
           : [{ start: 0, end: assetSec }];
       if (kept.length === 0) kept.push({ start: 0, end: assetSec });
       // A single kept range that is not the whole file (a script trim) is still a cut.

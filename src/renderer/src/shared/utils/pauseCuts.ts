@@ -10,10 +10,10 @@
  */
 import type { TranscriptLine } from "./clip";
 import type { TimeRange } from "./transcriptWords";
-import { pauseCutRanges, type PauseSetting } from "../../../../common/utils/pauseCuts";
+import { MIN_PIECE_SECONDS, pauseCutRanges, type PauseSetting } from "../../../../common/utils/pauseCuts";
 
 export type { PauseSetting };
-export { pauseCutRanges };
+export { pauseCutRanges, MIN_PIECE_SECONDS };
 export { PAUSE_SETTINGS } from "../../../../common/utils/pauseCuts";
 
 /**
@@ -26,6 +26,7 @@ export function applyPauseCuts(
   lines: readonly TranscriptLine[],
   ranges: readonly TimeRange[],
   setting: PauseSetting,
+  minPieceSeconds: number = MIN_PIECE_SECONDS,
 ): TimeRange[] {
   if (setting === "off") return [...ranges];
   const out: TimeRange[] = [];
@@ -37,7 +38,7 @@ export function applyPauseCuts(
         if (mid >= r.start && mid < r.end) words.push(w);
       }
     }
-    out.push(...pauseCutRanges(words, setting, r));
+    out.push(...pauseCutRanges(words, setting, r, minPieceSeconds));
   }
   return out;
 }

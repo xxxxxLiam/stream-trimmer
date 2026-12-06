@@ -888,7 +888,7 @@ test("Natural cuts the pause into two back-to-back asset-clips of the same asset
   const xml = buildFcpxml({
     eventName: "Raw",
     clips: [{ ...clip(), captionWords: PAUSE_WORDS }],
-    project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural" },
+    project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural", minPieceSeconds: 0 },
   });
   // One asset-clip in the event (the whole file), two in the project's own spine (the cut).
   assert.equal((xml.match(/<asset-clip\b/g) ?? []).length, 3);
@@ -907,7 +907,7 @@ test("negative control: Tight's own threshold (0.2s) does not reach this 0.5s ga
   const xml = buildFcpxml({
     eventName: "Raw",
     clips: [{ ...clip(), captionWords: words }],
-    project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural" },
+    project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural", minPieceSeconds: 0 },
   });
   assert.equal((xml.match(/<asset-clip ref="a1"/g) ?? []).length, 2, "no cut: one in the event, one in the project's spine");
 });
@@ -916,7 +916,7 @@ test("each caption lands on the piece that holds its words, in that piece's own 
   const xml = buildFcpxml({
     eventName: "Raw",
     clips: [{ ...clip(), captionWords: PAUSE_WORDS }],
-    project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural" },
+    project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural", minPieceSeconds: 0 },
   });
   const titles = [...xml.matchAll(/<title\b[^>]*offset="([^"]+)"[\s\S]*?<\/title>/g)];
   assert.equal(titles.length, 2);
@@ -935,7 +935,7 @@ test("decisions-current (3 Dec): a clip with a dub never gets cut at all, kept w
   const cutXml = buildFcpxml({
     eventName: "Raw",
     clips: [{ ...clip(), captionWords: PAUSE_WORDS }, dub],
-    project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural" },
+    project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural", minPieceSeconds: 0 },
   });
   assert.match(cutXml, /lane="-2"/, "the dub line is kept");
   assert.equal((cutXml.match(/<asset-clip ref="a1"/g) ?? []).length, 2, "no cut: one in the event, one in the project");
@@ -954,7 +954,7 @@ test("negative control: without a dub, the same words and setting do cut", () =>
   const xml = buildFcpxml({
     eventName: "Raw",
     clips: [{ ...clip(), captionWords: PAUSE_WORDS }],
-    project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural" },
+    project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural", minPieceSeconds: 0 },
   });
   assert.equal((xml.match(/<asset-clip ref="a1"/g) ?? []).length, 3, "cut: one in the event, two in the project");
   assert.doesNotMatch(xml, /Pause cuts skipped/);
@@ -965,7 +965,7 @@ test("the look clip is copied onto every piece, same as it already is onto the o
   const xml = buildFcpxml({
     eventName: "Raw",
     clips: [{ ...clip(), captionWords: PAUSE_WORDS }],
-    project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural", look },
+    project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural", look, minPieceSeconds: 0 },
   });
   // Piece 0 (no zoom) carries the look inline; piece 1 (zoom + look, see the compound-clip
   // test below) carries it inside the compound's own media instead — either way, the look's
@@ -987,7 +987,7 @@ test("the cut project validates against the FCPXML 1.10 DTD", { skip: !hasXmllin
   const xml = buildFcpxml({
     eventName: "Raw",
     clips: [{ ...clip(), captionWords: PAUSE_WORDS }],
-    project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural" },
+    project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural", minPieceSeconds: 0 },
   });
   assert.equal(validate(xml), "");
 });
@@ -998,7 +998,7 @@ test("the punch-in is a calm held scale: pieces before the hold are wide, the th
   const xml = buildFcpxml({
     eventName: "Raw",
     clips: [{ ...clip(), captionWords: ZOOM_WORDS }],
-    project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural" },
+    project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural", minPieceSeconds: 0 },
   });
   const pieces = [...xml.matchAll(/<asset-clip ref="a1"[\s\S]*?<\/asset-clip>|<asset-clip ref="a1"[^>]*\/>/g)].slice(1);
   assert.equal(pieces.length, 4);
@@ -1012,7 +1012,7 @@ test("the punch-in is a calm held scale: pieces before the hold are wide, the th
 
 test("zooms: false still cuts the pauses but leaves out the punch-in zoom (the campaign's Zooms switch)", () => {
   const base = { eventName: "Raw", clips: [{ ...clip(), captionWords: ZOOM_WORDS }] };
-  const on = buildFcpxml({ ...base, project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural" } });
+  const on = buildFcpxml({ ...base, project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural", minPieceSeconds: 0 } });
   const off = buildFcpxml({ ...base, project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural", zooms: false } });
   assert.match(on, /<param name="scale">/);
   assert.doesNotMatch(off, /<param name="scale">/);
@@ -1173,7 +1173,7 @@ test("negative control: a long clip with no sentence end anywhere is never zoome
   const xml = buildFcpxml({
     eventName: "Raw",
     clips: [{ ...clip(), captionWords: words }],
-    project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural" },
+    project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural", minPieceSeconds: 0 },
   });
   assert.equal([...xml.matchAll(/<asset-clip ref="a1"/g)].length, 5, "still cut into four pieces");
   assert.doesNotMatch(xml, /<param name="scale">/);
@@ -1183,7 +1183,7 @@ test("the zoom-bearing project validates against the FCPXML 1.10 DTD", { skip: !
   const xml = buildFcpxml({
     eventName: "Raw",
     clips: [{ ...clip(), captionWords: PAUSE_WORDS }],
-    project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural" },
+    project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural", minPieceSeconds: 0 },
   });
   assert.equal(validate(xml), "");
 });
@@ -1233,7 +1233,7 @@ test("crop keyframes are split per cut piece, in each asset-clip piece's own (so
         verticalCropKeyframes: [{ t: 0.2, x: 0.5, y: 0.5 }, { t: 1.2, x: 0.7, y: 0.5 }],
       },
     ],
-    project: { ...PROJECT, pauseSetting: "natural" },
+    project: { ...PROJECT, pauseSetting: "natural", minPieceSeconds: 0 },
   });
   const pieces = [...xml.matchAll(/<asset-clip ref="a1"[\s\S]*?<\/asset-clip>|<asset-clip ref="a1"[^>]*\/>/g)].slice(1);
   assert.equal(pieces.length, 2);
@@ -1255,7 +1255,7 @@ test("a face that only drifts inside a piece is held at one position; a real mov
     const xml = buildFcpxml({
       eventName: "Raw",
       clips: [{ ...clip(), captionWords: PAUSE_WORDS, verticalCropKeyframes: cropKeys }],
-      project: { ...PROJECT, pauseSetting: "natural" },
+      project: { ...PROJECT, pauseSetting: "natural", minPieceSeconds: 0 },
     });
     const piece = [...xml.matchAll(/<asset-clip ref="a1"[\s\S]*?<\/asset-clip>/g)].slice(1)[1][0];
     return (piece.match(/<keyframe time=/g) ?? []).length;
@@ -1304,7 +1304,7 @@ test("the crop-bearing project (with and without a cut) validates against the FC
   const cut = buildFcpxml({
     eventName: "Raw",
     clips: [{ ...clip(), captionWords: PAUSE_WORDS, verticalCropKeyframes: [{ t: 0.2, x: 0.5, y: 0.5 }, { t: 1.2, x: 0.7, y: 0.5 }] }],
-    project: { ...PROJECT, pauseSetting: "natural" },
+    project: { ...PROJECT, pauseSetting: "natural", minPieceSeconds: 0 },
   });
   assert.equal(validate(cut), "");
   const look = parseLook(sampleExport({ version: "1.10" }));
@@ -1714,4 +1714,16 @@ test("a calm-zoom clip validates against the DTD in every arrangement of look, c
   }
   assert.equal(n, 24);
   assert.ok(zoomed >= 12, `the zoom was in ${zoomed} of ${n}, so the sweep really covers it`);
+});
+
+test("by default a piece shorter than a second is not cut off: PAUSE_WORDS' 0.5 s pause stays in, with the override it is cut", () => {
+  const build = (extra: object) =>
+    buildFcpxml({
+      eventName: "Raw",
+      clips: [{ ...clip(), captionWords: PAUSE_WORDS }],
+      project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural", ...extra },
+    });
+  const pieces = (xml: string) => [...xml.matchAll(/<asset-clip ref="a1" offset=/g)].length;
+  assert.equal(pieces(build({ minPieceSeconds: 0 })), 2, "raw geometry: two pieces");
+  assert.equal(pieces(build({})), 1, "default: the 0.7 s piece joins its neighbour, pause kept");
 });

@@ -17,7 +17,7 @@
  *   well, per the brief's "every auto-edited clip" decision) is a larger, separate change; see the
  *   PR description for why it isn't done here.
  */
-import { pauseCutRanges, type PauseSetting } from "../../../../../common/utils/pauseCuts";
+import { MIN_PIECE_SECONDS, pauseCutRanges, type PauseSetting } from "../../../../../common/utils/pauseCuts";
 import { repeatCutRanges } from "../../../../../common/utils/repeatCuts";
 import { splitCaptions } from "../../../../../common/utils/captionSplit";
 import { buildCaptionAss } from "../../../../../common/utils/burnCaptionAss";
@@ -102,7 +102,7 @@ export async function computeAutoEditFromAudio(
   if (settings.transcriptWords?.length) words = alignCaptionToWhisper(settings.transcriptWords, words);
 
   const fullRange = { start: 0, end: totalSec };
-  const pauseCuts = pauseCutRanges(words, pauseSetting, fullRange);
+  const pauseCuts = pauseCutRanges(words, pauseSetting, fullRange, MIN_PIECE_SECONDS);
   // Repeat/false-start/filler cuts run whenever pause cuts are on (Natural or Tight), no separate
   // setting, per the brief's decided-by-Liam card — applied on top of the pause-kept ranges, not
   // the whole clip, so a repeat cut never re-adds back a pause that was already removed.
