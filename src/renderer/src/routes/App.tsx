@@ -586,8 +586,8 @@ function Layout({ active }: { active: boolean }) {
           if (saved) made.push(saved);
         }
       } finally {
-        if (!madeAny && cutCampaignId) forgetUse(videoId, groupId, cutCampaignId);
         clearInFlightCut();
+        if (!madeAny && cutCampaignId) forgetUse(videoId, groupId, cutCampaignId);
         handOff(made, startSettings);
         setMakingName(null);
         setMakingClipId(null);
