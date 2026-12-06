@@ -135,6 +135,13 @@ export function projectOptions(
   };
 }
 
+/** A clip as it was cut, with everything Auto-edit put on it taken off (the campaign's master switch is off). */
+export function stripAutoEdit<T extends SessionClip>(c: T): T {
+  const { scriptSections: _s, keptRanges: _k, markers: _m, speakers: _sp, vertical: _v, captionWords: _w, ...rest } = c as T & { captionWords?: unknown };
+  void _s; void _k; void _m; void _sp; void _v; void _w;
+  return rest as T;
+}
+
 function campaignById(campaignId: string | null | undefined) {
   return normalizeCampaigns(readSetting<unknown>("clipper.campaigns", [])).find((c) => c.id === campaignId);
 }
@@ -142,7 +149,7 @@ function campaignById(campaignId: string | null | undefined) {
 /** The campaign's pause cuts and Zooms switch (a location campaign has neither). */
 function autoEditOptionsForCampaignId(campaignId: string | null | undefined): Pick<FcpxmlProject, "pauseSetting" | "zooms"> {
   const campaign = campaignById(campaignId);
-  if (!campaign || campaign.kind === "location") return {};
+  if (!campaign || campaign.kind === "location" || campaign.autoEditOff) return {};
   // Zooms follow the campaign's own switch even when pause cuts are off: a script cut also makes cuts.
   return { ...(campaign.pauseSetting ? { pauseSetting: campaign.pauseSetting } : {}), zooms: campaign.zoomsOn === true };
 }
@@ -150,7 +157,7 @@ function autoEditOptionsForCampaignId(campaignId: string | null | undefined): Pi
 /** Whether this campaign's Final Cut document needs the clip's spoken words (captions or pause cuts). */
 function campaignNeedsWords(campaignId: string | null | undefined): boolean {
   const campaign = campaignById(campaignId);
-  if (!campaign || campaign.kind === "location") return false;
+  if (!campaign || campaign.kind === "location" || campaign.autoEditOff) return false;
   return campaign.captionsOn === true || Boolean(campaign.pauseSetting);
 }
 
@@ -173,7 +180,7 @@ function captionOptionsForCampaignId(
   campaignId: string | null | undefined,
 ): Pick<FcpxmlProject, "captionStyle" | "captionMaxChars" | "captionMaxWords"> {
   const campaign = normalizeCampaigns(readSetting<unknown>("clipper.campaigns", [])).find((c) => c.id === campaignId);
-  if (!campaign?.captionsOn || campaign.kind === "location") return {};
+  if (!campaign?.captionsOn || campaign.kind === "location" || campaign.autoEditOff) return {};
   const limits = {
     ...(campaign.captionChars !== undefined ? { captionMaxChars: campaign.captionChars } : {}),
     ...(campaign.captionWords !== undefined ? { captionMaxWords: campaign.captionWords } : {}),
@@ -257,14 +264,17 @@ async function exportNamed(
   const scriptLines: string[] = [];
   const clips: SessionClip[] = [];
   for (const c of named) {
-    let working = c;
+    // The campaign's master switch is off: the clip goes out exactly as cut, whatever it carries from before (a
+    // script, kept ranges, markers, a vertical flag, speaker colours). Nothing below touches it.
+    const plain = campaignById(ctx.campaignId)?.autoEditOff === true;
+    let working: SessionClip = plain ? stripAutoEdit(c) : c;
     if (c.autoEdited) {
       const rebuilt = await rebuildUncutClip(c, api, ctx.clipsDir as string);
       if (!rebuilt) {
         rebuildSkipped.push({ id: c.id, reason: "Could not rebuild the uncut version to send to an editor." });
         continue;
       }
-      working = { ...c, path: rebuilt };
+      working = { ...working, path: rebuilt };
     }
     // Item 6: a clip cut straight to Final Cut (never baked by the engine, so `autoEdited` is
     // false and `working.path` is already the plain file) still needs its own crop track —

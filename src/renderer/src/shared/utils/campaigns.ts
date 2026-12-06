@@ -60,6 +60,12 @@ export type Campaign = {
   zoomsOn?: boolean;
   /** Auto-edit: the 9:16 crop that follows the speaker. Off unless true (stored only when true). */
   verticalOn?: boolean;
+  /**
+   * The master switch (Liam, 6 Dec): true turns Auto-edit off completely for this campaign (no script cuts, pause
+   * cuts, captions, zooms, vertical crop or compound clip), whatever the individual toggles say. They keep their
+   * values underneath. Stored only when true, so every campaign made before it keeps working as it did.
+   */
+  autoEditOff?: boolean;
 };
 
 export type CampaignInput = Partial<Omit<Campaign, "id" | "usedRanges">> & {
@@ -563,6 +569,7 @@ export function normalizeCampaigns(raw: unknown): Campaign[] {
           : {}),
         ...(r.zoomsOn === true ? { zoomsOn: true } : {}),
         ...(r.verticalOn === true ? { verticalOn: true } : {}),
+        ...(r.autoEditOff === true ? { autoEditOff: true } : {}),
       }),
     );
   }

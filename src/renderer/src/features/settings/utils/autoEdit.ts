@@ -7,10 +7,16 @@
 import type { Campaign } from "../../../shared/utils/campaigns";
 import { clampChars, clampWords } from "../../../shared/utils/captionStyles";
 
-export type AutoEditState = Pick<Campaign, "pauseSetting" | "captionsOn" | "zoomsOn" | "verticalOn">;
+export type AutoEditState = Pick<Campaign, "pauseSetting" | "captionsOn" | "zoomsOn" | "verticalOn" | "autoEditOff">;
+
+/** Whether Auto-edit may touch this campaign's clips at all: not a location, and the master switch not off. */
+export function autoEditActive(c: (AutoEditState & { kind?: string }) | null | undefined): boolean {
+  return !!c && c.kind !== "location" && c.autoEditOff !== true;
+}
 
 /** "Natural pauses · Captions · Zooms", "Vertical" last; "Off" when nothing is on. */
 export function autoEditSummary(c: AutoEditState): string {
+  if (c.autoEditOff) return "Off";
   const parts: string[] = [];
   if (c.pauseSetting === "natural") parts.push("Natural pauses");
   if (c.pauseSetting === "tight") parts.push("Tight pauses");

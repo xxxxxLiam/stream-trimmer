@@ -54,7 +54,7 @@ import { clipSections, effectiveDestination } from "../features/player/utils/cli
 import { parseProbe, type RawProbe } from "../shared/utils/fcpxml";
 import { buildAutoEditPayload } from "../shared/utils/autoEditPayload";
 import { burnStyleFor, loadCaptionStyles } from "../shared/utils/captionStyles";
-import { autoEditSummary } from "../features/settings/utils/autoEdit";
+import { autoEditActive, autoEditSummary } from "../features/settings/utils/autoEdit";
 import { matchingMoment } from "../features/clips/utils/finishBankedCut";
 import { CLIP_PADDING_SEC, padSections } from "../features/clips/utils/padSections";
 import { getNextClipName } from "../modules/layout/hooks/useNextClipName";
@@ -512,7 +512,7 @@ function Layout({ active }: { active: boolean }) {
     // `resolvedTranscript`: the transcript cutClip/cutBankedNow settled right before this cut
     // started, not the (possibly still-loading) one from render time — see recordSaved's own note.
     (sections: Segment[], language: string | undefined, resolvedTranscript?: typeof transcript) => {
-      if (language || !campaign || campaign.kind === "location") return undefined;
+      if (language || !campaign || !autoEditActive(campaign)) return undefined;
       if (effectiveDestination(getClipDestination(), autoEditSummary(campaign) !== "Off") !== "video") return undefined;
       return buildAutoEditPayload({
         transcript: (resolvedTranscript ?? transcript) ?? undefined,
@@ -541,7 +541,7 @@ function Layout({ active }: { active: boolean }) {
   // vertical is on so it can compute the crop track itself against the plain file. Tying this to
   // autoEditFor's result silently dropped the vertical crop for every Final Cut clip.
   const verticalFor = useCallback(
-    (language: string | undefined) => Boolean(!language && campaign && campaign.kind !== "location" && campaign.verticalOn),
+    (language: string | undefined) => Boolean(!language && autoEditActive(campaign) && campaign?.verticalOn),
     [campaign],
   );
   const cutClip = useCallback(
@@ -632,7 +632,7 @@ function Layout({ active }: { active: boolean }) {
         for (const plan of languagePlansRef.current) {
           // A section with a script is downloaded a little wider, so a first or last word on the
           // boundary is never clipped; the trim back to the script's words happens at the hand-off.
-          const scripted = widenForScript(clip.segments, duration);
+          const scripted = autoEditActive(campaign) ? widenForScript(clip.segments, duration) : null;
           const toCut = scripted ? scripted.segments : clip.segments;
           const autoEdit = autoEditFor(toCut, plan.language, freshTranscript);
           const ok = await download({ segments: toCut, clipId: nameForLanguage(baseId, plan), audioLanguage: plan.language, autoEdit });
