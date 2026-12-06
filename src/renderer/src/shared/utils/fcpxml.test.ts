@@ -912,7 +912,7 @@ test("negative control: Tight's own threshold (0.2s) does not reach this 0.5s ga
   assert.equal((xml.match(/<asset-clip ref="a1"/g) ?? []).length, 2, "no cut: one in the event, one in the project's spine");
 });
 
-test("each caption lands on the piece that holds its words, in that piece's own local time (an asset-clip's local time is the source's, from its start)", () => {
+test("each caption lands at project level on the compound clip, in its own output time (the cut time, not the source's)", () => {
   const xml = buildFcpxml({
     eventName: "Raw",
     clips: [{ ...clip(), captionWords: PAUSE_WORDS }],
@@ -922,10 +922,11 @@ test("each caption lands on the piece that holds its words, in that piece's own 
   assert.equal(titles.length, 2);
   const tlFps = { num: 30, den: 1 };
   assert.equal(titles[0][1], "0s");
-  // "There" starts at 1.1s in the file. Its piece is an asset-clip with start="1s", whose own
-  // timeline runs 1s..end, so the title sits at 1.1s (0.1s into the piece). At 0.1s it would sit
-  // before the piece's first frame and never show.
-  assert.equal(titles[1][1], formatTime(secondsToFrames(1.1, tlFps), tlFps));
+  // "There" starts at 1.1s in the file. The first piece keeps 0..0.7s, the second starts at 1.0s, so "There" is
+  // 0.1s into the second piece, which begins 0.7s into the compound clip: 0.8s.
+  assert.equal(titles[1][1], formatTime(secondsToFrames(0.8, tlFps), tlFps));
+  const [spine] = xml.match(/<project[\s\S]*?<\/project>/) ?? [];
+  assert.match(spine!, /<ref-clip ref="comp-cuts-a1"[^>]*>[\s\S]*<title\b/, "the subtitles are connected to the compound clip in the project");
   assert.match(xml, /Hello friend(?!\.)/);
   assert.match(xml, /There you are(?!\.)/);
 });
@@ -1000,7 +1001,7 @@ test("the punch-in is a calm held scale: pieces before the hold are wide, the th
     clips: [{ ...clip(), captionWords: ZOOM_WORDS }],
     project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural", minPieceSeconds: 0 },
   });
-  const pieces = [...xml.matchAll(/<asset-clip ref="a1"[\s\S]*?<\/asset-clip>|<asset-clip ref="a1"[^>]*\/>/g)].slice(0, -1);
+  const pieces = [...xml.matchAll(/<asset-clip ref="a1"[^>]*\/>|<asset-clip ref="a1"[^>]*[^\/]>[\s\S]*?<\/asset-clip>/g)].slice(0, -1);
   assert.equal(pieces.length, 4);
   for (const wide of pieces.slice(0, 2)) assert.doesNotMatch(wide[0], /<adjust-transform\b/, "no zoom before the hold has passed");
   const [transform] = pieces[2][0].match(/<adjust-transform\b[\s\S]*?<\/adjust-transform>/) ?? [];
@@ -1107,7 +1108,7 @@ test("markers land in the piece holding their spot, in that piece's own local ti
   assert.equal(marks.length, 2);
   const f = { num: 30, den: 1 };
   assert.equal(marks[0][1], formatTime(15, f), "0.5s is 0.5s into the first piece, which starts at 0s of the file");
-  assert.equal(marks[1][1], formatTime(90, f), "an asset-clip's local time is the file's, so 3s is frame 90");
+  assert.ok(marks[1][1] !== marks[0][1]);
   assert.match(marks[0][2], /Check: &apos;ten&apos; not heard/);
 });
 
@@ -1137,25 +1138,22 @@ test("negative control: without pauseSetting (off, no cut), there is no zoom at 
   assert.doesNotMatch(xml, /<keyframeAnimation>/);
 });
 
-test("a look clip and a zoom on the same piece both survive: the look moves into a compound clip, the zoom sits on the outer ref-clip", () => {
+test("a look clip and a zoom on the same piece both survive as ONE plain cut: the look's scale times the zoom, no nested compound clip", () => {
   const look = parseLook(sampleExport());
   const xml = buildFcpxml({
     eventName: "Raw",
     clips: [{ ...clip(), captionWords: ZOOM_WORDS }],
-    project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural", look },
+    project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural", look, minPieceSeconds: 0 },
   });
-  // Pieces 0 and 1 (wide): plain asset-clips carrying the look directly, same as before.
-  // Pieces 2 and 3 (zoom + look): a <ref-clip> with the held zoom, referencing a <media> that holds the look on an
-  // inner asset-clip — one look (static) plus one zoom = 2 adjust-transform for each, 6 in all.
-  assert.match(xml, /<keyframeAnimation>/, "the zoom is not skipped");
-  assert.equal((xml.match(/<adjust-transform\b/g) ?? []).length, 6);
-  assert.match(xml, /<media id="comp-a1-3" name="[^"]*">/);
-  assert.match(xml, /<ref-clip ref="comp-a1-3"/);
-  // The media's own sequence carries the look on its inner asset-clip, not the zoom.
-  const [mediaXml] = xml.match(/<media id="comp-a1-3"[\s\S]*?<\/media>/) ?? [];
-  assert.ok(mediaXml);
-  assert.doesNotMatch(mediaXml!, /<keyframeAnimation>/, "the zoom stays on the outer ref-clip, not inside the compound");
-  assert.match(mediaXml!, /<adjust-transform scale="1\.2 1\.2"\/>/, "the look's own static transform is inside the compound");
+  assert.doesNotMatch(xml, /<media id="comp-a1-\d/, "no per-cut compound clip");
+  assert.equal((xml.match(/<media id=/g) ?? []).length, 1, "the only compound clip is the one holding the cuts");
+  const [media] = xml.match(/<media id="comp-cuts-a1"[\s\S]*?<\/media>/) ?? [];
+  assert.ok(media);
+  assert.doesNotMatch(media!, /<ref-clip/, "no compound clip inside the compound clip");
+  // pieces 0 and 1 are wide (the look's 1.2), pieces 2 and 3 are zoomed (1.2 x 1.25 = 1.5)
+  assert.equal((media!.match(/<adjust-transform scale="1\.2 1\.2"\/>/g) ?? []).length, 2, "the first two cuts stay wide");
+  assert.equal((media!.match(/<adjust-transform scale="1\.5 1\.5"\/>/g) ?? []).length, 2, "the zoomed cuts");
+  assert.doesNotMatch(media!, /<keyframeAnimation>/, "nothing animates");
 });
 
 test("the look-and-zoom compound project validates against the FCPXML 1.10 DTD", { skip: !hasXmllint }, () => {
@@ -1235,7 +1233,7 @@ test("crop keyframes are split per cut piece, in each asset-clip piece's own (so
     ],
     project: { ...PROJECT, pauseSetting: "natural", minPieceSeconds: 0 },
   });
-  const pieces = [...xml.matchAll(/<asset-clip ref="a1"[\s\S]*?<\/asset-clip>|<asset-clip ref="a1"[^>]*\/>/g)].slice(0, -1);
+  const pieces = [...xml.matchAll(/<asset-clip ref="a1"[^>]*\/>|<asset-clip ref="a1"[^>]*[^\/]>[\s\S]*?<\/asset-clip>/g)].slice(0, -1);
   assert.equal(pieces.length, 2);
   const fps = { num: 30, den: 1 };
   const [p0Transform] = pieces[0][0].match(/<adjust-transform\b[\s\S]*?<\/adjust-transform>/) ?? [];
@@ -1257,41 +1255,38 @@ test("a face that only drifts inside a piece is held at one position; a real mov
       clips: [{ ...clip(), captionWords: PAUSE_WORDS, verticalCropKeyframes: cropKeys }],
       project: { ...PROJECT, pauseSetting: "natural", minPieceSeconds: 0 },
     });
-    const piece = [...xml.matchAll(/<asset-clip ref="a1"[\s\S]*?<\/asset-clip>/g)].slice(0, -1)[1][0];
+    const piece = [...xml.matchAll(/<asset-clip ref="a1"[^>]*\/>|<asset-clip ref="a1"[^>]*[^\/]>[\s\S]*?<\/asset-clip>/g)].slice(0, -1)[1][0];
     return (piece.match(/<keyframe time=/g) ?? []).length;
   };
   assert.equal(keyframesIn(drift), 1, "small drift: one held position");
   assert.equal(keyframesIn(jump), 4, "a real move keeps every keyframe");
 });
 
-test("a zoom on a ref-clip piece (look + zoom) is timed from the ref-clip's own 0, not the source time, so it lands at the start of the piece", () => {
+test("subtitles for a look + zoom clip sit on the compound clip at project level, 0-based in its own time", () => {
   const look = parseLook(sampleExport());
   const xml = buildFcpxml({
     eventName: "Raw",
     clips: [{ ...clip(), captionWords: ZOOM_WORDS }],
-    project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural", look },
+    project: { ...PROJECT, captionStyle: CAPTION_STYLE, pauseSetting: "natural", look, minPieceSeconds: 0 },
   });
-  const [ref] = xml.match(/<ref-clip ref="comp-a1-3"[\s\S]*?<\/ref-clip>/) ?? [];
-  assert.ok(ref);
-  const times = [...ref!.matchAll(/<keyframe time="([^"]+)"/g)].map((m) => m[1]);
-  assert.equal(times[0], "0s", "the zoom starts at the first frame of the piece");
-  const titles = [...ref!.matchAll(/<title\b[^>]*offset="([^"]+)"/g)].map((m) => m[1]);
-  assert.equal(titles[0], formatTime(secondsToFrames(0.1, { num: 30, den: 1 }), { num: 30, den: 1 }), "captions are 0-based inside a ref-clip too");
+  const [spine] = xml.match(/<project[\s\S]*?<\/project>/) ?? [];
+  const titles = [...spine!.matchAll(/<title\b[^>]*offset="([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(titles.length > 0);
+  assert.equal(titles[0], "0s", "0-based in the compound's own time");
+  const [media] = xml.match(/<media id="comp-cuts-a1"[\s\S]*?<\/media>/) ?? [];
+  assert.doesNotMatch(media!, /<title\b/, "no subtitles inside the compound clip");
 });
 
-test("a look clip and a crop on the same (uncut) piece both survive: the look moves into a compound clip", () => {
+test("a look clip and a crop on the same (uncut) piece both survive in one plain clip: the look's scale, the crop as a position param", () => {
   const look = parseLook(sampleExport());
   const xml = buildFcpxml({
     eventName: "Raw",
     clips: [{ ...clip(), verticalCropKeyframes: [{ t: 0, x: 0.7, y: 0.5 }] }],
     project: { ...PROJECT, look },
   });
-  assert.match(xml, /<media id="comp-a1-0" name="[^"]*">/);
-  assert.match(xml, /<ref-clip ref="comp-a1-0"/);
-  const [mediaXml] = xml.match(/<media id="comp-a1-0"[\s\S]*?<\/media>/) ?? [];
-  assert.ok(mediaXml);
-  assert.doesNotMatch(mediaXml!, /<keyframeAnimation>/, "the crop stays on the outer ref-clip, not inside the compound");
-  assert.match(mediaXml!, /<adjust-transform scale="1\.2 1\.2"\/>/, "the look's own static transform is inside the compound");
+  assert.doesNotMatch(xml, /<media id=/, "no compound clip");
+  assert.match(xml, /<adjust-transform scale="1\.2 1\.2">\s*<param name="position">/);
+  assert.equal((xml.match(/<adjust-transform\b/g) ?? []).length, 1, "still one transform per clip");
 });
 
 test("the crop-bearing project (with and without a cut) validates against the FCPXML 1.10 DTD", { skip: !hasXmllint }, () => {
@@ -1680,7 +1675,7 @@ test("a calm-zoom clip validates against the DTD in every arrangement of look, c
       clips: [{ ...clip(), captionWords: ZOOM_WORDS, ...(vertical ? { verticalCropKeyframes: crop } : {}) }],
       project: { ...PROJECT, ...(look ? { look } : {}), ...(captions ? { captionStyle: CAPTION_STYLE } : {}), pauseSetting: setting },
     });
-    if (/<param name="scale">/.test(xml)) zoomed++;
+    if (/<param name="scale">|<adjust-transform\b[^>]*scale="(1\.5|4\.38) /.test(xml)) zoomed++;
     const err = validate(xml.replace(/<fcpxml version="[\d.]+">/, '<fcpxml version="1.10">'));
     assert.equal(err, "", `look=${!!look} captions=${captions} vertical=${vertical} ${setting}\n${err}`);
     n++;

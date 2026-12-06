@@ -331,6 +331,36 @@ function scaleParamXml(zoom: ZoomKeyframe, _pieceEndSec: number, fps: Rational):
   );
 }
 
+/**
+ * Puts a zoom and/or a crop pan onto a look that already carries its own `<adjust-transform scale="3.5 3.5"/>`:
+ * ONE adjust-transform per clip (the DTD allows one), the look's scale multiplied by the zoom, the position
+ * param added as a child, so a zoomed cut is a plain cut of the source and never a nested compound clip
+ * (Liam, 6 Dec: "just make each cut the source video"). Returns the look's own children with the merged transform
+ * in the look's spot (or in front, when the look sets none), plus `<adjust-conform fill>` when a crop pans.
+ */
+export function mergeLookTransform(lookHead: string, zoomScale: number, positionParam: string, hasCrop: boolean): string {
+  if (zoomScale === 1 && !positionParam) return lookHead;
+  const conform = hasCrop && !/<adjust-conform\b/.test(lookHead) ? `              <adjust-conform type="fill"/>\n` : "";
+  const re = /<adjust-transform\b([^>]*?)(?:\/>|>([\s\S]*?)<\/adjust-transform>)/;
+  const m = re.exec(lookHead);
+  const attrs = m ? m[1].trim() : "";
+  const inner = m && m[2] ? m[2].trim() : "";
+  let newAttrs = attrs;
+  if (zoomScale !== 1) {
+    const sm = /\bscale="([\d.]+)(?:\s+([\d.]+))?"/.exec(attrs);
+    const sx = sm ? Number(sm[1]) : 1;
+    const sy = sm ? Number(sm[2] ?? sm[1]) : 1;
+    const scaled = `scale="${round2(sx * zoomScale)} ${round2(sy * zoomScale)}"`;
+    newAttrs = sm ? attrs.replace(sm[0], scaled) : `${attrs} ${scaled}`.trim();
+  }
+  const children = [inner, positionParam].filter(Boolean).join("\n");
+  const block = children
+    ? `              <adjust-transform${newAttrs ? ` ${newAttrs}` : ""}>\n${children}\n              </adjust-transform>`
+    : `              <adjust-transform${newAttrs ? ` ${newAttrs}` : ""}/>`;
+  if (m) return lookHead.replace(re, () => `${conform}${block.trimStart()}`);
+  return `${conform}${block}${lookHead ? `\n${lookHead}` : ""}`;
+}
+
 /** Two decimal places, trimmed — plenty of precision for a pixel offset, far shorter than a raw float. */
 function round2(n: number): string {
   return (Math.round(n * 100) / 100).toString();
@@ -1239,42 +1269,25 @@ export function buildFcpxml(input: FcpxmlInput): string {
         // clip escape into a compound clip when a look is also set (see the cutting branch below).
         const positionParam = cropKeyframes.length > 0 ? positionParamXml(cropKeyframes, 0, assetSec, m.width, m.height, fillScale, tl.fps, tl.height) : "";
         const transformBlock = transformXml(positionParam ? [positionParam] : [], Boolean(positionParam));
-        if (positionParam && lookClip) {
-          const mediaId = `comp-${assetId}-0`;
-          compoundMedia.push(
-            `    <media id="${mediaId}" name="${name}">\n` +
-              `      <sequence format="${tlFormat}" duration="${tlDuration}">\n` +
-              `        <spine>\n` +
-              `          <asset-clip ref="${assetId}" offset="0s" name="${name}" start="0s" ` +
-              `duration="${tlDuration}" tcFormat="NDF">\n${lookClip}\n          </asset-clip>\n` +
-              `        </spine>\n` +
-              `      </sequence>\n` +
-              `    </media>`,
-          );
-          const body = `${projectNotes ? `\n              <note>${xmlEscape(noEmDash(projectNotes))}</note>` : ""}\n${transformBlock}\n${[...dubLines, ...captionLines].join("\n")}${dubLines.length || captionLines.length ? "\n" : ""}${wholeMarkers.length ? `${wholeMarkers.join("\n")}\n` : ""}`;
-          spineClips = `            <ref-clip ref="${mediaId}" offset="0s" name="${name}" duration="${tlDuration}">${body}            </ref-clip>`;
-        } else {
+        {
+          const headBlock = lookClip ? mergeLookTransform(lookHead, 1, positionParam, Boolean(positionParam)) : transformBlock;
           spineClips =
             `            <asset-clip ref="${assetId}" offset="0s" name="${name}" start="0s" ` +
             `duration="${tlDuration}" tcFormat="NDF"` +
-            (lookClip || dubLines.length > 0 || captionLines.length > 0 || projectNotes || transformBlock || wholeMarkers.length > 0
-              ? `>${projectNotes ? `\n              <note>${xmlEscape(noEmDash(projectNotes))}</note>` : ""}${transformBlock ? `\n${transformBlock}` : ""}${lookHead ? `\n${lookHead}` : ""}${dubLines.length || captionLines.length ? `\n${[...dubLines, ...captionLines].join("\n")}` : ""}${wholeMarkers.length ? `\n${wholeMarkers.join("\n")}` : ""}${lookFilters ? `\n${lookFilters}` : ""}\n            </asset-clip>`
+            (lookClip || dubLines.length > 0 || captionLines.length > 0 || projectNotes || headBlock || wholeMarkers.length > 0
+              ? `>${projectNotes ? `\n              <note>${xmlEscape(noEmDash(projectNotes))}</note>` : ""}${headBlock ? `\n${headBlock}` : ""}${dubLines.length || captionLines.length ? `\n${[...dubLines, ...captionLines].join("\n")}` : ""}${wholeMarkers.length ? `\n${wholeMarkers.join("\n")}` : ""}${lookFilters ? `\n${lookFilters}` : ""}\n            </asset-clip>`
               : note("            "));
         }
       } else {
-        // One punch-in zoom per cut (item 3), written as a keyframed scale (item 4b); a vertical
-        // crop (item 6) pans continuously across every piece, written as a keyframed position.
-        // Both are `<param>` children of the SAME `<adjust-transform>` (the DTD allows at most
-        // one per asset-clip, but any number of params inside it). When a piece also has a look,
-        // a look's own clip XML is an opaque, user-uploaded fragment that may already carry its
-        // own adjust-transform — so the look's asset-clip moves into a one-piece compound clip (a
-        // <media>/<sequence> resource referenced by a <ref-clip>), with the combined
-        // <adjust-transform> on the outer ref-clip instead. Liam's decision (3 Dec): the zoom
-        // should still apply even when a look is set, not be skipped. Not checked against a real
-        // Final Cut yet (macOS only, see mac-test-list.md); the crop's own position sign
-        // convention is a further best-effort guess, flagged on positionParamXml itself.
+        // One punch-in zoom per cut (item 3, held, no animation inside a cut) and a vertical crop (item 6) per
+        // cut. Every cut is a PLAIN asset-clip of the source: the zoom is the look's own scale times the zoom (one
+        // adjust-transform), the crop a position param inside it. No nested compound clips. Liam's structure
+        // (6 Dec): the project holds ONE compound clip of all the cuts, with the subtitles (and markers) connected
+        // to it at project level, in the compound's own (output) time.
         const zooms = input.project.zooms === false ? [] : punchInZooms(clip.captionWords!, kept);
         let offsetFrames = 0;
+        const pieceOut: number[] = [];
+        const outerMarkers: string[] = [];
         const pieces = kept.map((r, i) => {
           // A kept range's start rounds down and its end up, so a kept word is never shaved by
           // frame rounding; never past the end of the media.
@@ -1284,53 +1297,42 @@ export function buildFcpxml(input: FcpxmlInput): string {
           const segOffset = formatTime(offsetFrames, tl.fps);
           const segStart = formatTime(startFrame, tl.fps);
           const segDuration = formatTime(segFrames, tl.fps);
+          const outStart = (offsetFrames * tl.fps.den) / tl.fps.num;
+          pieceOut.push(outStart);
           offsetFrames += segFrames;
-          // Times inside a clip are in that clip's own local time. An asset-clip's local time is the
-          // source's (it begins at its `start`), but a ref-clip's begins at 0. So titles and
-          // keyframes are placed from `base`: r.start on an asset-clip piece, 0 on a ref-clip one.
           const zoom = zooms.find((z) => z.start === r.start);
           const hasCrop = cropKeyframes.some((k) => k.t >= r.start && k.t < r.end);
-          const isRef = Boolean((zoom || hasCrop) && lookClip);
-          const base = isRef ? 0 : r.start;
-          const segCaptionLines = allCaptions
-            .filter((c) => c.start >= r.start && c.start < r.end)
-            .map((c, ci) =>
-              captionTitleXml(
-                input.project!.captionStyle as CaptionStyle,
-                { start: c.start - r.start + base, end: Math.min(c.end, r.end) - r.start + base, text: c.text, ...(c.speaker ? { speaker: c.speaker } : {}) },
-                tl.fps,
-                `cts-${assetId}-${i + 1}-${ci + 1}`,
-              ),
-            );
-          const segMarkers = markerLines((at) => at - r.start + base, r.start, r.end, i === kept.length - 1);
-          const noteLine = i === 0 && projectNotes ? `\n              <note>${xmlEscape(noEmDash(projectNotes))}</note>` : "";
-          const shift = base - r.start;
-          const scaleParam = zoom ? scaleParamXml({ ...zoom, start: zoom.start + shift, end: zoom.end + shift }, r.end + shift, tl.fps) : "";
-          const positionParam = hasCrop ? positionParamXml(cropKeyframes, r.start, r.end, m.width, m.height, fillScale, tl.fps, tl.height, base) : "";
-          const transformBlock = transformXml([scaleParam, positionParam].filter(Boolean), Boolean(positionParam));
-          if (isRef) {
-            const mediaId = `comp-${assetId}-${i + 1}`;
-            compoundMedia.push(
-              `    <media id="${mediaId}" name="${name}">\n` +
-                `      <sequence format="${tlFormat}" duration="${segDuration}">\n` +
-                `        <spine>\n` +
-                `          <asset-clip ref="${assetId}" offset="0s" name="${name}" start="${segStart}" ` +
-                `duration="${segDuration}" tcFormat="NDF">\n${lookClip}\n          </asset-clip>\n` +
-                `        </spine>\n` +
-                `      </sequence>\n` +
-                `    </media>`,
-            );
-            const body = `${noteLine}${transformBlock ? `\n${transformBlock}` : ""}${segCaptionLines.length ? `\n${segCaptionLines.join("\n")}` : ""}${segMarkers.length ? `\n${segMarkers.join("\n")}` : ""}`;
-            return (
-              `            <ref-clip ref="${mediaId}" offset="${segOffset}" name="${name}" ` +
-              `duration="${segDuration}">${body}\n            </ref-clip>`
-            );
+          outerMarkers.push(...markerLines((at) => outStart + (at - r.start), r.start, r.end, i === kept.length - 1));
+          const positionParam = hasCrop
+            ? positionParamXml(cropKeyframes, r.start, r.end, m.width, m.height, fillScale * (lookClip && zoom ? zoom.scale : 1), tl.fps, tl.height, r.start)
+            : "";
+          let head: string;
+          if (lookClip) {
+            head = mergeLookTransform(lookHead, zoom ? zoom.scale : 1, positionParam, hasCrop);
+          } else {
+            const scaleParam = zoom ? scaleParamXml(zoom, r.end, tl.fps) : "";
+            head = [transformXml([scaleParam, positionParam].filter(Boolean), Boolean(positionParam)), lookHead].filter(Boolean).join("\n");
           }
-          const body = `${noteLine}${transformBlock ? `\n${transformBlock}` : ""}${lookHead ? `\n${lookHead}` : ""}${segCaptionLines.length ? `\n${segCaptionLines.join("\n")}` : ""}${segMarkers.length ? `\n${segMarkers.join("\n")}` : ""}${lookFilters ? `\n${lookFilters}` : ""}`;
+          const body = `${head ? `\n${head}` : ""}${lookFilters ? `\n${lookFilters}` : ""}`;
           return (
             `            <asset-clip ref="${assetId}" offset="${segOffset}" name="${name}" start="${segStart}" ` +
             `duration="${segDuration}" tcFormat="NDF"` +
             (body ? `>${body}\n            </asset-clip>` : "/>")
+          );
+        });
+        // Subtitles on the compound clip, timed in its own output time.
+        const outerCaptions: string[] = [];
+        allCaptions.forEach((c, ci) => {
+          const pi = kept.findIndex((r) => c.start >= r.start && c.start < r.end);
+          if (pi < 0) return;
+          const r = kept[pi];
+          outerCaptions.push(
+            captionTitleXml(
+              input.project!.captionStyle as CaptionStyle,
+              { start: pieceOut[pi] + (c.start - r.start), end: pieceOut[pi] + (Math.min(c.end, r.end) - r.start), text: c.text, ...(c.speaker ? { speaker: c.speaker } : {}) },
+              tl.fps,
+              `cts-${assetId}-${ci + 1}`,
+            ),
           );
         });
         sequenceDuration = formatTime(offsetFrames, tl.fps);
@@ -1344,7 +1346,8 @@ export function buildFcpxml(input: FcpxmlInput): string {
             `      </sequence>\n` +
             `    </media>`,
         );
-        spineClips = `            <ref-clip ref="${cutsId}" offset="0s" name="${name}" duration="${sequenceDuration}"/>`;
+        const outerBody = `${projectNotes ? `\n              <note>${xmlEscape(noEmDash(projectNotes))}</note>` : ""}${outerCaptions.length ? `\n${outerCaptions.join("\n")}` : ""}${outerMarkers.length ? `\n${outerMarkers.join("\n")}` : ""}`;
+        spineClips = `            <ref-clip ref="${cutsId}" offset="0s" name="${name}" duration="${sequenceDuration}"${outerBody ? `>${outerBody}\n            </ref-clip>` : "/>"}`;
       }
 
       const seq = seqAttrs;
