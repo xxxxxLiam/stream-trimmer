@@ -87,7 +87,7 @@ test("Glow Caption is left out of the fallback payload — it's the engine's own
 test("App sends the payload only for the original track of a non-location campaign with Finished video ticked, and the download request carries it", async () => {
   const { readFileSync } = await import("node:fs");
   const app = readFileSync("src/renderer/src/routes/App.tsx", "utf8");
-  assert.match(app, /if \(language \|\| !campaign \|\| campaign\.kind === "location"\) return undefined;/);
+  assert.match(app, /if \(language \|\| !campaign \|\| !autoEditActive\(campaign\)\) return undefined;/);
   assert.match(app, /effectiveDestination\(getClipDestination\(\), autoEditSummary\(campaign\) !== "Off"\) !== "video"\) return undefined/);
   assert.match(app, /const autoEdit = autoEditFor\(toCut, plan\.language, freshTranscript\)/);
   assert.match(app, /const autoEdit = autoEditFor\(toCut, plan\.language, freshTranscript\)/);

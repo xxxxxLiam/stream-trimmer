@@ -133,7 +133,7 @@ test("a section's script never rides along in the download request: only start a
 });
 
 test("script cuts: a banked clip's sections with a script are downloaded wider and the clip records where each section sits; the caption words follow the joined file's own ranges", () => {
-  assert.match(app, /const scripted = widenForScript\(clip\.segments, duration\);/);
+  assert.match(app, /const scripted = autoEditActive\(campaign\) \? widenForScript\(clip\.segments, duration\) : null;/);
   assert.match(app, /download\(\{ segments: toCut, clipId: nameForLanguage\(baseId, plan\)/);
   assert.match(app, /captionWordsInRanges\(liveTranscript, downloadSegments \?\? segments\)/);
 });

@@ -753,3 +753,41 @@ test("style extras: the speakers the face track found colour the captions (and a
     localStore.delete("clipper.campaigns");
   }
 });
+
+test("master switch off: every toggle on and a script on the clip, yet the export is the plain clip (no compound clip, no cuts, no captions, no markers, whisper and face track never run)", async () => {
+  const H = await import("./EditorHandoff");
+  const { DEFAULT_EDITOR_SETTINGS } = await import("../../../shared/utils/fcpxml");
+  const w = (globalThis as any).window.electronAPI.editor;
+  const heard = [...talk("um let me think", 0.2), ...talk("Zood means leaving the world", 2.5), ...talk("right moving on", 6)];
+  const run = async (autoEditOff: boolean) => {
+    H.resetSessionHandoff();
+    writes.length = 0;
+    localStore.set("clipper.campaigns", JSON.stringify([{ id: "acme", name: "Acme", captionsOn: true, pauseSetting: "tight", zoomsOn: true, verticalOn: true, ...(autoEditOff ? { autoEditOff: true } : {}) }]));
+    const calls: string[] = [];
+    w.wordTiming = async () => (calls.push("whisper"), { ok: true, words: heard });
+    w.faceTrack = async () => (calls.push("face"), { ok: true, keyframes: [{ t: 0, x: 0.5, y: 0.5 }] });
+    const restoreProbe = longProbe(w);
+    try {
+      const out = await H.runAfterCutting({ ...DEFAULT_EDITOR_SETTINGS, afterCutting: "finalcut" as const }, {
+        ...ctx(["S-09"]),
+        clips: [scriptedClip("S-09", [{ spanStart: 0, spanEnd: 8, script: "Zuhd means leaving the world" }], { vertical: true, captionWords: heard, markers: [{ at: 1, text: "x" }], keptRanges: [{ start: 2, end: 4 }] })],
+      });
+      assert.equal(out?.ok, true);
+      return { xml: writes[0].contents as string, calls };
+    } finally {
+      restoreProbe();
+      delete w.wordTiming;
+      delete w.faceTrack;
+      localStore.delete("clipper.campaigns");
+    }
+  };
+  const off = await run(true);
+  assert.deepEqual(off.calls, [], "no whisper, no face track");
+  assert.doesNotMatch(off.xml, /comp-cuts|<media id=|<title\b|<marker\b|keyframeAnimation/);
+  assert.equal(piecesOf(off.xml).length, 1, "one whole clip");
+  assert.equal(piecesOf(off.xml)[0][1], "0s");
+  // negative control: the same campaign with the switch left on is edited
+  const on = await run(false);
+  assert.ok(on.calls.includes("whisper"));
+  assert.match(on.xml, /comp-cuts/);
+});
